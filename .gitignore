@@ -38,3 +38,10 @@ API_CONTRACT.md
 backend/.server.pid
 frontend/bun.lockb
 
+# Redis data and log files
+dump.rdb
+memurai-log.txt
+appendonlydir/
+*.aof
+*.rdb
+

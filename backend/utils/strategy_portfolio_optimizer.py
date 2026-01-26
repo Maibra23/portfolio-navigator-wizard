@@ -865,16 +865,46 @@ class StrategyPortfolioOptimizer:
                 
                 # FIRST: Try to use cached metrics (expected_return) - more stable
                 metrics = self.data_service._load_from_cache(symbol, 'metrics') if hasattr(self.data_service, '_load_from_cache') else None
-                if metrics and isinstance(metrics, dict) and 'annualized_return' in metrics:
-                    annual_ret = float(metrics.get('annualized_return', 0.10))
-                    # Keep only assets with strictly positive expected returns
-                    if annual_ret > 0:
-                        weights.append(w)
-                        rets.append(annual_ret)
-                        continue
-                    else:
-                        logger.info(f"ℹ️ {symbol} has non-positive cached return ({annual_ret:.2%}), excluding from expected return calculation")
-                        continue
+                if metrics and isinstance(metrics, dict):
+                    # Try multiple metric keys with proper unit conversion
+                    annual_ret = None
+                    
+                    # Priority 1: expected_return (already in decimal format)
+                    if 'expected_return' in metrics:
+                        annual_ret = float(metrics.get('expected_return', 0.10))
+                        # Validate: if > 1.0, it might be percentage format
+                        if annual_ret > 1.0:
+                            logger.warning(f"⚠️ {symbol}: expected_return appears to be in percentage format ({annual_ret}%), converting to decimal")
+                            annual_ret = annual_ret / 100.0
+                    
+                    # Priority 2: annualized_return (stored as percentage in Redis)
+                    elif 'annualized_return' in metrics:
+                        annual_ret = float(metrics.get('annualized_return', 0.10))
+                        # CRITICAL: annualized_return is stored as PERCENTAGE (e.g., 53.0 for 53%)
+                        # Must convert to decimal format (0.53)
+                        if annual_ret > 1.0:
+                            logger.debug(f"Converting {symbol} annualized_return from percentage to decimal: {annual_ret}% -> {annual_ret/100.0:.4f}")
+                            annual_ret = annual_ret / 100.0
+                        elif annual_ret < 0:
+                            logger.warning(f"⚠️ {symbol}: Negative annualized_return detected: {annual_ret}")
+                            annual_ret = None
+                    
+                    # Priority 3: annual_return (check format)
+                    elif 'annual_return' in metrics:
+                        annual_ret = float(metrics.get('annual_return', 0.10))
+                        if annual_ret > 1.0:
+                            logger.warning(f"⚠️ {symbol}: annual_return appears to be in percentage format ({annual_ret}%), converting to decimal")
+                            annual_ret = annual_ret / 100.0
+                    
+                    if annual_ret is not None:
+                        # Keep only assets with strictly positive expected returns
+                        if annual_ret > 0:
+                            weights.append(w)
+                            rets.append(annual_ret)
+                            continue
+                        else:
+                            logger.info(f"ℹ️ {symbol} has non-positive cached return ({annual_ret:.2%}), excluding from expected return calculation")
+                            continue
                 
                 # FALLBACK: Calculate from prices if metrics not available
                 prices = self.data_service._load_from_cache(symbol, 'prices') if hasattr(self.data_service, '_load_from_cache') else None
@@ -908,6 +938,17 @@ class StrategyPortfolioOptimizer:
             # Normalize if needed
             weights = [w / total_w for w in weights]
             portfolio_return = sum(w * r for w, r in zip(weights, rets))
+            
+            # CRITICAL VALIDATION: Check for unrealistic returns
+            # This catches cases where percentage values were incorrectly used as decimals
+            MAX_REALISTIC_RETURN = 0.65  # 65% is the absolute maximum realistic return
+            if portfolio_return > MAX_REALISTIC_RETURN:
+                logger.error(
+                    f"❌ CRITICAL: Portfolio return {portfolio_return:.1%} exceeds realistic maximum ({MAX_REALISTIC_RETURN:.1%}). "
+                    f"This indicates a data conversion error. Individual ticker returns: {[f'{r:.2%}' for r in rets]}. "
+                    f"Using fallback return."
+                )
+                return 0.10
             
             # At this point portfolio_return should already be positive given filtering,
             # but keep a minimal safeguard.

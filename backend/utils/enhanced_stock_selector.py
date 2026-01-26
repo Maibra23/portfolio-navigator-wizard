@@ -10,10 +10,19 @@ import numpy as np
 from typing import Dict, List, Tuple, Optional
 from collections import defaultdict
 import random
+import hashlib
 from .portfolio_stock_selector import PortfolioStockSelector
 from .dynamic_weighting_system import DynamicWeightingSystem
 
 logger = logging.getLogger(__name__)
+
+def _stable_seed(*parts) -> int:
+    """
+    Cross-platform deterministic seed.
+    Avoid time-based entropy and Python hash() salt differences.
+    """
+    s = "|".join("" if p is None else str(p) for p in parts)
+    return int(hashlib.md5(s.encode("utf-8")).hexdigest()[:8], 16)
 
 class EnhancedStockSelector(PortfolioStockSelector):
     """
@@ -623,7 +632,6 @@ class EnhancedStockSelector(PortfolioStockSelector):
             return []
         
         import random
-        import time
         
         num_stocks = len(selected_stocks)
         
@@ -670,9 +678,11 @@ class EnhancedStockSelector(PortfolioStockSelector):
         else:
             # Use portfolio_index and current time for truly random selection
             if portfolio_index is not None:
-                # Create unique seed based on portfolio index and current time
-                seed_value = int(time.time() * 1000000) + (portfolio_index * 12345) + num_stocks * 789
-                random.seed(seed_value)
+                # Cross-platform deterministic seed based on composition + index
+                symbols = [s.get('ticker', s.get('symbol', '')) for s in selected_stocks]
+                symbols = [s for s in symbols if s]
+                symbols.sort()
+                random.seed(_stable_seed("alloc_template", portfolio_index, num_stocks, ",".join(symbols)))
             
             # Select random template from expanded pool
             templates = ALLOCATION_TEMPLATES.get(num_stocks, [])

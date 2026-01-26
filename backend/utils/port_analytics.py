@@ -725,13 +725,38 @@ class PortfolioAnalytics:
                     # Try different possible key names
                     if cached_metrics.get('annualized_return') is not None:
                         annual_return = float(cached_metrics['annualized_return'])
+                        # CRITICAL FIX: Convert from percentage to decimal if needed
+                        # Redis stores annualized_return as percentage (e.g., 26.44), but we need decimal (0.2644)
+                        if annual_return > 1.0:
+                            logger.debug(f"Converting annualized_return from percentage to decimal: {annual_return}% -> {annual_return/100.0:.4f}")
+                            annual_return = annual_return / 100.0
+                        elif annual_return < 0:
+                            # Negative returns should be rejected, but handle gracefully
+                            logger.warning(f"Negative annualized_return detected for {ticker}: {annual_return}")
+                            annual_return = None
                     elif cached_metrics.get('annual_return') is not None:
                         annual_return = float(cached_metrics['annual_return'])
+                        # Convert from percentage to decimal if needed
+                        if annual_return > 1.0:
+                            logger.debug(f"Converting annual_return from percentage to decimal: {annual_return}% -> {annual_return/100.0:.4f}")
+                            annual_return = annual_return / 100.0
+                        elif annual_return < 0:
+                            logger.warning(f"Negative annual_return detected for {ticker}: {annual_return}")
+                            annual_return = None
+                    elif cached_metrics.get('expected_return') is not None:
+                        # expected_return is already in decimal format
+                        annual_return = float(cached_metrics['expected_return'])
+                        # Double-check: if it looks like percentage, convert it
+                        if annual_return > 1.0:
+                            logger.warning(f"expected_return appears to be in percentage format for {ticker}: {annual_return}%, converting to decimal")
+                            annual_return = annual_return / 100.0
                     
                     if cached_metrics.get('risk') is not None:
                         annual_risk = float(cached_metrics['risk'])
                     elif cached_metrics.get('annual_risk') is not None:
                         annual_risk = float(cached_metrics['annual_risk'])
+                    elif cached_metrics.get('volatility') is not None:
+                        annual_risk = float(cached_metrics['volatility'])
                     
                     # Only use cached metrics if both return and risk are available
                     if annual_return is not None and annual_risk is not None:
@@ -822,6 +847,9 @@ class PortfolioAnalytics:
                         monthly_risk = returns.std()
                         ann_return = (1 + monthly_return) ** 12 - 1
                         ann_risk = monthly_risk * annual_factor
+                        # Ensure return is in decimal format (not percentage)
+                        if ann_return > 1.0:
+                            ann_return = ann_return / 100.0
                         calculated_metrics.append({
                             'annual_return': ann_return,
                             'annual_risk': ann_risk
@@ -848,6 +876,12 @@ class PortfolioAnalytics:
                     if total_weight <= 0:
                         return self._get_fallback_portfolio_metrics(risk_profile)
                     normalized_weights = np.array([w / total_weight for w in all_weights])
+                    
+                    # CRITICAL: Ensure all returns are in decimal format before calculation
+                    for asset in all_assets:
+                        if asset['annual_return'] > 1.0:
+                            logger.warning(f"Found return > 1.0 for {asset.get('ticker', 'unknown')}: {asset['annual_return']}, converting to decimal")
+                            asset['annual_return'] = asset['annual_return'] / 100.0
                     
                     # Calculate portfolio return
                     weighted_return = sum(asset['annual_return'] * weight for asset, weight in zip(all_assets, normalized_weights))
@@ -922,6 +956,12 @@ class PortfolioAnalytics:
                 normalized_weights = np.array([asset['weight'] / total_weight for asset in cached_assets])
                 
                 # Calculate portfolio return (weighted average is correct for returns)
+                # CRITICAL: Ensure all returns are in decimal format before calculation
+                for asset in cached_assets:
+                    if asset['annual_return'] > 1.0:
+                        logger.warning(f"Found return > 1.0 for {asset.get('ticker', 'unknown')}: {asset['annual_return']}, converting to decimal")
+                        asset['annual_return'] = asset['annual_return'] / 100.0
+                
                 weighted_return = sum(asset['annual_return'] * weight for asset, weight in zip(cached_assets, normalized_weights))
                 
                 # CRITICAL: Reject portfolios with negative returns

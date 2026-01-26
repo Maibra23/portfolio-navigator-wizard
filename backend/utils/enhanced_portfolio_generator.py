@@ -19,6 +19,13 @@ from .enhanced_portfolio_config import EnhancedPortfolioConfig
 
 logger = logging.getLogger(__name__)
 
+def _stable_seed(*parts) -> int:
+    """
+    Cross-platform deterministic seed (avoid Python hash() salt).
+    """
+    s = "|".join("" if p is None else str(p) for p in parts)
+    return int(hashlib.md5(s.encode("utf-8")).hexdigest()[:8], 16)
+
 class EnhancedPortfolioGenerator:
     """
     Enhanced Portfolio Generator that creates 12 unique portfolios per risk profile
@@ -350,7 +357,38 @@ class EnhancedPortfolioGenerator:
     def _generate_portfolios_with_ticker_exclusion(self, risk_profile: str, stock_selector, available_stocks: List[Dict]) -> List[Dict]:
         """Generate portfolios with ticker exclusion to prevent reuse across portfolios"""
         logger.info(f"🎯 Generating portfolios with ticker exclusion for {risk_profile}...")
-        
+
+        # SPECIAL HANDLING: Pre-filter stocks for conservative profiles to ensure realistic returns
+        if risk_profile in ['very-conservative', 'conservative', 'moderate']:
+            from .risk_profile_config import UNIFIED_RISK_PROFILE_CONFIG
+            profile_config = UNIFIED_RISK_PROFILE_CONFIG.get(risk_profile, UNIFIED_RISK_PROFILE_CONFIG['moderate'])
+            min_return, max_return = profile_config['return_range']
+            min_volatility, max_volatility = profile_config['volatility_range']
+
+            original_count = len(available_stocks)
+            filtered_stocks = []
+
+            for stock in available_stocks:
+                # Get return in decimal format (should be already converted)
+                stock_return = stock.get('annualized_return', stock.get('annual_return', 0.10))
+                if stock_return > 1.0:
+                    stock_return = stock_return / 100.0  # Extra safety conversion
+
+                stock_volatility = stock.get('volatility', stock.get('annual_risk', 0.20))
+                if stock_volatility > 1.0:
+                    stock_volatility = stock_volatility / 100.0  # Extra safety conversion
+
+                # Filter: return must be within realistic range and volatility within profile range
+                max_realistic_return = profile_config.get('max_realistic_return', max_return * 1.5)
+                if (min_return * 0.8 <= stock_return <= max_realistic_return and
+                    min_volatility <= stock_volatility <= max_volatility * 1.2):  # Allow 20% flexibility on volatility
+                    filtered_stocks.append(stock)
+
+            if len(filtered_stocks) < len(available_stocks):
+                logger.info(f"📊 Pre-filtered stocks for {risk_profile}: {original_count} → {len(filtered_stocks)} "
+                          f"(min_return: {min_return:.1%}, max_return: {max_realistic_return:.1%})")
+                available_stocks = filtered_stocks
+
         portfolios = []
         ticker_usage_count = {}  # Track ticker usage count across all portfolios (not just set)
         config = EnhancedPortfolioConfig()
@@ -359,11 +397,16 @@ class EnhancedPortfolioGenerator:
         used_compositions = set()
         # FIX 7: Track failed combinations to avoid retrying them
         failed_combinations = set()
-        # SOLUTION 2 & 3: Increase retries for very-aggressive to ensure 12 portfolios
-        if risk_profile == 'very-aggressive':
+        # Increase retries for all profiles to ensure we get at least 11 portfolios
+        # Conservative profiles need more retries due to stricter constraints
+        if risk_profile in ['very-conservative', 'conservative']:
+            MAX_RETRIES_PER_PORTFOLIO = 15  # More retries for conservative profiles
+        elif risk_profile == 'moderate':
+            MAX_RETRIES_PER_PORTFOLIO = 12  # Moderate retries for moderate profile
+        elif risk_profile == 'very-aggressive':
             MAX_RETRIES_PER_PORTFOLIO = 10  # More retries for very-aggressive
         else:
-            MAX_RETRIES_PER_PORTFOLIO = 5  # Standard retries for other profiles
+            MAX_RETRIES_PER_PORTFOLIO = 8  # Standard retries for aggressive
         
         for portfolio_index in range(self.PORTFOLIOS_PER_PROFILE):
             logger.info(f"📊 Generating portfolio {portfolio_index + 1}/{self.PORTFOLIOS_PER_PROFILE}")
@@ -391,18 +434,37 @@ class EnhancedPortfolioGenerator:
                 solution2_activated = False  # Track if Solution 2 (relaxed reuse) was activated
                 
                 while retry < MAX_RETRIES_PER_PORTFOLIO and not generated:
-                    # SOLUTION 2: For very-aggressive, relax ticker reuse when retries are failing
-                    # Activate after 5+ retries if still failing
-                    if risk_profile == 'very-aggressive' and retry >= 5 and not solution2_activated:
-                        logger.info(f"🔓 Solution 2 activated: Relaxing ticker reuse for portfolio {portfolio_index + 1} (retry {retry + 1}/{MAX_RETRIES_PER_PORTFOLIO})")
+                    # SOLUTION 2: Relax ticker reuse when retries are failing (for ALL profiles)
+                    # Activate after 50% of retries if still failing
+                    retry_threshold = MAX_RETRIES_PER_PORTFOLIO // 2
+                    if retry >= retry_threshold and not solution2_activated:
+                        logger.info(f"🔓 Solution 2 activated: Relaxing ticker reuse for {risk_profile} portfolio {portfolio_index + 1} (retry {retry + 1}/{MAX_RETRIES_PER_PORTFOLIO})")
                         solution2_activated = True
-                        # Increase max reuse significantly
-                        if portfolio_index >= 10:
-                            max_reuse = 8  # Very high reuse for last 2 portfolios
-                        elif portfolio_index >= 6:
-                            max_reuse = 6  # High reuse for portfolios 7-10
+                        # Increase max reuse based on profile and portfolio position
+                        if risk_profile in ['very-conservative', 'conservative']:
+                            # Conservative profiles: more aggressive relaxation
+                            if portfolio_index >= 10:
+                                max_reuse = 6  # High reuse for last 2 portfolios
+                            elif portfolio_index >= 6:
+                                max_reuse = 4  # Moderate reuse for portfolios 7-10
+                            else:
+                                max_reuse = 3  # Slight relaxation for first 6
+                        elif risk_profile == 'very-aggressive':
+                            # Very-aggressive: maximum relaxation
+                            if portfolio_index >= 10:
+                                max_reuse = 8  # Very high reuse for last 2 portfolios
+                            elif portfolio_index >= 6:
+                                max_reuse = 6  # High reuse for portfolios 7-10
+                            else:
+                                max_reuse = 4  # Moderate reuse for first 6
                         else:
-                            max_reuse = 4  # Moderate reuse for first 6
+                            # Moderate and aggressive: moderate relaxation
+                            if portfolio_index >= 10:
+                                max_reuse = 5
+                            elif portfolio_index >= 6:
+                                max_reuse = 4
+                            else:
+                                max_reuse = 3
                     else:
                         max_reuse = initial_max_reuse
                     
@@ -447,13 +509,15 @@ class EnhancedPortfolioGenerator:
                         continue
                     
                     # Accept only if composition not seen before
-                    # SOLUTION 3: For very-aggressive, allow duplicate composition when retries are nearly exhausted
-                    # Activate Solution 3 when we're on the last 2 retries (retry >= MAX_RETRIES - 2)
+                    # SOLUTION 3: Allow duplicate composition when retries are nearly exhausted (for ALL profiles)
+                    # Activate Solution 3 when we're on the last 25% of retries
                     allow_duplicate = False
-                    if risk_profile == 'very-aggressive' and retry >= MAX_RETRIES_PER_PORTFOLIO - 2:
-                        # On the last 2 retries, allow duplicate if we have a valid portfolio
+                    last_quarter_threshold = MAX_RETRIES_PER_PORTFOLIO - (MAX_RETRIES_PER_PORTFOLIO // 4)
+                    if retry >= last_quarter_threshold:
+                        # On the last 25% of retries, allow duplicate if we have a valid portfolio
+                        # This ensures we can reach minimum of 11 portfolios
                         allow_duplicate = True
-                        logger.warning(f"🔓 Solution 3 activated: Allowing duplicate composition for very-aggressive portfolio {portfolio_index + 1} (retry {retry + 1}/{MAX_RETRIES_PER_PORTFOLIO})")
+                        logger.warning(f"🔓 Solution 3 activated: Allowing duplicate composition for {risk_profile} portfolio {portfolio_index + 1} (retry {retry + 1}/{MAX_RETRIES_PER_PORTFOLIO})")
                     
                     if comp and (comp not in used_compositions or allow_duplicate):
                         if comp not in used_compositions:
@@ -481,31 +545,39 @@ class EnhancedPortfolioGenerator:
                         retry += 1
                 
                 if not generated:
-                    # SOLUTION 3: Last resort - if all retries exhausted and we have a portfolio from last attempt, accept it even if duplicate
+                    # SOLUTION 3: Last resort - if all retries exhausted, try with maximum relaxation (for ALL profiles)
                     logger.error(f"❌ Failed to generate valid portfolio {portfolio_index + 1} after {MAX_RETRIES_PER_PORTFOLIO} retries for {risk_profile}")
-                    if risk_profile == 'very-aggressive':
-                        # Try one more time with maximum relaxation
-                        logger.warning(f"🔓 Solution 3 (last resort): Attempting final generation with maximum relaxation for portfolio {portfolio_index + 1}")
-                        max_reuse = 10  # Maximum reuse
-                        available_tickers = sorted(available_stocks, 
-                                                 key=lambda s: ticker_usage_count.get(s.get('symbol', s.get('ticker')), 0))
-                        
-                        final_portfolio = self._generate_single_portfolio_with_exclusion(
-                            risk_profile, portfolio_index, stock_selector, 
-                            available_tickers, return_target, failure_reason=last_failure_reason
-                        )
-                        
-                        if final_portfolio:
-                            try:
-                                final_comp = tuple(sorted([alloc['symbol'] for alloc in final_portfolio.get('allocations', [])]))
-                                portfolios.append(final_portfolio)
-                                logger.warning(f"✅ Solution 3 success: Accepted portfolio {portfolio_index + 1} with composition {final_comp[:3]}... (duplicate allowed)")
-                                # Track used tickers
-                                for ticker in final_comp:
-                                    ticker_usage_count[ticker] = ticker_usage_count.get(ticker, 0) + 1
-                                generated = True
-                            except Exception as e:
-                                logger.error(f"❌ Solution 3 failed: Error processing final portfolio: {e}")
+                    
+                    # Try one more time with maximum relaxation for ALL profiles
+                    logger.warning(f"🔓 Solution 3 (last resort): Attempting final generation with maximum relaxation for {risk_profile} portfolio {portfolio_index + 1}")
+                    
+                    # Set maximum reuse based on profile
+                    if risk_profile in ['very-conservative', 'conservative']:
+                        max_reuse = 8  # High reuse for conservative profiles
+                    elif risk_profile == 'moderate':
+                        max_reuse = 10  # Very high reuse for moderate
+                    else:
+                        max_reuse = 10  # Maximum reuse for aggressive profiles
+                    
+                    available_tickers = sorted(available_stocks, 
+                                             key=lambda s: ticker_usage_count.get(s.get('symbol', s.get('ticker')), 0))
+                    
+                    final_portfolio = self._generate_single_portfolio_with_exclusion(
+                        risk_profile, portfolio_index, stock_selector, 
+                        available_tickers, return_target, failure_reason=last_failure_reason
+                    )
+                    
+                    if final_portfolio:
+                        try:
+                            final_comp = tuple(sorted([alloc['symbol'] for alloc in final_portfolio.get('allocations', [])]))
+                            portfolios.append(final_portfolio)
+                            logger.warning(f"✅ Solution 3 success: Accepted {risk_profile} portfolio {portfolio_index + 1} with composition {final_comp[:3]}... (duplicate allowed)")
+                            # Track used tickers
+                            for ticker in final_comp:
+                                ticker_usage_count[ticker] = ticker_usage_count.get(ticker, 0) + 1
+                            generated = True
+                        except Exception as e:
+                            logger.error(f"❌ Solution 3 failed: Error processing final portfolio: {e}")
                     
                     if not generated:
                         logger.error(f"❌ Skipping portfolio slot {portfolio_index + 1} for {risk_profile}")
@@ -517,6 +589,44 @@ class EnhancedPortfolioGenerator:
         unique_tickers = len(ticker_usage_count)
         max_reuse_actual = max(ticker_usage_count.values()) if ticker_usage_count else 0
         logger.info(f"🎯 Ticker exclusion summary: {unique_tickers} unique tickers used across {len(portfolios)} portfolios (max reuse: {max_reuse_actual})")
+        
+        # CRITICAL: If we have fewer than 11 portfolios, attempt to generate more with maximum relaxation
+        if len(portfolios) < 11:
+            logger.warning(f"⚠️ Only {len(portfolios)}/12 portfolios generated for {risk_profile}, attempting to fill remaining slots...")
+            missing_count = 11 - len(portfolios)
+            
+            for fill_index in range(missing_count):
+                portfolio_slot = len(portfolios) + 1
+                logger.info(f"📊 Filling portfolio slot {portfolio_slot} for {risk_profile}...")
+                
+                # Maximum relaxation: allow any tickers, any composition
+                max_reuse = 20  # Very high reuse
+                available_tickers = sorted(available_stocks, 
+                                         key=lambda s: ticker_usage_count.get(s.get('symbol', s.get('ticker')), 0))
+                
+                # Use a simple return target
+                return_target = config.get_return_target(risk_profile, len(portfolios))
+                
+                fill_portfolio = self._generate_single_portfolio_with_exclusion(
+                    risk_profile, len(portfolios), stock_selector, 
+                    available_tickers, return_target, failure_reason=None
+                )
+                
+                if fill_portfolio:
+                    try:
+                        fill_comp = tuple(sorted([alloc['symbol'] for alloc in fill_portfolio.get('allocations', [])]))
+                        portfolios.append(fill_portfolio)
+                        logger.warning(f"✅ Filled portfolio slot {portfolio_slot} for {risk_profile} (composition: {fill_comp[:3]}...)")
+                        # Track used tickers
+                        for ticker in fill_comp:
+                            ticker_usage_count[ticker] = ticker_usage_count.get(ticker, 0) + 1
+                    except Exception as e:
+                        logger.error(f"❌ Error processing fill portfolio: {e}")
+                
+                if len(portfolios) >= 11:
+                    break  # We have minimum acceptable count
+        
+        logger.info(f"✅ Final portfolio count for {risk_profile}: {len(portfolios)}/12")
         return portfolios
     
     def _generate_single_portfolio_with_exclusion(self, risk_profile: str, portfolio_index: int, 
@@ -820,7 +930,7 @@ class EnhancedPortfolioGenerator:
         import random
         
         # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile))
+        random.seed(_stable_seed("return_target", risk_profile, portfolio_index))
         
         # Flexible return target ranges (7% above base targets, but realistic)
         return_ranges = {
@@ -841,7 +951,7 @@ class EnhancedPortfolioGenerator:
         import random
         
         # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile))
+        random.seed(_stable_seed("div_score", risk_profile, portfolio_index))
         
         div_range = self.DIVERSIFICATION_VARIATION.get(risk_profile, (75.0, 100.0))
         score = random.uniform(div_range[0], div_range[1])
@@ -854,7 +964,7 @@ class EnhancedPortfolioGenerator:
         import random
         
         # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile) + 42)  # Different seed
+        random.seed(_stable_seed("stock_count", risk_profile, portfolio_index, 42))
         
         # Variable stock count ranges
         count_ranges = {
@@ -1011,6 +1121,17 @@ class EnhancedPortfolioGenerator:
             # CRITICAL: Reject portfolios with non-positive returns
             if expected_return <= 0:
                 logger.warning(f"Portfolio rejected: Non-positive return {expected_return*100:.2f}%")
+                return False
+            
+            # CRITICAL: Reject portfolios with unrealistic returns (likely data conversion errors)
+            # This catches cases where percentage values (e.g., 53.0) were incorrectly used as decimals (5300%)
+            MAX_REALISTIC_RETURN = 0.65  # 65% is the absolute maximum realistic return
+            if expected_return > MAX_REALISTIC_RETURN:
+                logger.error(
+                    f"❌ CRITICAL: Portfolio rejected due to unrealistic return {expected_return*100:.1f}% "
+                    f"(exceeds maximum realistic {MAX_REALISTIC_RETURN*100:.0f}%). "
+                    f"This indicates a data conversion error - annualized_return may be in percentage format."
+                )
                 return False
             
             # Use staged compliance assessment

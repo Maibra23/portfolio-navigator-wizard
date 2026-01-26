@@ -9,6 +9,7 @@ import pandas as pd
 from scipy.optimize import minimize
 from typing import List, Dict, Tuple, Optional
 import logging
+import hashlib
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +218,9 @@ class DynamicWeightingSystem:
             
             # 1. Weight pattern signature (more sensitive)
             weight_pattern = tuple(round(w, 2) for w in sorted(weights, reverse=True))
-            pattern_hash = hash(weight_pattern) % 10000
+            # Cross-platform stable hash (do NOT use Python hash()).
+            pattern_repr = repr(weight_pattern).encode("utf-8")
+            pattern_hash = int(hashlib.md5(pattern_repr).hexdigest()[:8], 16) % 10000
             
             # 2. Weight concentration signature
             concentration_signature = sum(w * (i + 1) for i, w in enumerate(sorted(weights, reverse=True)))

@@ -145,7 +145,10 @@ class RedisPortfolioManager:
             # Second pass - validate against profile constraints
             validated_portfolios = self._filter_valid_portfolios(clean_portfolios, risk_profile)
             
-            if len(validated_portfolios) < 8:  # Require at least 8 valid portfolios
+            # Enforce regeneration rules:
+            # - Target: 12 portfolios
+            # - Minimum acceptable: 11 portfolios
+            if len(validated_portfolios) < 11:
                 logger.error(
                     f"Insufficient valid portfolios for {risk_profile}: "
                     f"{len(validated_portfolios)}/12 passed validation (rejected {rejected_count} for negative returns)"
@@ -163,22 +166,48 @@ class RedisPortfolioManager:
 
             bucket_key = f"portfolio_bucket:{risk_profile}"
             
-            # Store each portfolio with FINAL validation
+            # Store exactly 12 keys every time (avoid stale leftovers without deleting keys).
+            # Any missing slots are filled with an explicit placeholder that retrieval/counting ignores.
             stored_count = 0
-            for i, portfolio in enumerate(portfolios):
+            for i in range(self.PORTFOLIOS_PER_PROFILE):
+                portfolio = portfolios[i] if i < len(portfolios) else {
+                    'is_placeholder': True,
+                    'name': 'Placeholder Portfolio',
+                    'description': f'Placeholder for {risk_profile} (generation shortfall)',
+                    'allocations': [],
+                    'expectedReturn': 0.0,
+                    'risk': 0.0,
+                    'diversificationScore': 0.0,
+                    'variation_id': i,
+                    'risk_profile': risk_profile,
+                    'generated_at': datetime.now().isoformat(),
+                    'data_dependency_hash': portfolios[0].get('data_dependency_hash', 'unknown') if portfolios else 'unknown',
+                }
+
                 # FINAL CHECK: Absolutely no negative returns allowed
                 final_ret = portfolio.get('expectedReturn', 0)
                 if final_ret > 1.0:
                     final_ret = final_ret / 100
                 
                 if final_ret <= 0:
+                    # Do not count placeholders as stored portfolios.
+                    if portfolio.get('is_placeholder'):
+                        # Still write the placeholder to overwrite any old data at this index.
+                        portfolio_key = f"{bucket_key}:{i}"
+                        portfolio_json = json.dumps(portfolio, default=str)
+                        self.redis_client.setex(
+                            portfolio_key,
+                            self.PORTFOLIO_TTL_SECONDS,
+                            portfolio_json
+                        )
+                        continue
                     logger.error(
                         f"🔴 FINAL STORAGE BLOCK: Portfolio {i+1} has non-positive return "
                         f"{final_ret*100:.2f}%. NOT storing this portfolio."
                     )
                     continue  # Skip this portfolio
                 
-                portfolio_key = f"{bucket_key}:{stored_count}"
+                portfolio_key = f"{bucket_key}:{i}"
                 portfolio_json = json.dumps(portfolio, default=str)
                 
                 self.redis_client.setex(
@@ -191,11 +220,16 @@ class RedisPortfolioManager:
                 logger.debug(f"✅ Stored portfolio {stored_count} for {risk_profile}")
             
             # Check if we stored enough portfolios
-            if stored_count < 8:
+            # Minimum acceptable is 11
+            if stored_count < 11:
                 logger.error(
-                    f"🔴 Only stored {stored_count} portfolios for {risk_profile} (need at least 8)"
+                    f"🔴 Only stored {stored_count} portfolios for {risk_profile} (minimum acceptable is 11)"
                 )
                 return False
+            elif stored_count < 12:
+                logger.warning(
+                    f"⚠️ Stored {stored_count}/12 portfolios for {risk_profile} (acceptable minimum met, but target not reached)"
+                )
             
             # Store metadata
             metadata = {
@@ -246,6 +280,8 @@ class RedisPortfolioManager:
                 if portfolio_data:
                     try:
                         portfolio = json.loads(portfolio_data)
+                        if portfolio.get('is_placeholder'):
+                            continue
                         available_portfolios.append(portfolio)
                     except json.JSONDecodeError as e:
                         logger.warning(f"⚠️ Failed to decode portfolio {i} for {risk_profile}: {e}")
@@ -319,9 +355,19 @@ class RedisPortfolioManager:
             return False
         
         try:
-            # Check if at least one portfolio exists
-            bucket_key = f"portfolio_bucket:{risk_profile}:0"
-            return self.redis_client.exists(bucket_key) > 0
+            # Check if at least one NON-placeholder portfolio exists
+            bucket_key = f"portfolio_bucket:{risk_profile}"
+            for i in range(self.PORTFOLIOS_PER_PROFILE):
+                portfolio_data = self.redis_client.get(f"{bucket_key}:{i}")
+                if not portfolio_data:
+                    continue
+                try:
+                    p = json.loads(portfolio_data)
+                    if not p.get('is_placeholder'):
+                        return True
+                except Exception:
+                    continue
+            return False
             
         except Exception as e:
             logger.error(f"Error checking portfolio availability for {risk_profile}: {e}")
@@ -339,8 +385,16 @@ class RedisPortfolioManager:
             
             for i in range(self.PORTFOLIOS_PER_PROFILE):
                 portfolio_key = f"{bucket_key}:{i}"
-                if self.redis_client.exists(portfolio_key):
+                portfolio_data = self.redis_client.get(portfolio_key)
+                if not portfolio_data:
+                    continue
+                try:
+                    p = json.loads(portfolio_data)
+                    if p.get('is_placeholder'):
+                        continue
                     count += 1
+                except Exception:
+                    continue
             
             return count
             
@@ -364,6 +418,8 @@ class RedisPortfolioManager:
                 if portfolio_data:
                     try:
                         portfolio = json.loads(portfolio_data)
+                        if portfolio.get('is_placeholder'):
+                            continue
                         allocations = portfolio.get('allocations', [])
                         # Count stocks (assetType='stock' or no assetType specified)
                         stock_count = len([a for a in allocations if a.get('assetType') == 'stock' or not a.get('assetType')])

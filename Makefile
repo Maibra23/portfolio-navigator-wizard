@@ -57,6 +57,7 @@ help:
 	@echo "  make backend      - Start backend only on http://localhost:8000 (FAST startup)"
 	@echo "  make frontend     - Start frontend only on http://localhost:8080"
 	@echo "  make full-dev     - Start with full ticker list (FAST startup with lazy initialization)"
+	@echo "  make dev-foreground    - Start services in current terminal (logs visible in the IDE)"
 	@echo "  make fix-health   - Fix health endpoint error (restart backend)"
 	@echo "  make warm-cache   - Pre-warm Redis cache with all required data"
 	@echo "  make check-redis  - 🆕 Check Redis status and provide startup instructions"
@@ -167,10 +168,8 @@ ifeq ($(DETECTED_OS),Windows)
 	@echo "Backend: http://localhost:8000"
 	@echo "Frontend: http://localhost:8080"
 	@echo "=================================================="
-	@echo "Starting backend server in new window (logs visible)..."
-	@start "Backend Server" cmd /c "cd backend && venv\Scripts\activate.bat && python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000"
-	@echo "Starting frontend server..."
-	cd frontend && npm run dev
+	@echo "Starting servers (logs will appear in this terminal)..."
+	@powershell -ExecutionPolicy Bypass -File ".\start-dev.ps1"
 else
 	@echo "Starting Portfolio Navigator Wizard (FAST STARTUP)..."
 	@echo "Lazy Stock Selection: Stock data loads on-demand (no startup delays)"
@@ -185,6 +184,12 @@ endif
  
 
 # Full development: run with all tickers and complete cache (FAST startup with lazy initialization)
+dev-foreground: check-cache stop
+	@echo "Starting Portfolio Navigator Wizard (Foreground Mode - Logs in the IDE)"
+	@echo "Uses PowerShell script to run both backend and frontend in current terminal"
+	@echo "=================================================="
+	@powershell -ExecutionPolicy Bypass -File ".\start-dev-foreground.ps1"
+
 full-dev: check-cache stop
 ifeq ($(DETECTED_OS),Windows)
 	@echo "Starting Portfolio Navigator Wizard (Full Mode - FAST STARTUP)..."
@@ -199,11 +204,8 @@ ifeq ($(DETECTED_OS),Windows)
 	@cd backend && venv\Scripts\python.exe $(WIN_PY_ARGS) -c $(CHECK_STATUS_CMD) || echo "[INFO] Redis check skipped - will use application fallbacks"
 	@echo "Starting servers with full data mode (lazy initialization)..."
 	@cd backend && venv\Scripts\python.exe $(WIN_PY_ARGS) -c "import importlib; importlib.import_module('routers.portfolio')" || (echo "portfolio.py import failed" && exit 1)
-	@echo "Starting backend server in new window (logs visible)..."
-	@start "Backend Server" cmd /c "cd backend && venv\Scripts\activate.bat && set PYTHONPATH=%CD% && set FAST_STARTUP=true && python -m uvicorn main:app --host 127.0.0.1 --port 8000"
-	@echo "Starting frontend server in new window..."
-	@start "Frontend Server" cmd /c "cd frontend && npm run dev"
-	@echo "Waiting for backend server to be ready (may take 1-2 minutes during initial startup)..."
+	@echo "Starting servers (logs will appear in this terminal)..."
+	@powershell -ExecutionPolicy Bypass -Command "$$env:FAST_STARTUP='true'; & '.\start-dev.ps1'"
 	@powershell -Command "$$ready=0; for($$i=1; $$i -le 60; $$i++) { try { $$response = Invoke-WebRequest -Uri 'http://localhost:8000/health' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop; Write-Host 'Backend server ready!'; $$ready=1; break; } catch { Write-Host \"  Attempt $$i/60...\"; Start-Sleep -Seconds 2 } }; if($$ready -eq 0) { Write-Host 'Backend server failed to start after 2 minutes!'; Write-Host 'Check backend_startup.log or run backend manually to see errors'; exit 1 }"
 	@echo "Waiting for frontend server to be ready..."
 	@powershell -Command "$$ready=0; for($$i=1; $$i -le 15; $$i++) { try { $$response = Invoke-WebRequest -Uri 'http://localhost:8080' -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop; Write-Host 'Frontend server ready!'; $$ready=1; break; } catch { Write-Host \"  Attempt $$i/15...\"; Start-Sleep -Seconds 2 } }; if($$ready -eq 0) { Write-Host 'Frontend server not ready, but continuing...' }"

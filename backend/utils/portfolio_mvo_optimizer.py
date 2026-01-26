@@ -157,14 +157,34 @@ class PortfolioMVOptimizer:
                 strategy_name = "Maximum Sharpe Ratio"
                 optimization_successful = False
                 
-                # Try max_sharpe optimization with progressive fallback
-                try:
-                    weights = ef.max_sharpe(risk_free_rate=self.risk_free_rate)
-                    weights = ef.clean_weights()
-                    optimization_successful = True
-                except Exception as e:
-                    logger.warning(f"⚠️ max_sharpe optimization failed: {e}, trying fallback strategies...")
+                # PRIORITY: Check if any asset has return > risk-free rate before attempting max_sharpe
+                # This prevents the "at least one of the assets must have an expected return exceeding the risk-free rate" error
+                max_return = mu.max()
+                if max_return <= self.risk_free_rate:
+                    logger.warning(
+                        f"⚠️ All assets have returns ≤ risk-free rate ({self.risk_free_rate:.1%}). "
+                        f"Max asset return: {max_return:.1%}. "
+                        f"Falling back to min_variance optimization..."
+                    )
                     optimization_successful = False
+                else:
+                    # Try max_sharpe optimization with progressive fallback
+                    try:
+                        weights = ef.max_sharpe(risk_free_rate=self.risk_free_rate)
+                        weights = ef.clean_weights()
+                        optimization_successful = True
+                    except Exception as e:
+                        error_msg = str(e).lower()
+                        # Check for specific error about risk-free rate
+                        if "at least one of the assets" in error_msg or "expected return exceeding" in error_msg:
+                            logger.warning(
+                                f"⚠️ max_sharpe failed: {e}. "
+                                f"All assets likely have returns ≤ risk-free rate. "
+                                f"Falling back to min_variance..."
+                            )
+                        else:
+                            logger.warning(f"⚠️ max_sharpe optimization failed: {e}, trying fallback strategies...")
+                        optimization_successful = False
                 
                 # Check if risk profile constraint is violated and enforce it
                 if optimization_successful and risk_profile and max_risk is not None:

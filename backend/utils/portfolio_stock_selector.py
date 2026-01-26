@@ -10,10 +10,20 @@ import numpy as np
 from typing import Dict, List, Tuple, Optional
 from collections import defaultdict
 import random
+import hashlib
 from .redis_first_data_service import redis_first_data_service as _rds
 from .volatility_weighted_sector import get_volatility_weighted_sector_weights
 
 logger = logging.getLogger(__name__)
+
+def _stable_seed(*parts) -> int:
+    """
+    Cross-platform deterministic seed.
+    Avoids Python's built-in hash() (salted per-process) and wall-clock time.
+    """
+    s = "|".join("" if p is None else str(p) for p in parts)
+    # 32-bit seed range is enough for random.seed
+    return int(hashlib.md5(s.encode("utf-8")).hexdigest()[:8], 16)
 
 class PortfolioStockSelector:
     """
@@ -90,7 +100,7 @@ class PortfolioStockSelector:
         import random
         
         # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile))
+        random.seed(_stable_seed("stock_count", risk_profile, portfolio_index))
         
         count_range = self.STOCK_COUNT_RANGES.get(risk_profile, (3, 5))
         count = random.randint(count_range[0], count_range[1])
@@ -782,8 +792,7 @@ class PortfolioStockSelector:
 
         # Build a small candidate set per prioritized sector (limit correlation scope)
         import random
-        import time
-        current_time = int(time.time() * 1000000) % 1000000
+        base_seed = _stable_seed("candidate_pool", risk_profile, variation_seed)
         
         candidate_set: List[Dict] = []
         max_candidates_total = 24  # expanded cap for 12-portfolio generation
@@ -804,7 +813,7 @@ class PortfolioStockSelector:
             # Add small randomized tie-break inside top window
             window = min(len(sector_list_sorted), max(5, per_sector_pick * 3))
             sub = sector_list_sorted[:window]
-            random.seed(current_time + variation_seed + hash(sector))
+            random.seed(_stable_seed("sector_shuffle", risk_profile, variation_seed, sector, base_seed))
             random.shuffle(sub)
             candidate_set.extend(sub[:per_sector_pick])
             if len(candidate_set) >= max_candidates_total:
@@ -839,7 +848,7 @@ class PortfolioStockSelector:
                     break
                     
                 sector_stocks = stocks_by_sector[sector]
-                best_stock = self._select_best_stock_from_sector_dynamic(sector_stocks, risk_profile, variation_seed, current_time)
+                best_stock = self._select_best_stock_from_sector_dynamic(sector_stocks, risk_profile, variation_seed, base_seed)
                 if best_stock:
                     selected_stocks.append(best_stock)
                     sector_count[sector] += 1
@@ -1035,13 +1044,9 @@ class PortfolioStockSelector:
         
         import random
         
-        # Multiple entropy sources for true randomness
-        time_factor = (current_time % 10000) / 10000.0
-        seed_factor = (variation_seed % 10000) / 10000.0
-        sector_hash = hash(str(sector_stocks[0].get('sector', ''))) % 10000 / 10000.0
-        
-        # Combine entropy sources
-        combined_entropy = int((time_factor + seed_factor + sector_hash) * 1000000) % 1000000
+        # Cross-platform deterministic entropy (do NOT use time.time() or Python hash()).
+        sector_key = str(sector_stocks[0].get('sector', ''))
+        combined_entropy = _stable_seed("best_in_sector", risk_profile, variation_seed, sector_key, current_time)
         
         # Sort stocks by volatility based on risk profile
         if risk_profile in ['very-conservative', 'conservative']:

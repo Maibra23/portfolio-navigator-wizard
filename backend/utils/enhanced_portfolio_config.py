@@ -9,6 +9,7 @@ risk_profile_config.py to ensure consistency across the application.
 """
 
 from typing import Dict, Tuple, List
+import hashlib
 
 # Import from unified configuration (SINGLE SOURCE OF TRUTH)
 from .risk_profile_config import (
@@ -73,13 +74,22 @@ class EnhancedPortfolioConfig:
         target_index = portfolio_index % len(targets)
         return targets[target_index] / 100.0  # Convert to decimal
     
+    @staticmethod
+    def _stable_seed(*parts) -> int:
+        """
+        Cross-platform deterministic seed.
+        Avoid Python's built-in hash() which is salted per-process.
+        """
+        s = "|".join("" if p is None else str(p) for p in parts)
+        return int(hashlib.md5(s.encode("utf-8")).hexdigest()[:8], 16)
+
     @classmethod
     def get_diversification_score(cls, risk_profile: str, portfolio_index: int) -> float:
         """Get diversification score with variation within profile"""
         import random
         
         # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile))
+        random.seed(cls._stable_seed("div_score", risk_profile, portfolio_index))
         
         div_range = cls.DIVERSIFICATION_VARIATION.get(risk_profile, (75.0, 100.0))
         score = random.uniform(div_range[0], div_range[1])
@@ -93,7 +103,7 @@ class EnhancedPortfolioConfig:
         import random
         
         # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile) + 42)  # Different seed
+        random.seed(cls._stable_seed("stock_count", risk_profile, portfolio_index, 42))
         
         count_range = cls.STOCK_COUNT_RANGES.get(risk_profile, (3, 5))
         count = random.randint(count_range[0], count_range[1])
@@ -146,7 +156,7 @@ class EnhancedPortfolioConfig:
                 adaptive_max = strict_max
             
             # Use portfolio index as seed for consistency across runs
-            random.seed(portfolio_index + hash(risk_profile))
+            random.seed(cls._stable_seed("adaptive_target", risk_profile, portfolio_index))
             
             # Generate target within constrained range
             if random.random() < 0.7:  # 70% chance to use mean-biased target

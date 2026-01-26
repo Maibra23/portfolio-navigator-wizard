@@ -6529,6 +6529,8 @@ async def regenerate_all_portfolios():
         risk_profiles = ['very-conservative', 'conservative', 'moderate', 'aggressive', 'very-aggressive']
         total_portfolios = 0
         profiles_generated = []
+        profiles_failed = []
+        profiles_partial = []
         
         for risk_profile in risk_profiles:
             try:
@@ -6538,44 +6540,105 @@ async def regenerate_all_portfolios():
                 # Generate 12 portfolios for this risk profile
                 portfolios = portfolio_generator.generate_portfolio_bucket(risk_profile)
                 
-                if portfolios:
-                    # Store in Redis
-                    success = portfolio_manager.store_portfolio_bucket(risk_profile, portfolios)
-                    
-                    if success:
-                        total_portfolios += len(portfolios)
-                        profiles_generated.append(risk_profile)
-                        logger.info(f"✅ Generated {len(portfolios)} portfolios for {risk_profile}")
-                        portfolio_regen_logger.info(
-                            "Stored %s portfolios for %s",
-                            len(portfolios),
-                            risk_profile,
-                        )
-                    else:
-                        logger.error(f"❌ Failed to store portfolios for {risk_profile}")
-                        portfolio_regen_logger.error("Failed to store portfolios for %s", risk_profile)
-                else:
+                if not portfolios:
                     logger.warning(f"⚠️ No portfolios generated for {risk_profile}")
                     portfolio_regen_logger.warning("No portfolios generated for %s", risk_profile)
+                    continue
+                
+                # Verify we got 12 portfolios
+                if len(portfolios) < 12:
+                    logger.warning(f"⚠️ Only {len(portfolios)}/12 portfolios generated for {risk_profile}, attempting to generate remaining...")
+                    # Try to generate remaining portfolios
+                    remaining_count = 12 - len(portfolios)
+                    try:
+                        additional_portfolios = portfolio_generator.generate_portfolio_bucket(risk_profile)
+                        if additional_portfolios:
+                            # Take only what we need, avoiding duplicates
+                            existing_symbols = set()
+                            for p in portfolios:
+                                for alloc in p.get('allocations', []):
+                                    existing_symbols.add(alloc.get('symbol'))
+                            
+                            for p in additional_portfolios:
+                                if len(portfolios) >= 12:
+                                    break
+                                # Check if portfolio uses different stocks
+                                p_symbols = set(alloc.get('symbol') for alloc in p.get('allocations', []))
+                                if not p_symbols.issubset(existing_symbols) or len(existing_symbols) == 0:
+                                    portfolios.append(p)
+                                    existing_symbols.update(p_symbols)
+                        
+                        if len(portfolios) < 12:
+                            logger.warning(f"⚠️ Still only {len(portfolios)}/12 portfolios after retry for {risk_profile}")
+                    except Exception as retry_error:
+                        logger.error(f"❌ Error generating additional portfolios for {risk_profile}: {retry_error}")
+                
+                # Store in Redis (will validate and store all valid portfolios)
+                success = portfolio_manager.store_portfolio_bucket(risk_profile, portfolios)
+                
+                # Verify how many were actually stored
+                stored_count = portfolio_manager.get_portfolio_count(risk_profile)
+                
+                if success and stored_count >= 12:
+                    total_portfolios += stored_count
+                    profiles_generated.append(risk_profile)
+                    logger.info(f"✅ Successfully generated and stored {stored_count}/12 portfolios for {risk_profile}")
+                    portfolio_regen_logger.info(
+                        "Stored %s portfolios for %s",
+                        stored_count,
+                        risk_profile,
+                    )
+                elif success and stored_count >= 11:
+                    total_portfolios += stored_count
+                    profiles_partial.append({'profile': risk_profile, 'count': stored_count})
+                    logger.warning(f"⚠️ Stored {stored_count}/12 portfolios for {risk_profile} (partial; minimum acceptable met)")
+                    portfolio_regen_logger.warning("Stored %s/12 portfolios for %s (partial; minimum acceptable met)", stored_count, risk_profile)
+                else:
+                    profiles_failed.append({'profile': risk_profile, 'count': stored_count, 'reason': 'insufficient_storage'})
+                    logger.error(f"❌ Failed to store sufficient portfolios for {risk_profile} (stored: {stored_count}/12)")
+                    portfolio_regen_logger.error("Failed to store sufficient portfolios for %s (stored: %s/12)", risk_profile, stored_count)
                     
             except Exception as e:
                 logger.error(f"❌ Error generating portfolios for {risk_profile}: {e}")
                 portfolio_regen_logger.error("Error generating portfolios for %s: %s", risk_profile, e)
                 continue
         
-        logger.info(f"🎉 Portfolio regeneration completed: {total_portfolios} portfolios across {len(profiles_generated)} profiles")
+        # Log comprehensive summary
+        fully_successful = len(profiles_generated)
+        partial_success = len(profiles_partial)
+        failed = len(profiles_failed)
+        
+        logger.info(f"🎉 Portfolio regeneration completed: {total_portfolios} portfolios")
+        logger.info(f"   ✅ Fully successful: {fully_successful} profiles ({', '.join(profiles_generated) if profiles_generated else 'none'})")
+        if profiles_partial:
+            partial_list = [f"{p['profile']}({p['count']}/12)" for p in profiles_partial]
+            logger.info(f"   ⚠️ Partial success: {partial_success} profiles ({', '.join(partial_list)})")
+        if profiles_failed:
+            failed_list = [f"{p['profile']}({p['count']}/12)" for p in profiles_failed]
+            logger.info(f"   ❌ Failed: {failed} profiles ({', '.join(failed_list)})")
+        
         portfolio_regen_logger.info(
-            "Portfolio regeneration completed: %s portfolios across %s profiles (%s)",
+            "Portfolio regeneration completed: %s portfolios - %s successful, %s partial, %s failed",
             total_portfolios,
-            len(profiles_generated),
-            ", ".join(profiles_generated) or "none",
+            fully_successful,
+            partial_success,
+            failed,
         )
         
         return {
-            "success": True,
-            "message": f"Successfully regenerated {total_portfolios} portfolios",
+            "success": fully_successful == len(risk_profiles),
+            "message": f"Regenerated {total_portfolios} portfolios - {fully_successful} fully successful, {partial_success} partial, {failed} failed",
             "total_portfolios": total_portfolios,
             "profiles_generated": profiles_generated,
+            "profiles_partial": [p['profile'] for p in profiles_partial],
+            "profiles_failed": [p['profile'] for p in profiles_failed],
+            "details": {
+                "fully_successful": fully_successful,
+                "partial_success": partial_success,
+                "failed": failed,
+                "partial_details": profiles_partial,
+                "failed_details": profiles_failed
+            },
             "timestamp": datetime.now().isoformat()
         }
         
