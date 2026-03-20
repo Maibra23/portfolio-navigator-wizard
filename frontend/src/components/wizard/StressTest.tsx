@@ -62,6 +62,7 @@ import { ScenarioSelector, type ScenarioId } from "./ScenarioSelector";
 import { ResilienceScore } from "./ResilienceScore";
 import { TimelineScrollReveal } from "./TimelineScrollReveal";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
+import { StickyNav } from "@/components/ui/sticky-nav";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 
@@ -323,10 +324,11 @@ export const StressTest: React.FC<StressTestProps> = ({
       }
     } catch (err: any) {
       console.error("Stress test error:", err);
-      setError(
+      const msg =
         err.message ||
-          "An error occurred while running stress tests. Please try again.",
-      );
+        "An error occurred while running stress tests. Please try again.";
+      setError(msg);
+      toast.error(msg);
       if (progressInterval) {
         clearInterval(progressInterval);
         progressInterval = null;
@@ -4956,48 +4958,24 @@ export const StressTest: React.FC<StressTestProps> = ({
           )}
 
           {/* Navigation Buttons */}
-          <div className="flex justify-between pt-6 border-t">
-            <Button
-              variant="outline"
-              onClick={onPrev}
-              disabled={isLoading || hypotheticalLoading}
-            >
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Previous
-            </Button>
-            <Button
-              onClick={() => {
-                if (isLoading || hypotheticalLoading) {
-                  toast.warning("Scenario in progress", {
-                    description:
-                      "Please wait for the current scenario to complete before proceeding.",
-                    duration: 3000,
-                  });
-                  return;
-                }
-                onNext();
-              }}
-              disabled={isLoading || hypotheticalLoading}
-              className="bg-primary hover:bg-primary/90"
-            >
-              {isLoading || hypotheticalLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Running...
-                </>
-              ) : stressTestResults ? (
-                <>
-                  Complete & Proceed
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </>
-              ) : (
-                <>
-                  Skip Stress Test
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </div>
+          <StickyNav
+            onPrev={onPrev}
+            onNext={() => {
+              if (isLoading || hypotheticalLoading) {
+                toast.warning("Scenario in progress", {
+                  description:
+                    "Please wait for the current scenario to complete before proceeding.",
+                  duration: 3000,
+                });
+                return;
+              }
+              onNext();
+            }}
+            prevLabel="Previous"
+            nextLabel={stressTestResults ? "Complete & Proceed" : "Skip Stress Test"}
+            nextDisabled={isLoading || hypotheticalLoading}
+            nextLoading={isLoading || hypotheticalLoading}
+          />
           <DataSourceAttribution />
         </CardContent>
       </Card>

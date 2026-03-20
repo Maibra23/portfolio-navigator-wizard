@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -381,6 +382,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
         }
       } catch (err) {
         console.error("Error calculating metrics:", err);
+        toast.error("Could not calculate portfolio metrics. Please try again.");
         setPortfolioMetrics(null);
         if (onMetricsUpdate) {
           onMetricsUpdate(null);

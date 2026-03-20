@@ -37,7 +37,7 @@ class RedisFirstDataService:
     # --- Memory & Connection Configuration ---
     MAX_MEMORY = "256mb"
     MAX_MEMORY_POLICY = "volatile-lru"   # Evict least-recently-used keys that have a TTL
-    MAX_CONNECTIONS = 50                 # Connection pool ceiling
+    MAX_CONNECTIONS = 15                 # Connection pool ceiling (Redis Cloud Free = 30 max)
     TTL_JITTER_PERCENT = 15             # +/- 15% random jitter on TTLs to prevent stampede
 
     def __init__(self, redis_url: str = None):
@@ -167,8 +167,9 @@ class RedisFirstDataService:
                     company_name = sector_data.get('companyName', ticker)
                     sector = sector_data.get('sector', 'Unknown')
                     industry = sector_data.get('industry', 'Unknown')
+                    country = sector_data.get('country', 'Unknown')
 
-                    # Main index
+                    # Main index (including country for O(1) lookup in mini-lesson endpoint)
                     self._search_index[ticker] = {
                         'name': company_name,
                         'name_lower': company_name.lower(),
@@ -176,6 +177,7 @@ class RedisFirstDataService:
                         'sector_lower': sector.lower(),
                         'industry': industry,
                         'industry_lower': industry.lower(),
+                        'country': country,
                     }
 
                     # Name prefix index (for autocomplete)

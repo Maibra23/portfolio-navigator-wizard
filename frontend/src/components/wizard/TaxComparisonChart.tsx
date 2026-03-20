@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useDebounce } from "@/hooks/useDebounce";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -126,7 +127,9 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
         setData(results);
       } catch (err: any) {
         console.error("Tax comparison error:", err);
-        setError(err.message || "Failed to calculate tax comparisons");
+        const msg = err.message || "Failed to calculate tax comparisons";
+        setError(msg);
+        toast.error(msg);
       } finally {
         setLoading(false);
       }

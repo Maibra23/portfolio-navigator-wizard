@@ -13,6 +13,7 @@ import {
   Save,
 } from "lucide-react";
 import { useWizardState } from "@/hooks/useWizardState";
+import { usePortfolioState } from "@/hooks/usePortfolioState";
 import { useReducedMotion, getMotionTransition } from "@/hooks/useReducedMotion";
 import { useKeyboardNavigation } from "@/hooks/useKeyboardNavigation";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
@@ -76,11 +77,17 @@ export const PortfolioWizard = () => {
     setFinalizeOpenToTab,
     resetWizardState,
   } = useWizardState();
+  const { clearState: clearPortfolioState } = usePortfolioState();
   const directionRef = useRef(1);
+  const stepTitleRef = useRef<HTMLHeadingElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const stepTransition = createStepTransition(prefersReducedMotion);
 
   const progress = ((currentStep + 1) / STEPS.length) * 100;
+
+  useEffect(() => {
+    stepTitleRef.current?.focus({ preventScroll: true });
+  }, [currentStep]);
 
   // Memoized navigation handlers for keyboard/swipe
   const canGoNext = currentStep < STEPS.length - 1;
@@ -179,8 +186,9 @@ export const PortfolioWizard = () => {
   }, [hasProgress, savedStepIndex, updateStep]);
 
   const handleStartFresh = useCallback(() => {
+    clearPortfolioState();
     resetWizardState();
-  }, [resetWizardState]);
+  }, [clearPortfolioState, resetWizardState]);
 
   const renderStep = () => {
     const stepId = STEPS[currentStep].id;
@@ -282,6 +290,8 @@ export const PortfolioWizard = () => {
               onPrev={prevStep}
               capital={wizardData.capital}
               riskProfile={wizardData.riskProfile || "moderate"}
+              initialSelectedStocks={wizardData.selectedStocks}
+              initialSelectedPortfolio={wizardData.selectedPortfolio}
               initialTab={finalizeOpenToTab}
               onInitialTabApplied={() => setFinalizeOpenToTab(null)}
             />
@@ -289,16 +299,19 @@ export const PortfolioWizard = () => {
         );
       case "thank-you":
         return (
-          <ThankYouStep
-            onBackToSummary={() => {
-              setFinalizeOpenToTab("tax-cost");
-              prevStep();
-            }}
-            onStartOver={() => {
-              directionRef.current = -1;
-              resetWizardState();
-            }}
-          />
+          <WizardStepErrorBoundary stepName={stepTitle}>
+            <ThankYouStep
+              onBackToSummary={() => {
+                setFinalizeOpenToTab("tax-cost");
+                prevStep();
+              }}
+              onStartOver={() => {
+                directionRef.current = -1;
+                clearPortfolioState();
+                resetWizardState();
+              }}
+            />
+          </WizardStepErrorBoundary>
         );
       default:
         return (
@@ -337,7 +350,14 @@ export const PortfolioWizard = () => {
         <div className="mb-4" data-tour="progress-bar">
           <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <h2 className="text-lg md:text-xl font-semibold text-foreground" data-tour="step-title">
+              <h2
+                ref={stepTitleRef}
+                tabIndex={-1}
+                className="text-lg md:text-xl font-semibold text-foreground outline-none"
+                data-tour="step-title"
+                aria-live="polite"
+                aria-atomic="true"
+              >
                 {STEPS[currentStep].title}
               </h2>
               <span className="text-xs md:text-sm text-muted-foreground">
@@ -358,21 +378,42 @@ export const PortfolioWizard = () => {
               transition={{ type: "spring", stiffness: 100, damping: 18 }}
             />
           </div>
-          {/* Step indicator dots with completion animation */}
-          <div className="flex justify-between mt-1.5 gap-0.5" aria-hidden="true">
-            {STEPS.map((step, i) => (
-              <div
-                key={i}
-                className={`h-1.5 w-1.5 rounded-full shrink-0 transition-all duration-300 ${
-                  i < currentStep
-                    ? "bg-primary animate-check scale-110"
-                    : i === currentStep
-                    ? "bg-primary ring-2 ring-primary/30"
-                    : "bg-muted"
-                }`}
-                title={step.title}
-              />
-            ))}
+          {/* Step indicator dots: completed steps are clickable to jump back */}
+          <div className="flex justify-between mt-1.5 gap-0.5" role="tablist" aria-label="Wizard steps">
+            {STEPS.map((step, i) => {
+              const isCompleted = i < currentStep;
+              const isCurrent = i === currentStep;
+              const className = `h-1.5 w-1.5 rounded-full shrink-0 transition-all duration-300 ${
+                isCompleted
+                  ? "bg-primary animate-check scale-110 cursor-pointer hover:opacity-80"
+                  : isCurrent
+                  ? "bg-primary ring-2 ring-primary/30"
+                  : "bg-muted"
+              }`;
+              if (isCompleted) {
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={className}
+                    title={`Go to ${step.title}`}
+                    aria-label={`Go to step ${i + 1}: ${step.title}`}
+                    onClick={() => {
+                      directionRef.current = -1;
+                      updateStep(i);
+                    }}
+                  />
+                );
+              }
+              return (
+                <div
+                  key={i}
+                  className={className}
+                  title={step.title}
+                  aria-hidden="true"
+                />
+              );
+            })}
           </div>
           {currentStep > 0 && currentStep < STEPS.length - 1 && (
             <p className="flex items-center justify-center gap-1.5 mt-2 text-xs text-muted-foreground" role="status" aria-live="polite">

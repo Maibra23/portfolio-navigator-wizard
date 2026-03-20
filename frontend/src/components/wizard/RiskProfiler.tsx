@@ -2275,8 +2275,8 @@ export const RiskProfiler = ({
               </RadioGroup>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2 justify-center sm:justify-center pt-3 border-t">
-              <Button variant="outline" onClick={onPrev}>
+            <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6 border-t">
+              <Button variant="outline" onClick={onPrev} aria-label="Go to previous step">
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Previous
               </Button>
@@ -2296,6 +2296,7 @@ export const RiskProfiler = ({
                 }}
                 disabled={!isComplete}
                 className="bg-primary hover:bg-primary/90 disabled:opacity-50"
+                aria-label="Start risk assessment"
               >
                 Start Risk Assessment
                 <ArrowRight className="ml-2 h-4 w-4" />
@@ -2474,7 +2475,7 @@ export const RiskProfiler = ({
             )}
 
             {!isUnder19 && (
-              <div className="flex flex-col sm:flex-row gap-2 justify-center sm:justify-center pt-3 border-t">
+              <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6 border-t">
                 {questionSelector &&
                   questionSelector.getSelectedQuestions().length > 0 && (
                     <Button
@@ -2482,6 +2483,7 @@ export const RiskProfiler = ({
                       variant="outline"
                       onClick={handlePrevQuestion}
                       className="sm:order-first"
+                      aria-label="Previous question"
                     >
                       <ArrowLeft className="mr-2 h-4 w-4" />
                       Previous
@@ -2493,6 +2495,7 @@ export const RiskProfiler = ({
                   }
                   disabled={!answers[currentQuestion.id]}
                   className="bg-primary hover:bg-primary/90 disabled:opacity-50"
+                  aria-label={questionSelector?.isComplete() ? "Calculate profile" : "Next question"}
                 >
                   {questionSelector?.isComplete()
                     ? "Calculate Profile"

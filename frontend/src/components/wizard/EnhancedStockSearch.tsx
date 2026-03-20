@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +71,7 @@ export function EnhancedStockSearch({
         }
       } catch (e) {
         console.error("Failed to fetch popular tickers:", e);
+        toast.error("Could not load popular tickers. Please try again.");
       } finally {
         setIsLoadingPopular(false);
       }
@@ -91,6 +93,7 @@ export function EnhancedStockSearch({
         }
       } catch (e) {
         console.error("Failed to fetch sectors:", e);
+        toast.error("Could not load sectors. Please try again.");
       } finally {
         setIsLoadingSectors(false);
       }
@@ -127,6 +130,7 @@ export function EnhancedStockSearch({
         }
       } catch (e) {
         console.error("Failed to fetch suggestions:", e);
+        toast.error("Could not load search suggestions.");
       } finally {
         setIsLoadingSuggestions(false);
       }
@@ -178,6 +182,7 @@ export function EnhancedStockSearch({
       if (e.name !== "AbortError") {
         setError("Search failed. Please try again.");
         setSearchResults([]);
+        toast.error("Search failed. Please try again.");
       }
     } finally {
       setIsLoading(false);
@@ -216,6 +221,7 @@ export function EnhancedStockSearch({
       }
     } catch (e) {
       console.error("Failed to fetch sector tickers:", e);
+      toast.error("Could not load tickers for this sector. Please try again.");
     } finally {
       setIsLoading(false);
     }

@@ -42,3 +42,6 @@ frontend/bun.lockb
 
 # Cloned tool repos
 everything-claude-code/
+
+# GitHub token for scripts (do not commit)
+scripts/.github_token

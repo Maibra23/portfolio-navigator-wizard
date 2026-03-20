@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
@@ -61,6 +62,7 @@ import { PortfolioBuilder } from "./PortfolioBuilder";
 import { Reorder } from "framer-motion";
 import { colors, bgColors, borderColors, getValueColor } from "@/utils/semanticColors";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
+import { StickyNav } from "@/components/ui/sticky-nav";
 
 interface StockSelectionProps {
   onNext: () => void;
@@ -706,6 +708,7 @@ export const StockSelection = ({
         }
       } catch (error) {
         console.error("Error loading dynamic recommendations:", error);
+        toast.error("Could not load recommendations. Please try again.");
         // Don't clear existing recommendations on error - preserve what we have
         if (loadedRecommendationsRef.current.length === 0) {
           // Only clear if we never had any recommendations
@@ -1178,9 +1181,10 @@ export const StockSelection = ({
         await new Promise((res) => setTimeout(res, attempt * 1000));
         return loadAssetPairs(attempt + 1);
       } else {
-        setError(
-          "Unable to connect to server. Please check your connection and try again.",
-        );
+        const msg =
+          "Unable to connect to server. Please check your connection and try again.";
+        setError(msg);
+        toast.error(msg);
       }
     }
   };
@@ -1299,6 +1303,7 @@ export const StockSelection = ({
         }
       } catch (error) {
         console.error("Error loading mini-lesson data:", error);
+        toast.error("Could not load mini-lesson data. Please try again.");
         // Clear stale client cache and retry pair loading once
         try {
           if (typeof window !== "undefined") {
@@ -1919,9 +1924,10 @@ export const StockSelection = ({
       }
 
       console.error("Real-time calculation failed:", error);
-      setError(
-        "Failed to calculate portfolio metrics. Using fallback calculations.",
-      );
+      const msg =
+        "Failed to calculate portfolio metrics. Using fallback calculations.";
+      setError(msg);
+      toast.error(msg);
 
       // Fallback to calculated metrics
       calculateFallbackMetrics();
@@ -2012,6 +2018,7 @@ export const StockSelection = ({
         }
       } catch (err) {
         console.error("Metrics refresh failed:", err);
+        toast.error("Failed to update portfolio metrics. Using fallback.");
         setError("Failed to update portfolio metrics.");
         calculateFallbackMetrics();
       } finally {
@@ -2256,9 +2263,10 @@ export const StockSelection = ({
       }
     } catch (error) {
       console.error("Error generating strategy portfolios:", error);
-      setError(
-        "Failed to generate strategy portfolios. Using fallback recommendations.",
-      );
+      const msg =
+        "Failed to generate strategy portfolios. Using fallback recommendations.";
+      setError(msg);
+      toast.error(msg);
 
       // Fallback to static recommendations
       const fallbackPortfolios = generateRecommendations();
@@ -2310,6 +2318,7 @@ export const StockSelection = ({
       }
     } catch (error) {
       console.error("Error analyzing portfolio optimization:", error);
+      toast.error("Failed to analyze portfolio optimization. Please try again.");
       setError("Failed to analyze portfolio optimization");
     }
   };
@@ -3773,38 +3782,13 @@ export const StockSelection = ({
           )}
 
           {/* Navigation */}
-          <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6">
-            <Button variant="outline" onClick={onPrev} aria-label="Go to previous step">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Previous
-            </Button>
-            <Button
-              onClick={handleNext}
-              disabled={!canContinue}
-              className={
-                canContinue
-                  ? "bg-primary hover:bg-primary/90"
-                  : "bg-muted cursor-not-allowed text-muted-foreground"
-              }
-            >
-              {canContinue ? (
-                <>
-                  Continue
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </>
-              ) : activeTab === "recommendations" ? (
-                <>
-                  Select a portfolio or add 3+ tickers
-                  <AlertTriangle className="ml-2 h-4 w-4" />
-                </>
-              ) : (
-                <>
-                  Need 3+ Stocks
-                  <AlertTriangle className="ml-2 h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </div>
+          <StickyNav
+            onPrev={onPrev}
+            onNext={handleNext}
+            prevLabel="Previous"
+            nextLabel="Continue"
+            nextDisabled={!canContinue}
+          />
         </CardContent>
       </Card>
     </div>

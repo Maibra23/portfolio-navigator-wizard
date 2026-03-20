@@ -52,7 +52,7 @@ export class WizardStepErrorBoundary extends Component<Props, State> {
                 {this.state.error?.message || 'An error occurred while loading this step.'}
               </p>
             </div>
-            <Button size="sm" onClick={this.handleRetry} className="w-fit">
+            <Button size="sm" onClick={this.handleRetry} className="w-fit" aria-label="Try again">
               <RefreshCw className="mr-2 h-4 w-4" />
               Try again
             </Button>
