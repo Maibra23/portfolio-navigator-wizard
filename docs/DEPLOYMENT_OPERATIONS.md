@@ -1472,6 +1472,23 @@ fly logs -a portfolio-navigator-wizard
 fly logs -a portfolio-navigator
 ```
 
+### Backend port (Fly.io)
+
+The backend app must listen on port **8080** so Fly proxy can reach it. This is already aligned:
+
+- **fly.toml**: `[env] PORT = "8080"` and `[http_service] internal_port = 8080`
+- **Root Dockerfile** (used by Fly): `ENV PORT=8080` and `uvicorn ... --port "${PORT:-8080}"`
+
+If you see a deploy warning like "The app is not listening on the expected address 0.0.0.0:8080", it can appear briefly during a rolling deploy. Once the new process is up, health checks (e.g. `/healthz`) should return 200. If they do not, confirm the root Dockerfile and fly.toml both use 8080 and that no other `PORT` is set in Fly secrets.
+
+### Merge to main after CI (feature branch)
+
+1. Open a PR from your feature branch to `main`:
+   - GitHub: `https://github.com/Maibra23/portfolio-navigator-wizard/compare/main...feature/wizard-charts-and-export?expand=1`
+   - Or: Repo → Pull requests → New pull request → base: `main`, compare: `feature/wizard-charts-and-export`
+2. Wait for CI to pass (backend tests + frontend lint on the PR).
+3. Merge the PR (Merge pull request on GitHub). There is no auto-deploy; deploy with the Quick Deploy steps above if you have not already.
+
 ### Complete Example Workflow
 
 ```bash

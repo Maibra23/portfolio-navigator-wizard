@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useRef,
 } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
 import { StepHeaderIcon } from "@/components/wizard/StepHeaderIcon";
@@ -47,6 +48,7 @@ import {
 import type { TooltipProps, ValueType, NameType } from "recharts";
 import { API_ENDPOINTS } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
+import { StickyNav } from "@/components/ui/sticky-nav";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 import {
@@ -2961,6 +2963,7 @@ export const PortfolioOptimization = ({
       // Store optimization results
       setTripleOptimizationResults(tripleData);
       setSelectedPortfolio(null); // Reset selection
+      setActiveTab("analysis"); // Auto-advance to Analysis so user sees results and can Continue to Recommendations
 
       // Set market-optimized as primary MVO result (for backward compatibility with existing chart code)
       // If market optimization failed, use weights-optimized
@@ -3136,6 +3139,7 @@ export const PortfolioOptimization = ({
       }
 
       setError(errorMessage);
+      toast.error(errorMessage);
     } finally {
       setIsLoading(false);
     }
@@ -3169,6 +3173,128 @@ export const PortfolioOptimization = ({
     };
     return profileMap[riskProfile] || "Moderate";
   };
+
+  const handleOptimizationContinue = useCallback(() => {
+    let portfolioData: SelectedPortfolioData;
+
+    if (
+      selectedPortfolio === "market" &&
+      tripleOptimizationResults?.market_optimized_portfolio?.optimized_portfolio
+    ) {
+      const marketOpt =
+        tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio;
+      portfolioData = {
+        source: "market",
+        tickers: marketOpt.tickers || [],
+        weights: marketOpt.weights || {},
+        metrics: {
+          expected_return: marketOpt.metrics?.expected_return || 0,
+          risk: marketOpt.metrics?.risk || 0,
+          sharpe_ratio: marketOpt.metrics?.sharpe_ratio || 0,
+        },
+      };
+    } else if (
+      selectedPortfolio === "market" &&
+      mvoResults?.optimized_portfolio
+    ) {
+      portfolioData = {
+        source: "market",
+        tickers: mvoResults.optimized_portfolio.tickers || [],
+        weights: mvoResults.optimized_portfolio.weights || {},
+        metrics: {
+          expected_return:
+            mvoResults.optimized_portfolio.metrics?.expected_return || 0,
+          risk: mvoResults.optimized_portfolio.metrics?.risk || 0,
+          sharpe_ratio:
+            mvoResults.optimized_portfolio.metrics?.sharpe_ratio || 0,
+        },
+      };
+    } else if (
+      selectedPortfolio === "weights" &&
+      tripleOptimizationResults?.weights_optimized_portfolio?.optimized_portfolio
+    ) {
+      const weightsOpt =
+        tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio;
+      portfolioData = {
+        source: "weights",
+        tickers: weightsOpt.tickers || [],
+        weights: weightsOpt.weights || {},
+        metrics: {
+          expected_return: weightsOpt.metrics?.expected_return || 0,
+          risk: weightsOpt.metrics?.risk || 0,
+          sharpe_ratio: weightsOpt.metrics?.sharpe_ratio || 0,
+        },
+      };
+    } else {
+      const currentTickers = currentPortfolio?.map((s) => s.symbol) || [];
+      const currentWeights: Record<string, number> = {};
+      currentPortfolio?.forEach((s) => {
+        currentWeights[s.symbol] = s.allocation / 100;
+      });
+      let expectedReturn = currentMetrics?.expectedReturn || 0;
+      let risk = currentMetrics?.risk || 0;
+      let sharpeRatio = 0;
+      if (tripleOptimizationResults?.current_portfolio?.metrics) {
+        expectedReturn =
+          tripleOptimizationResults.current_portfolio.metrics.expected_return ||
+          expectedReturn;
+        risk =
+          tripleOptimizationResults.current_portfolio.metrics.risk || risk;
+        sharpeRatio =
+          tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio ||
+          sharpeRatio;
+      } else if (dualOptimizationResults?.current_portfolio?.metrics) {
+        expectedReturn =
+          dualOptimizationResults.current_portfolio.metrics.expected_return ||
+          expectedReturn;
+        risk = dualOptimizationResults.current_portfolio.metrics.risk || risk;
+        sharpeRatio =
+          dualOptimizationResults.current_portfolio.metrics.sharpe_ratio ||
+          sharpeRatio;
+      }
+      portfolioData = {
+        source: "current",
+        tickers: currentTickers,
+        weights: currentWeights,
+        metrics: {
+          expected_return: expectedReturn,
+          risk: risk,
+          sharpe_ratio: sharpeRatio,
+        },
+      };
+    }
+    if (onPortfolioSelection) {
+      onPortfolioSelection(portfolioData);
+    }
+    if (activeTab === "overview") {
+      setActiveTab("optimization");
+    } else if (activeTab === "optimization") {
+      setActiveTab("analysis");
+    } else if (activeTab === "analysis") {
+      setActiveTab("recommendations");
+    } else if (activeTab === "recommendations") {
+      onNext();
+    }
+  }, [
+    selectedPortfolio,
+    tripleOptimizationResults,
+    mvoResults,
+    dualOptimizationResults,
+    currentPortfolio,
+    currentMetrics,
+    onPortfolioSelection,
+    activeTab,
+    onNext,
+  ]);
+
+  const optimizationContinueDisabled =
+    !currentPortfolio ||
+    currentPortfolio.length < 3 ||
+    (activeTab === "optimization" &&
+      !mvoResults &&
+      !dualOptimizationResults &&
+      !tripleOptimizationResults) ||
+    (activeTab === "analysis" && !selectedPortfolio);
 
   return (
     <LandscapeHint storageKey="portfolio-optimization-landscape-hint">
@@ -8492,163 +8618,13 @@ export const PortfolioOptimization = ({
           </Tabs>
 
           {/* Navigation */}
-          <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6">
-            <Button variant="outline" onClick={onPrev} aria-label="Go to previous step">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Previous
-            </Button>
-            <Button
-              onClick={() => {
-                // Build selected portfolio data based on user selection
-                let portfolioData: SelectedPortfolioData;
-
-                if (
-                  selectedPortfolio === "market" &&
-                  tripleOptimizationResults?.market_optimized_portfolio
-                    ?.optimized_portfolio
-                ) {
-                  // User selected the market-optimized portfolio
-                  const marketOpt =
-                    tripleOptimizationResults.market_optimized_portfolio
-                      .optimized_portfolio;
-                  portfolioData = {
-                    source: "market",
-                    tickers: marketOpt.tickers || [],
-                    weights: marketOpt.weights || {},
-                    metrics: {
-                      expected_return: marketOpt.metrics?.expected_return || 0,
-                      risk: marketOpt.metrics?.risk || 0,
-                      sharpe_ratio: marketOpt.metrics?.sharpe_ratio || 0,
-                    },
-                  };
-                } else if (
-                  selectedPortfolio === "market" &&
-                  mvoResults?.optimized_portfolio
-                ) {
-                  // Fallback: legacy MVO optimized portfolio
-                  portfolioData = {
-                    source: "market",
-                    tickers: mvoResults.optimized_portfolio.tickers || [],
-                    weights: mvoResults.optimized_portfolio.weights || {},
-                    metrics: {
-                      expected_return:
-                        mvoResults.optimized_portfolio.metrics
-                          ?.expected_return || 0,
-                      risk: mvoResults.optimized_portfolio.metrics?.risk || 0,
-                      sharpe_ratio:
-                        mvoResults.optimized_portfolio.metrics?.sharpe_ratio ||
-                        0,
-                    },
-                  };
-                } else if (
-                  selectedPortfolio === "weights" &&
-                  tripleOptimizationResults?.weights_optimized_portfolio
-                    ?.optimized_portfolio
-                ) {
-                  // User selected the weights-optimized portfolio
-                  const weightsOpt =
-                    tripleOptimizationResults.weights_optimized_portfolio
-                      .optimized_portfolio;
-                  portfolioData = {
-                    source: "weights",
-                    tickers: weightsOpt.tickers || [],
-                    weights: weightsOpt.weights || {},
-                    metrics: {
-                      expected_return: weightsOpt.metrics?.expected_return || 0,
-                      risk: weightsOpt.metrics?.risk || 0,
-                      sharpe_ratio: weightsOpt.metrics?.sharpe_ratio || 0,
-                    },
-                  };
-                } else {
-                  // Default: use current portfolio
-                  const currentTickers =
-                    currentPortfolio?.map((s) => s.symbol) || [];
-                  const currentWeights: Record<string, number> = {};
-                  currentPortfolio?.forEach((s) => {
-                    currentWeights[s.symbol] = s.allocation / 100;
-                  });
-
-                  // Get metrics from triple optimization if available, otherwise from dual or current
-                  let expectedReturn = currentMetrics?.expectedReturn || 0;
-                  let risk = currentMetrics?.risk || 0;
-                  let sharpeRatio = 0;
-
-                  if (tripleOptimizationResults?.current_portfolio?.metrics) {
-                    expectedReturn =
-                      tripleOptimizationResults.current_portfolio.metrics
-                        .expected_return || expectedReturn;
-                    risk =
-                      tripleOptimizationResults.current_portfolio.metrics
-                        .risk || risk;
-                    sharpeRatio =
-                      tripleOptimizationResults.current_portfolio.metrics
-                        .sharpe_ratio || sharpeRatio;
-                  } else if (
-                    dualOptimizationResults?.current_portfolio?.metrics
-                  ) {
-                    expectedReturn =
-                      dualOptimizationResults.current_portfolio.metrics
-                        .expected_return || expectedReturn;
-                    risk =
-                      dualOptimizationResults.current_portfolio.metrics.risk ||
-                      risk;
-                    sharpeRatio =
-                      dualOptimizationResults.current_portfolio.metrics
-                        .sharpe_ratio || sharpeRatio;
-                  }
-
-                  portfolioData = {
-                    source: "current",
-                    tickers: currentTickers,
-                    weights: currentWeights,
-                    metrics: {
-                      expected_return: expectedReturn,
-                      risk: risk,
-                      sharpe_ratio: sharpeRatio,
-                    },
-                  };
-                }
-
-                // Call the portfolio selection callback if provided
-                if (onPortfolioSelection) {
-                  onPortfolioSelection(portfolioData);
-                  console.log(
-                    "📊 Selected portfolio forwarded:",
-                    portfolioData.source,
-                    portfolioData.tickers,
-                  );
-                }
-
-                // Navigate between tabs within component, then proceed to next wizard step from recommendations
-                if (activeTab === "overview") {
-                  setActiveTab("optimization");
-                } else if (activeTab === "optimization") {
-                  // Should not reach here if optimization hasn't been run (button is disabled)
-                  setActiveTab("analysis");
-                } else if (activeTab === "analysis") {
-                  setActiveTab("recommendations");
-                } else if (activeTab === "recommendations") {
-                  // From recommendations tab, proceed to next wizard step
-                  onNext();
-                }
-              }}
-              disabled={
-                // Base validation: portfolio must exist and have at least 3 stocks
-                !currentPortfolio ||
-                currentPortfolio.length < 3 ||
-                // In optimization tab: must have run optimization before continuing
-                (activeTab === "optimization" &&
-                  !mvoResults &&
-                  !dualOptimizationResults &&
-                  !tripleOptimizationResults) ||
-                // In analysis tab: must have selected a portfolio before continuing
-                (activeTab === "analysis" && !selectedPortfolio)
-              }
-            >
-              Continue
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          </div>
+          <StickyNav
+            onPrev={onPrev}
+            onNext={handleOptimizationContinue}
+            prevLabel="Previous"
+            nextLabel="Continue"
+            nextDisabled={optimizationContinueDisabled}
+          />
           <DataSourceAttribution />
         </CardContent>
       </Card>

@@ -1,12 +1,10 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
 import { StepHeaderIcon } from "@/components/wizard/StepHeaderIcon";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, ArrowLeft, RotateCcw } from "lucide-react";
 import confetti from "canvas-confetti";
-
-const REDIRECT_SECONDS = 30;
 
 const CONFETTI_COLORS = [
   "#2563eb",
@@ -27,8 +25,6 @@ export const ThankYouStep = ({
   onStartOver,
 }: ThankYouStepProps) => {
   const hasTriggeredConfetti = useRef(false);
-  const [countdown, setCountdown] = useState<number | null>(null);
-  const [autoRedirectEnabled, setAutoRedirectEnabled] = useState(true);
 
   useEffect(() => {
     if (hasTriggeredConfetti.current) return;
@@ -60,30 +56,6 @@ export const ThankYouStep = ({
     };
   }, []);
 
-  useEffect(() => {
-    if (!autoRedirectEnabled) return;
-    setCountdown(REDIRECT_SECONDS);
-  }, [autoRedirectEnabled]);
-
-  useEffect(() => {
-    if (countdown === null || countdown <= 0) return;
-    const t = setTimeout(() => {
-      setCountdown((c) => (c !== null && c <= 1 ? 0 : c - 1));
-    }, 1000);
-    return () => clearTimeout(t);
-  }, [countdown]);
-
-  useEffect(() => {
-    if (countdown === 0 && autoRedirectEnabled) {
-      onStartOver();
-    }
-  }, [countdown, autoRedirectEnabled, onStartOver]);
-
-  const handleStayHere = () => {
-    setAutoRedirectEnabled(false);
-    setCountdown(null);
-  };
-
   return (
     <div>
       <Card className="shadow-sm border-t-2 border-t-primary/30">
@@ -96,19 +68,7 @@ export const ThankYouStep = ({
           <p className="text-sm md:text-base font-medium text-foreground">
             Good luck with your investments.
           </p>
-          {autoRedirectEnabled && countdown !== null && countdown > 0 && (
-            <p className="text-xs md:text-sm text-muted-foreground">
-              Starting over in {countdown} seconds.{" "}
-              <button
-                type="button"
-                onClick={handleStayHere}
-                className="underline hover:no-underline text-primary font-medium"
-              >
-                Stay here
-              </button>
-            </p>
-          )}
-          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-4">
+          <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6">
             <Button
               variant="outline"
               onClick={onBackToSummary}

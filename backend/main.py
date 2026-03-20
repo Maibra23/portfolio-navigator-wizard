@@ -412,6 +412,17 @@ async def lifespan(app: FastAPI):
                             except Exception as idx_err:
                                 logger.warning(f"⚠️ Search index build failed: {idx_err}")
 
+                        # Pre-warm mini-lesson assets cache (prevents 504 timeout on first request)
+                        logger.info("🔥 Pre-warming mini-lesson assets cache...")
+                        try:
+                            from routers.portfolio import get_mini_lesson_assets
+                            mini_lesson_result = get_mini_lesson_assets()
+                            total_assets = mini_lesson_result.get('total_assets', 0)
+                            total_lists = mini_lesson_result.get('total_lists', 0)
+                            logger.info(f"✅ Mini-lesson cache warmed: {total_lists} sector lists, {total_assets} assets (48h TTL)")
+                        except Exception as ml_err:
+                            logger.warning(f"⚠️ Mini-lesson cache warm failed: {ml_err}")
+
                     except Exception as e:
                         logger.error(f"❌ Background eligible tickers pre-computation failed: {e}")
                         import traceback
@@ -1055,6 +1066,36 @@ async def lifespan(app: FastAPI):
 
         logger.info("📊 Starting Redis metrics updater...")
         asyncio.create_task(redis_metrics_updater())
+
+        # ---------------------------------------------------------------------
+        # Mini-lesson cache pre-warm (prevents 504 timeout on first request)
+        # ---------------------------------------------------------------------
+        async def prewarm_mini_lesson_cache():
+            """Pre-warm mini-lesson assets cache after search index is ready"""
+            await asyncio.sleep(5)  # Wait for search index to be ready
+
+            try:
+                # Check if cache already exists
+                cache_key = "mini_lesson_assets:v5"
+                if redis_first_data_service.redis_client:
+                    cached = redis_first_data_service.redis_client.get(cache_key)
+                    if cached:
+                        logger.info("✅ Mini-lesson cache already exists (skipping pre-warm)")
+                        return
+
+                logger.info("🔥 Pre-warming mini-lesson assets cache...")
+                from routers.portfolio import get_mini_lesson_assets
+                import time
+                start = time.time()
+                result = get_mini_lesson_assets()
+                elapsed = time.time() - start
+                total_assets = result.get('total_assets', 0)
+                total_lists = result.get('total_lists', 0)
+                logger.info(f"✅ Mini-lesson cache warmed in {elapsed:.2f}s: {total_lists} lists, {total_assets} assets (48h TTL)")
+            except Exception as e:
+                logger.warning(f"⚠️ Mini-lesson cache pre-warm failed: {e}")
+
+        asyncio.create_task(prewarm_mini_lesson_cache())
 
         # Yield control back to FastAPI
         yield

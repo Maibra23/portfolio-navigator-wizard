@@ -64,4 +64,54 @@ class PortfolioMetricsResponse(BaseModel):
     sharpeRatio: float
     totalAllocation: float
     stockCount: int
-    validation: PortfolioValidation 
+    validation: PortfolioValidation
+
+
+# Analytics: stress-test, what-if, hypothetical scenario request models
+class StressTestRequest(BaseModel):
+    """Request body for /stress-test endpoint."""
+    tickers: List[str] = Field(..., min_length=2, description="At least 2 ticker symbols")
+    weights: Dict[str, float] = Field(default_factory=dict, description="Weight per ticker (0-1)")
+    scenarios: List[str] = Field(..., min_length=1, description="Scenario IDs e.g. covid19, 2008_crisis")
+    capital: float = Field(default=0, ge=0, description="Portfolio capital")
+    risk_profile: str = Field(default="moderate", description="Risk profile")
+
+    @field_validator("tickers")
+    @classmethod
+    def tickers_upper(cls, v: List[str]) -> List[str]:
+        return [t.upper().strip() for t in v if t]
+
+
+class WhatIfScenarioRequest(BaseModel):
+    """Request body for /what-if-scenario. What-If mode when scenario_type is None; hypothetical when set."""
+    tickers: List[str] = Field(..., min_length=2)
+    weights: Dict[str, float] = Field(default_factory=dict)
+    volatility_multiplier: float = Field(default=1.5, ge=0.1, le=10.0)
+    return_adjustment: float = Field(default=0.0)
+    time_horizon_months: float = Field(default=12, ge=1, le=60)
+    capital: float = Field(default=0, ge=0)
+    scenario_type: Optional[str] = Field(None, description="If set, handled as hypothetical")
+    market_decline: Optional[float] = Field(None, ge=-1.0, le=0.0)
+    duration_months: Optional[int] = Field(None, ge=1, le=120)
+    recovery_rate: Optional[str] = Field(None)
+
+    @field_validator("tickers")
+    @classmethod
+    def tickers_upper(cls, v: List[str]) -> List[str]:
+        return [t.upper().strip() for t in v if t]
+
+
+class HypotheticalScenarioRequest(BaseModel):
+    """Request body for /hypothetical-scenario and hypothetical branch of /what-if-scenario."""
+    tickers: List[str] = Field(..., min_length=2)
+    weights: Dict[str, float] = Field(default_factory=dict)
+    scenario_type: str = Field(default="tech_crash", description="tech_crash, inflation, geopolitical, recession")
+    market_decline: float = Field(default=-0.30, ge=-1.0, le=0.0, description="Market decline -100% to 0%")
+    duration_months: int = Field(default=6, ge=1, le=120)
+    recovery_rate: str = Field(default="moderate", description="slow, moderate, fast")
+    capital: float = Field(default=0, ge=0)
+
+    @field_validator("tickers")
+    @classmethod
+    def tickers_upper(cls, v: List[str]) -> List[str]:
+        return [t.upper().strip() for t in v if t]

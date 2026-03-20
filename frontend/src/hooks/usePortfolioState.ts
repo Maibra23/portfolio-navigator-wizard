@@ -62,17 +62,20 @@ function loadInitialState(): PortfolioState {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<PortfolioState>;
-      // Always start with empty builder and no optimization/stress so the user
-      // does not see stale "5 tickers" or analytics from a previous session.
-      // Restore only tax settings and tab completion so choices persist.
+      // Restore full state so refresh preserves builder and optimization progress.
+      // taxSettings and tabCompletion always merge; constructedPortfolio and
+      // optimizedPortfolio restore from saved when present and valid.
+      const constructedPortfolio = Array.isArray(parsed.constructedPortfolio) && parsed.constructedPortfolio.length >= 3
+        ? parsed.constructedPortfolio
+        : defaultState.constructedPortfolio;
       return {
         ...defaultState,
         taxSettings: { ...defaultState.taxSettings, ...parsed.taxSettings },
         tabCompletion: { ...defaultState.tabCompletion, ...parsed.tabCompletion },
         lastSaved: parsed.lastSaved ?? defaultState.lastSaved,
-        constructedPortfolio: [],
-        optimizedPortfolio: null,
-        stressTestResults: null,
+        constructedPortfolio,
+        optimizedPortfolio: parsed.optimizedPortfolio ?? defaultState.optimizedPortfolio,
+        stressTestResults: parsed.stressTestResults ?? defaultState.stressTestResults,
       };
     }
   } catch (error) {

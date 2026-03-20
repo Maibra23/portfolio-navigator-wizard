@@ -38,6 +38,7 @@ class RateLimits:
     OPTIMIZE_SINGLE = "10/minute"  # Single optimization
     OPTIMIZE_DUAL = "5/minute"     # Dual optimization
     OPTIMIZE_TRIPLE = "3/minute"   # Triple optimization (most expensive)
+    STRESS_TEST = "10/minute"      # Stress test, what-if, hypothetical scenario
 
     # Data modification operations
     GENERATE = "10/minute"  # Portfolio generation

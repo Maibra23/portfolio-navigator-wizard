@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   CheckCircle,
@@ -240,6 +241,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
         }
       } catch (error) {
         console.error("Error generating recommendations:", error);
+        toast.error("Could not load recommendations. Please try again.");
       } finally {
         setLoading(false);
       }

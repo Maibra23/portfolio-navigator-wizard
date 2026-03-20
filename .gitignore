@@ -41,3 +41,6 @@ backend/.server.pid
 frontend/bun.lockb
 
 # Cloned tool repos
+
+# GitHub token for scripts (do not commit)
+scripts/.github_token

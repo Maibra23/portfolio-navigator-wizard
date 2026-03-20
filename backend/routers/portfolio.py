@@ -11,7 +11,7 @@ import numpy as np
 from datetime import datetime, timedelta, date
 import gzip
 import redis
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
 from utils.redis_first_data_service import redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
 from utils.redis_portfolio_manager import RedisPortfolioManager
@@ -34,7 +34,14 @@ from fastapi.responses import Response, StreamingResponse
 import base64
 import zipfile
 from io import BytesIO
-from models.portfolio import PortfolioRequest, PortfolioResponse, PortfolioAllocation
+from models.portfolio import (
+    PortfolioRequest,
+    PortfolioResponse,
+    PortfolioAllocation,
+    StressTestRequest,
+    WhatIfScenarioRequest,
+    HypotheticalScenarioRequest,
+)
 from shared.errors import safe_error_message, safe_error_detail
 from datetime import datetime, timedelta, date
 import random
@@ -4184,179 +4191,108 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to perform triple optimization"))
 
-@analytics_router.post("/stress-test")
-def run_stress_test(request: Dict[str, Any]):
-    """
-    Run stress test scenarios on selected portfolio.
-    
-    Request Body:
-    {
-        "tickers": ["AAPL", "MSFT", "GOOGL"],
-        "weights": {"AAPL": 0.4, "MSFT": 0.35, "GOOGL": 0.25},
-        "scenarios": ["covid19", "2008_crisis"],
-        "capital": 8000,
-        "risk_profile": "moderate"
-    }
-    
-    Returns:
-    {
-        "portfolio_summary": {...},
-        "scenarios": {
-            "covid19": {...},
-            "2008_crisis": {...}
-        },
-        "resilience_score": 75.0,
-        "overall_assessment": "..."
-    }
-    """
+def _run_stress_test_sync(request: StressTestRequest):
+    """Sync implementation of stress test (run in thread with timeout)."""
     import time
     start_time = time.time()
-    
-    try:
-        from utils.stress_test_analyzer import StressTestAnalyzer
-        
-        # Parse request
-        tickers = [t.upper().strip() for t in request.get('tickers', [])]
-        weights_raw = request.get('weights', {})
-        scenarios = request.get('scenarios', [])
-        capital = request.get('capital', 0)
-        risk_profile = request.get('risk_profile', 'moderate')
-        
-        # Validation
-        if len(tickers) < 2:
-            raise HTTPException(status_code=400, detail="At least 2 tickers required for stress test")
-        
-        if not scenarios:
-            raise HTTPException(status_code=400, detail="At least one scenario must be selected")
-        
-        # Normalize weights: ensure ticker keys are uppercase and match tickers list
-        weights = {}
-        for ticker in tickers:
-            # Try uppercase key first, then lowercase, then original
-            weight = weights_raw.get(ticker, weights_raw.get(ticker.lower(), weights_raw.get(ticker.upper(), 0.0)))
-            if weight > 0:
-                weights[ticker] = float(weight)
-        
-        # If no weights provided or all zero, use equal weights
-        total_weight = sum(weights.values())
-        if total_weight <= 0:
-            logger.warning(f"⚠️ No valid weights provided, using equal weights")
-            weights = {t: 1.0 / len(tickers) for t in tickers}
-        elif abs(total_weight - 1.0) > 0.1:
-            logger.warning(f"⚠️ Weights sum to {total_weight}, normalizing...")
-            weights = {t: w / total_weight for t, w in weights.items()}
-        
-        # Optional: Warm cache for portfolio tickers (non-blocking, improves first-run performance)
-        try:
-            logger.info(f"🔥 Pre-warming cache for {len(tickers)} tickers...")
-            warm_start = time.time()
-            for ticker in tickers:
-                try:
-                    # Pre-warm monthly data and ticker info (Redis-first approach)
-                    _ = _rds.get_monthly_data(ticker)
-                    _ = _rds.get_ticker_info(ticker)
-                except Exception:
-                    pass  # Continue even if some tickers fail
-            warm_time = time.time() - warm_start
-            if warm_time > 0.1:  # Only log if it took meaningful time
-                logger.info(f"✅ Cache warmed in {warm_time:.3f}s")
-        except Exception as e:
-            logger.debug(f"Cache warm-up skipped: {e}")
-        
-        # Initialize analyzer
-        analyzer = StressTestAnalyzer()
-        
-        # Run selected scenarios
-        scenario_results = {}
-        
-        for scenario in scenarios:
-            try:
-                scenario_start = time.time()
-                logger.info(f"⏱️ Starting {scenario} scenario analysis...")
-                
-                if scenario == 'covid19':
-                    result = analyzer.analyze_covid19_scenario(tickers, weights)
-                    scenario_results['covid19'] = result
-                elif scenario == '2008_crisis':
-                    result = analyzer.analyze_2008_crisis_scenario(tickers, weights)
-                    scenario_results['2008_crisis'] = result
-                else:
-                    logger.warning(f"⚠️ Unknown scenario: {scenario}")
-                    continue
-                
-                scenario_time = time.time() - scenario_start
-                logger.info(f"✅ {scenario} scenario completed in {scenario_time:.3f}s")
-            except Exception as e:
-                logger.error(f"❌ Error running {scenario} scenario: {e}")
-                import traceback
-                traceback.print_exc()
-                # Continue with other scenarios
-                continue
-        
-        if not scenario_results:
-            raise HTTPException(status_code=500, detail="Failed to run any stress test scenarios")
-        
-        # Calculate resilience score (shared with export)
-        resilience_score, assessment = _calculate_resilience_score(scenario_results)
+    from utils.stress_test_analyzer import StressTestAnalyzer
 
-        # Portfolio summary (from optimization step data if available)
-        portfolio_summary = {
-            'tickers': tickers,
-            'weights': weights,
-            'capital': capital,
-            'risk_profile': risk_profile
-        }
-        
-        processing_time = time.time() - start_time
-        logger.info(f"✅ Stress test completed in {processing_time:.3f}s ({len(scenario_results)} scenarios)")
-        
-        response = {
-            'portfolio_summary': portfolio_summary,
-            'scenarios': scenario_results,
-            'resilience_score': round(resilience_score, 1),
-            'overall_assessment': assessment,
-            'processing_time_seconds': round(processing_time, 3)
-        }
-        
-        return response
-        
+    tickers = request.tickers
+    weights_raw = request.weights
+    scenarios = request.scenarios
+    capital = request.capital
+    risk_profile = request.risk_profile
+
+    weights = {}
+    for ticker in tickers:
+        weight = weights_raw.get(ticker, weights_raw.get(ticker.lower(), weights_raw.get(ticker.upper(), 0.0)))
+        if weight > 0:
+            weights[ticker] = float(weight)
+
+    total_weight = sum(weights.values())
+    if total_weight <= 0:
+        logger.warning("No valid weights provided, using equal weights")
+        weights = {t: 1.0 / len(tickers) for t in tickers}
+    elif abs(total_weight - 1.0) > 0.1:
+        logger.warning(f"Weights sum to {total_weight}, normalizing...")
+        weights = {t: w / total_weight for t, w in weights.items()}
+
+    try:
+        for ticker in tickers:
+            try:
+                _ = _rds.get_monthly_data(ticker)
+                _ = _rds.get_ticker_info(ticker)
+            except Exception:
+                pass
+    except Exception as e:
+        logger.debug(f"Cache warm-up skipped: {e}")
+
+    analyzer = StressTestAnalyzer()
+    scenario_results = {}
+    for scenario in scenarios:
+        try:
+            if scenario == "covid19":
+                result = analyzer.analyze_covid19_scenario(tickers, weights)
+                scenario_results["covid19"] = result
+            elif scenario == "2008_crisis":
+                result = analyzer.analyze_2008_crisis_scenario(tickers, weights)
+                scenario_results["2008_crisis"] = result
+            else:
+                logger.warning(f"Unknown scenario: {scenario}")
+                continue
+        except Exception as e:
+            logger.error(f"Error running {scenario} scenario: {e}")
+            continue
+
+    if not scenario_results:
+        raise HTTPException(status_code=500, detail="Failed to run any stress test scenarios")
+
+    resilience_score, assessment = _calculate_resilience_score(scenario_results)
+    portfolio_summary = {
+        "tickers": tickers,
+        "weights": weights,
+        "capital": capital,
+        "risk_profile": risk_profile,
+    }
+    processing_time = time.time() - start_time
+    return {
+        "portfolio_summary": portfolio_summary,
+        "scenarios": scenario_results,
+        "resilience_score": round(resilience_score, 1),
+        "overall_assessment": assessment,
+        "processing_time_seconds": round(processing_time, 3),
+    }
+
+
+@analytics_router.post("/stress-test")
+@limiter.limit(RateLimits.STRESS_TEST)
+def run_stress_test(request: Request, body: StressTestRequest):
+    """Run stress test with a 45s server-side timeout."""
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(_run_stress_test_sync, body)
+            return future.result(timeout=45)
+    except FuturesTimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Stress test timed out. Please try again.",
+        )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"❌ Error in stress test: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.error("Error in stress test: %s", e)
         raise HTTPException(
             status_code=500,
-            detail=safe_error_message(e, "Failed to run stress test")
+            detail=safe_error_message(e, "Failed to run stress test"),
         )
 
+
 @analytics_router.post("/what-if-scenario")
-def run_what_if_scenario(request: Dict[str, Any]):
+@limiter.limit(RateLimits.STRESS_TEST)
+def run_what_if_scenario(request: Request, body: WhatIfScenarioRequest):
     """
-    Run What-If scenario simulation with custom parameters.
-    Also supports hypothetical scenarios via scenario_type parameter.
-    
-    Request Body (What-If mode):
-    {
-        "tickers": ["AAPL", "MSFT", "GOOGL"],
-        "weights": {"AAPL": 0.4, "MSFT": 0.35, "GOOGL": 0.25},
-        "volatility_multiplier": 2.0,
-        "return_adjustment": -0.15,
-        "time_horizon_months": 12,
-        "capital": 8000
-    }
-    
-    Request Body (Hypothetical mode):
-    {
-        "tickers": ["AAPL", "MSFT", "GOOGL"],
-        "weights": {"AAPL": 0.4, "MSFT": 0.35, "GOOGL": 0.25},
-        "scenario_type": "tech_crash",  # tech_crash, inflation, geopolitical, recession
-        "market_decline": -0.30,
-        "duration_months": 6,
-        "recovery_rate": "moderate",
-        "capital": 8000
-    }
+    Run What-If scenario simulation. If scenario_type is set, runs hypothetical scenario instead.
+    Request body validated via WhatIfScenarioRequest.
     """
     import time
     start_time = time.time()
@@ -4364,29 +4300,15 @@ def run_what_if_scenario(request: Dict[str, Any]):
     try:
         from utils.port_analytics import PortfolioAnalytics
         
-        # Check if this is a hypothetical scenario request
-        scenario_type = request.get('scenario_type')
-        if scenario_type:
-            # Handle hypothetical scenario
-            return _handle_hypothetical_scenario(request, start_time)
+        if body.scenario_type:
+            return _handle_hypothetical_scenario(body.model_dump(exclude_none=True), start_time)
         
-        # Parse request (What-If mode)
-        tickers = [t.upper().strip() for t in request.get('tickers', [])]
-        weights_raw = request.get('weights', {})
-        volatility_multiplier = float(request.get('volatility_multiplier', 1.5))
-        return_adjustment = float(request.get('return_adjustment', 0.0))
-        time_horizon_months = float(request.get('time_horizon_months', 12))
-        capital = request.get('capital', 0)
-        
-        # Validation
-        if len(tickers) < 2:
-            raise HTTPException(status_code=400, detail="At least 2 tickers required")
-        
-        if volatility_multiplier < 0.1 or volatility_multiplier > 10:
-            raise HTTPException(status_code=400, detail="Volatility multiplier must be between 0.1 and 10")
-        
-        if time_horizon_months < 1 or time_horizon_months > 60:
-            raise HTTPException(status_code=400, detail="Time horizon must be between 1 and 60 months")
+        tickers = body.tickers
+        weights_raw = body.weights
+        volatility_multiplier = float(body.volatility_multiplier)
+        return_adjustment = float(body.return_adjustment)
+        time_horizon_months = float(body.time_horizon_months)
+        capital = body.capital
         
         # Normalize weights
         weights = {}
@@ -4642,20 +4564,10 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to run hypothetical scenario"))
 
 @analytics_router.post("/hypothetical-scenario")
-def run_hypothetical_scenario(request: Dict[str, Any]):
+@limiter.limit(RateLimits.STRESS_TEST)
+def run_hypothetical_scenario(request: Request, body: HypotheticalScenarioRequest):
     """
-    Run hypothetical stress test scenario with custom parameters.
-    
-    Request Body:
-    {
-        "tickers": ["AAPL", "MSFT", "GOOGL"],
-        "weights": {"AAPL": 0.4, "MSFT": 0.35, "GOOGL": 0.25},
-        "scenario_type": "tech_crash",  # tech_crash, inflation, geopolitical, recession
-        "market_decline": -0.30,  # -30%
-        "duration_months": 6,
-        "recovery_rate": "moderate",  # slow, moderate, fast
-        "capital": 8000
-    }
+    Run hypothetical stress test scenario. Request body validated via HypotheticalScenarioRequest.
     """
     import time
     start_time = time.time()
@@ -4663,237 +4575,7 @@ def run_hypothetical_scenario(request: Dict[str, Any]):
     try:
         from utils.port_analytics import PortfolioAnalytics
         
-        # Parse request
-        tickers = [t.upper().strip() for t in request.get('tickers', [])]
-        weights_raw = request.get('weights', {})
-        scenario_type = request.get('scenario_type', 'tech_crash')
-        market_decline = float(request.get('market_decline', -0.30))
-        duration_months = int(request.get('duration_months', 6))
-        recovery_rate = request.get('recovery_rate', 'moderate')
-        capital = float(request.get('capital', 0))
-        
-        # Validation
-        if len(tickers) < 2:
-            raise HTTPException(status_code=400, detail="At least 2 tickers required")
-        
-        if market_decline > 0 or market_decline < -1:
-            raise HTTPException(status_code=400, detail="Market decline must be between -100% and 0%")
-        
-        # Normalize weights
-        weights = {}
-        for ticker in tickers:
-            weight = weights_raw.get(ticker, weights_raw.get(ticker.lower(), weights_raw.get(ticker.upper(), 0.0)))
-            if weight > 0:
-                weights[ticker] = float(weight)
-        
-        total_weight = sum(weights.values())
-        if total_weight <= 0:
-            weights = {t: 1.0 / len(tickers) for t in tickers}
-        elif abs(total_weight - 1.0) > 0.1:
-            weights = {t: w / total_weight for t, w in weights.items()}
-        
-        # Scenario-specific parameters
-        scenario_configs = {
-            'tech_crash': {'volatility_mult': 2.5, 'sector_impacts': {'Technology': -0.50, 'Communication Services': -0.40, 'Consumer Discretionary': -0.30, 'default': -0.20}},
-            'inflation': {'volatility_mult': 2.0, 'sector_impacts': {'Real Estate': -0.35, 'Utilities': -0.25, 'Consumer Staples': -0.15, 'default': -0.20}},
-            'geopolitical': {'volatility_mult': 3.0, 'sector_impacts': {'Energy': 0.20, 'Industrials': -0.30, 'Financials': -0.25, 'default': -0.25}},
-            'recession': {'volatility_mult': 2.2, 'sector_impacts': {'Consumer Discretionary': -0.40, 'Financials': -0.35, 'Real Estate': -0.30, 'default': -0.25}}
-        }
-        
-        config = scenario_configs.get(scenario_type, scenario_configs['recession'])
-        
-        # Calculate sector-weighted portfolio impact
-        try:
-            from utils.redis_first_data_service import redis_first_data_service
-            data_service = redis_first_data_service
-            
-            # Optimized: Batch retrieve sector info (Redis-first approach handles caching)
-            sector_impact = {}
-            portfolio_weighted_decline = 0.0
-            import time as time_module
-            sector_start = time_module.time()
-            
-            for ticker, weight in weights.items():
-                try:
-                    # Redis-first approach: get_ticker_info uses cached data when available
-                    ticker_info = data_service.get_ticker_info(ticker)
-                    sector = ticker_info.get('sector', 'Unknown') if ticker_info else 'Unknown'
-                    sector_decline = config['sector_impacts'].get(sector, config['sector_impacts']['default'])
-                    sector_impact[sector] = sector_decline
-                    portfolio_weighted_decline += weight * sector_decline
-                except Exception:
-                    portfolio_weighted_decline += weight * config['sector_impacts']['default']
-            
-            sector_time = time_module.time() - sector_start
-            if sector_time > 0.5:  # Log if sector retrieval takes more than 0.5 seconds
-                logger.debug(f"⏱️ Sector info retrieval: {sector_time:.3f}s for {len(weights)} tickers")
-            
-            # Apply market-wide decline as baseline
-            estimated_loss = market_decline + (portfolio_weighted_decline * 0.5)
-            
-        except Exception as e:
-            logger.warning(f"⚠️ Could not calculate sector impact: {e}")
-            estimated_loss = market_decline
-            sector_impact = {}
-        
-        # Recovery time estimation
-        recovery_multipliers = {'slow': 2.0, 'moderate': 1.0, 'fast': 0.5}
-        base_recovery_months = abs(market_decline) * 100 * 0.5  # ~0.5 months per 1% decline
-        estimated_recovery_months = int(base_recovery_months * recovery_multipliers.get(recovery_rate, 1.0))
-        
-        # Capital at risk
-        capital_at_risk = capital * abs(estimated_loss)
-        
-        # Generate synthetic historical data under scenario conditions
-        try:
-            logger.info("🔬 Starting synthetic historical data generation for hypothetical scenario")
-            from utils.stress_test_analyzer import StressTestAnalyzer
-            analyzer = StressTestAnalyzer()
-            logger.info("✅ StressTestAnalyzer initialized")
-
-            # Create synthetic portfolio performance under the scenario
-            # We'll simulate a 24-month period with the market decline applied
-            synthetic_dates = []
-            synthetic_values = []
-
-            # Start with current portfolio value (normalized to 100)
-            current_value = 100.0
-            base_decline_per_month = market_decline / duration_months
-
-            # Generate monthly performance under scenario
-            for month in range(24):  # 24 months of synthetic data
-                # Apply market decline gradually over the scenario duration
-                if month < duration_months:
-                    # During scenario period - apply decline and sector impacts
-                    monthly_decline = base_decline_per_month
-
-                    # Add sector-specific impact for this portfolio
-                    sector_adjustment = portfolio_weighted_decline * 0.3  # 30% of sector impact
-                    monthly_decline += sector_adjustment / duration_months
-
-                    # Add some volatility (±10%)
-                    import random
-                    volatility_factor = 1.0 + (random.uniform(-0.1, 0.1) * config['volatility_mult'] * 0.1)
-                    monthly_decline *= volatility_factor
-
-                    current_value *= (1 + monthly_decline)
-                else:
-                    # Post-scenario recovery period
-                    recovery_progress = (month - duration_months) / (24 - duration_months)
-                    recovery_rate_monthly = (abs(market_decline) * 0.6) / (24 - duration_months)  # 60% recovery
-
-                    if recovery_rate == 'fast':
-                        recovery_rate_monthly *= 1.5
-                    elif recovery_rate == 'slow':
-                        recovery_rate_monthly *= 0.7
-
-                    current_value *= (1 + recovery_rate_monthly * (1 - recovery_progress * 0.5))
-
-                # Ensure we don't go below 10% of starting value (floor for realism)
-                current_value = max(current_value, 10.0)
-
-                synthetic_values.append(current_value / 100.0)  # Convert back to decimal
-                synthetic_dates.append(f"2024-{str(month % 12 + 1).zfill(2)}")
-
-            # Analyze the synthetic portfolio performance using available methods
-            logger.info(f"📊 Analyzing synthetic data: {len(synthetic_values)} values, {len(synthetic_dates)} dates")
-            logger.info(f"📊 Sample values: {synthetic_values[:5]}")
-
-            # Calculate basic metrics manually
-            initial_value = synthetic_values[0] if synthetic_values else 1.0
-            final_value = synthetic_values[-1] if synthetic_values else 1.0
-            total_return = (final_value - initial_value) / initial_value
-
-            # Calculate max drawdown
-            max_drawdown_data = analyzer.calculate_maximum_drawdown(
-                portfolio_values=synthetic_values,
-                dates=synthetic_dates,
-                drawdown_threshold=0.0  # Include all drawdowns for synthetic data
-            )
-            max_drawdown = max_drawdown_data.get('max_drawdown', abs(estimated_loss))
-
-            # Calculate trajectory projections
-            try:
-                logger.info(f"📈 Calculating trajectory projections with {len(synthetic_values)} values, peak={max(synthetic_values) if synthetic_values else 1.0}")
-                trajectory_projections = analyzer.calculate_enhanced_trajectory_projections(
-                    portfolio_values=synthetic_values,
-                    dates=synthetic_dates,
-                    peak_value=max(synthetic_values) if synthetic_values else 1.0,
-                    lookback_months=min(6, len(synthetic_values))
-                )
-                logger.info(f"📈 Trajectory projections result: {type(trajectory_projections)}, keys: {list(trajectory_projections.keys()) if isinstance(trajectory_projections, dict) else 'not dict'}")
-            except Exception as e:
-                logger.error(f"❌ Failed to calculate trajectory projections: {e}")
-                trajectory_projections = {}
-
-            # Simple recovery analysis
-            peak_value = max(synthetic_values) if synthetic_values else 1.0
-            current_value = synthetic_values[-1] if synthetic_values else 1.0
-            recovery_pct = ((current_value - min(synthetic_values)) / peak_value) * 100 if peak_value > 0 else 0
-
-            # Determine recovery pattern based on simple logic
-            if recovery_pct >= 90:
-                recovery_pattern = 'V-shaped Recovery'
-                recovery_months = 3
-            elif recovery_pct >= 70:
-                recovery_pattern = 'U-shaped Recovery'
-                recovery_months = 6
-            else:
-                recovery_pattern = 'L-shaped Recovery'
-                recovery_months = 12
-
-            logger.info(f"📊 Synthetic metrics calculated: total_return={total_return:.2%}, max_drawdown={max_drawdown:.2%}, recovery_pattern={recovery_pattern}")
-
-        except Exception as e:
-            logger.error(f"❌ Failed to generate synthetic historical data: {e}")
-            import traceback
-            logger.error(f"❌ Traceback: {traceback.format_exc()}")
-            # Fallback to original Monte Carlo only approach
-            total_return = estimated_loss
-            max_drawdown = abs(estimated_loss)
-            recovery_months = estimated_recovery_months
-            recovery_pattern = 'Estimated Scenario'
-            trajectory_projections = {}
-
-        # Run Monte Carlo with scenario parameters for forward-looking projections
-        analytics = PortfolioAnalytics()
-        adjusted_volatility = 0.20 * config['volatility_mult']
-
-        # Use actual historical return if available, otherwise estimated
-        monte_carlo_return = total_return if total_return != 0 else estimated_loss
-
-        monte_carlo = analytics.run_monte_carlo_simulation(
-            expected_return=monte_carlo_return,
-            risk=adjusted_volatility,
-            num_simulations=5000,
-            time_horizon_years=duration_months / 12.0
-        )
-
-        processing_time = time.time() - start_time
-        logger.info(f"✅ Hypothetical scenario with historical analysis completed in {processing_time:.3f}s")
-
-        return {
-            'scenario_type': scenario_type,
-            'parameters': {
-                'market_decline': market_decline,
-                'duration_months': duration_months,
-                'recovery_rate': recovery_rate
-            },
-            'metrics': {
-                'total_return': float(total_return),
-                'max_drawdown': float(max_drawdown),
-                'recovery_months': recovery_months,
-                'recovery_pattern': recovery_pattern,
-                'trajectory_projections': trajectory_projections
-            },
-            'estimated_loss': estimated_loss,
-            'capital_at_risk': round(capital_at_risk, 2),
-            'estimated_recovery_months': estimated_recovery_months,
-            'sector_impact': sector_impact,
-            'monte_carlo': monte_carlo,
-            'processing_time_seconds': round(processing_time, 3)
-        }
-        
+        return _handle_hypothetical_scenario(body.model_dump(), start_time)
     except HTTPException:
         raise
     except Exception as e:
@@ -4901,6 +4583,8 @@ def run_hypothetical_scenario(request: Dict[str, Any]):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to run hypothetical scenario"))
+
+
 
 def _warm_tickers_for_recommendations(symbols: List[str]) -> None:
     """Background helper: warm Redis cache for tickers used in recommendations (non-blocking)."""
@@ -7286,69 +6970,68 @@ def get_mini_lesson_assets():
             
             return None
         
-        # FIX #4: OPTIMIZED helper function - expanded to 200 assets for diversity
+        # FIX #5: FULLY OPTIMIZED - uses sector index for O(1) sector lookup + search index for O(1) country lookup
         def get_additional_assets(target_sector_or_sectors, existing_tickers, country_filter=None, count=1):
             additional_assets = []
-            all_tickers = _rds.all_tickers
-            
-            # OPTIMIZATION: Search through first 200 tickers for better diversity
-            search_limit = min(200, len(all_tickers))
-            
-            # Get candidates from master list (LIMITED)
+
+            # Ensure search index is built (includes country data)
+            _rds.ensure_search_index()
+
+            # Normalize target sectors to list
+            target_sectors = target_sector_or_sectors if isinstance(target_sector_or_sectors, list) else [target_sector_or_sectors]
+
+            # FAST: Use sector index to get tickers directly (O(1) lookup per sector)
             candidates = []
-            for ticker in all_tickers[:search_limit]:
-                if ticker in existing_tickers:
-                    continue
-                
-                # FAST: Quick cache existence check only
-                if not _rds._is_cached(ticker, 'prices') or not _rds._is_cached(ticker, 'sector'):
-                    continue
-                
-                # FAST: Get sector data from cache
-                sector_data = _rds._load_from_cache(ticker, 'sector')
-                if not sector_data:
-                    continue
-                
-                ticker_sector = sector_data.get('sector', '')
-                ticker_country = sector_data.get('country', '')
-                ticker_name = sector_data.get('companyName', ticker)
-                ticker_industry = sector_data.get('industry', 'Unknown')
-                
-                # Normalize target sectors
-                target_sectors = target_sector_or_sectors if isinstance(target_sector_or_sectors, list) else [target_sector_or_sectors]
-                # Filter by sector and country
-                if ticker_sector in target_sectors and ticker_sector not in ['', 'Unknown', None]:
-                    if country_filter is None or (country_filter == 'US' and ticker_country == 'United States') or (country_filter == 'INTL' and ticker_country != 'United States'):
-                        # FAST: Use cached ticker info if available, otherwise fall back to get_ticker_info
-                        ticker_info = None
-                        try:
-                            if hasattr(_rds, '_get_cached_ticker_info_fast'):
-                                ticker_info = _rds._get_cached_ticker_info_fast(ticker)
-                        except Exception:
-                            ticker_info = None
-                        if not ticker_info:
-                            try:
-                                ticker_info = _rds.get_ticker_info(ticker)
-                            except Exception:
-                                ticker_info = None
-                        if ticker_info and ticker_info.get('data_points', 0) >= 12:
-                            candidates.append({
-                                'ticker': ticker,
-                                'name': ticker_name,
-                                'sector': ticker_sector,
-                                'industry': ticker_industry,
-                                'country': ticker_country,
-                                'data_points': ticker_info.get('data_points', 0),
-                                'current_price': ticker_info.get('current_price', 0)
-                            })
-                        
-                        # EARLY EXIT: Stop if we have enough candidates
-                        if len(candidates) >= count * 3:
-                            break
-            
+            for target_sector in target_sectors:
+                sector_lower = target_sector.lower()
+                sector_tickers = _rds._sector_index.get(sector_lower, [])
+
+                for ticker in sector_tickers[:50]:  # Limit per sector for performance
+                    if ticker in existing_tickers:
+                        continue
+
+                    # FAST: Get data from search index (O(1) - no Redis call)
+                    idx_data = _rds._search_index.get(ticker)
+                    if not idx_data:
+                        continue
+
+                    ticker_country = idx_data.get('country', 'Unknown')
+
+                    # Apply country filter
+                    if country_filter == 'US' and ticker_country != 'United States':
+                        continue
+                    if country_filter == 'INTL' and ticker_country == 'United States':
+                        continue
+
+                    # FAST: Quick cache check (2 Redis EXISTS calls)
+                    if not _rds._is_cached(ticker, 'prices'):
+                        continue
+
+                    # Get cached metrics for quality check
+                    cached_metrics = _rds.get_cached_metrics(ticker)
+                    data_points = cached_metrics.get('data_points', 0) if cached_metrics else 0
+
+                    if data_points >= 12:
+                        candidates.append({
+                            'ticker': ticker,
+                            'name': idx_data.get('name', ticker),
+                            'sector': idx_data.get('sector', target_sector),
+                            'industry': idx_data.get('industry', 'Unknown'),
+                            'country': ticker_country,
+                            'data_points': data_points,
+                            'current_price': cached_metrics.get('last_price', 0) if cached_metrics else 0
+                        })
+
+                    # EARLY EXIT: Stop if we have enough candidates
+                    if len(candidates) >= count * 3:
+                        break
+
+                if len(candidates) >= count * 3:
+                    break
+
             # Sort by data quality (more data points first)
             candidates.sort(key=lambda x: x['data_points'], reverse=True)
-            
+
             # Take top candidates and get full metrics (FAST)
             for candidate in candidates[:count]:
                 asset = get_asset_with_metrics(
@@ -7363,7 +7046,7 @@ def get_mini_lesson_assets():
                     additional_assets.append(asset)
                     if len(additional_assets) >= count:
                         break
-            
+
             return additional_assets
         
         # Process each sector list and augment with additional assets
@@ -9910,10 +9593,10 @@ async def verify_portfolio_tickers():
         if not redis_manager:
             raise HTTPException(status_code=503, detail="Redis manager not available")
         
-        from utils.redis_first_data_service import RedisFirstDataService
+        from utils.redis_first_data_service import redis_first_data_service
         from utils.enhanced_data_fetcher import EnhancedDataFetcher
-        
-        data_service = RedisFirstDataService()
+
+        data_service = redis_first_data_service  # Use singleton to prevent connection pool exhaustion
         data_fetcher = EnhancedDataFetcher()
         
         risk_profiles = ['very-conservative', 'conservative', 'moderate', 'aggressive', 'very-aggressive']

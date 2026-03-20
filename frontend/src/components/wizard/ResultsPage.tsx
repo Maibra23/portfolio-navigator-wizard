@@ -175,18 +175,18 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       </Card>
 
       {/* Action Buttons */}
-      <div className="flex gap-3 justify-center pt-2">
+      <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6">
         <Button
           variant="outline"
           onClick={onReviewAnswers}
-          className="flex-1 max-w-[200px]"
+          className="min-h-[44px] sm:max-w-[200px]"
         >
           <RotateCcw className="mr-2 h-4 w-4" />
           Review
         </Button>
         <Button
           onClick={onContinue}
-          className="flex-1 max-w-[200px] bg-primary hover:bg-primary/90 text-primary-foreground"
+          className="min-h-[44px] bg-primary hover:bg-primary/90 text-primary-foreground sm:max-w-[200px]"
         >
           Continue
           <ArrowRight className="ml-2 h-4 w-4" />

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Calculator, Info, RefreshCw } from "lucide-react";
@@ -93,6 +94,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
         setTaxResults(results);
       } catch (err) {
         console.error("Tax calculation error:", err);
+        toast.error("Could not calculate tax comparison. Please try again.");
         setTaxResults([]);
       } finally {
         setLoading(false);

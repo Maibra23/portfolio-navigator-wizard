@@ -38,6 +38,7 @@ import {
 } from "./PortfolioBuilder";
 import { PortfolioAnalyticsPanel } from "./PortfolioAnalyticsPanel";
 import { usePortfolioState } from "@/hooks/usePortfolioState";
+import type { SelectedPortfolioData } from "@/hooks/useWizardState";
 import { validateTab, canNavigateToTab } from "@/utils/tabValidation";
 import { formatPercent, formatNumber } from "@/utils/numberFormat";
 import { StressTest } from "./StressTest";
@@ -67,12 +68,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StickyNav } from "@/components/ui/sticky-nav";
 
 interface FinalizePortfolioProps {
   onComplete: () => void;
   onPrev: () => void;
   capital: number;
   riskProfile: string;
+  initialSelectedStocks?: PortfolioAllocation[];
+  initialSelectedPortfolio?: SelectedPortfolioData | null;
   initialTab?: "builder" | "optimize" | "analysis" | "tax-cost";
   onInitialTabApplied?: () => void;
 }
@@ -82,6 +86,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   onPrev,
   capital,
   riskProfile,
+  initialSelectedStocks,
+  initialSelectedPortfolio,
   initialTab,
   onInitialTabApplied,
 }) => {
@@ -126,6 +132,32 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   const [builderDone, setBuilderDone] = useState(false);
 
   const taxCostContentRef = useRef<HTMLDivElement>(null);
+
+  // Pre-populate builder from wizard data when entering Finalize with selected stocks/portfolio
+  const hasSeededFromWizard = useRef(false);
+  useEffect(() => {
+    if (hasSeededFromWizard.current || state.constructedPortfolio.length > 0) return;
+    let allocations: PortfolioAllocation[] = [];
+    if (initialSelectedStocks && initialSelectedStocks.length >= 3) {
+      allocations = initialSelectedStocks.map((s) => ({
+        symbol: s.symbol,
+        allocation: s.allocation,
+        name: s.name,
+        sector: s.sector,
+        assetType: s.assetType,
+      }));
+    } else if (initialSelectedPortfolio?.tickers && initialSelectedPortfolio.tickers.length >= 3) {
+      const { tickers, weights } = initialSelectedPortfolio;
+      allocations = tickers.map((symbol) => ({
+        symbol,
+        allocation: weights[symbol] ?? 0,
+      }));
+    }
+    if (allocations.length >= 3) {
+      hasSeededFromWizard.current = true;
+      updateConstructedPortfolio(allocations);
+    }
+  }, [initialSelectedStocks, initialSelectedPortfolio, state.constructedPortfolio.length, updateConstructedPortfolio]);
 
   // Validation state
   const [validationErrors, setValidationErrors] = useState<
@@ -305,7 +337,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       markTabComplete("optimize");
     } catch (error: any) {
       console.error("Optimization error:", error);
-      setOptimizationError(error.message || "Failed to optimize portfolio");
+      const msg = error.message || "Failed to optimize portfolio";
+      setOptimizationError(msg);
+      toast.error(msg);
     } finally {
       setIsOptimizing(false);
       setOptimizeButtonClicked(false);
@@ -457,6 +491,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
           setTaxCalculation(data);
         } catch (error: any) {
           console.error("Tax calculation error:", error);
+          toast.error("Could not load tax calculation. Please try again.");
           setTaxCalculation(null);
         } finally {
           setIsLoadingTax(false);
@@ -583,6 +618,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
           setTransactionCosts(data);
         } catch (error: any) {
           console.error("Transaction cost calculation error:", error);
+          toast.error("Could not load transaction costs. Please try again.");
           setTransactionCosts(null);
         } finally {
           setIsLoadingCosts(false);
@@ -646,6 +682,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       return results.filter((r) => r !== null);
     } catch (error) {
       console.error("Error fetching tax comparison for export:", error);
+      toast.error("Could not load tax data for export. Please try again.");
       return null;
     }
   };
@@ -837,7 +874,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       document.body.removeChild(a);
     } catch (error: any) {
       console.error("Export error:", error);
-      alert(`PDF export failed: ${error.message}`);
+      toast.error(`PDF export failed: ${error.message || "Please try again."}`);
     } finally {
       setIsExporting(false);
       setExportingFormat(null);
@@ -918,7 +955,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       }
     } catch (error: any) {
       console.error("Export error:", error);
-      alert(`CSV export failed: ${error.message}`);
+      toast.error(`CSV export failed: ${error.message || "Please try again."}`);
     } finally {
       setIsExporting(false);
       setExportingFormat(null);
@@ -2298,18 +2335,13 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       </Tabs>
 
       {/* Navigation */}
-      <div className="flex justify-between pt-6">
-        <Button variant="outline" onClick={onPrev}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Previous
-        </Button>
-        {activeTab === "tax-cost" && state.taxSettings.accountType && (
-          <Button onClick={handleComplete}>
-            Complete
-            <CheckCircle className="ml-2 h-4 w-4" />
-          </Button>
-        )}
-      </div>
+      <StickyNav
+        onPrev={onPrev}
+        onNext={handleComplete}
+        prevLabel="Previous"
+        nextLabel="Complete"
+        showNext={activeTab === "tax-cost" && !!state.taxSettings.accountType}
+      />
     </div>
   );
 };
