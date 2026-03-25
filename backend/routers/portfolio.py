@@ -4766,15 +4766,18 @@ def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
             stats['processing_time_seconds'] = time.time() - start_time
             return stats
         
-        # Determine which portfolio slots are missing
+        # Determine which portfolio slots are missing (use pipeline for single round-trip)
         missing_ids = []
         bucket_prefix = f"portfolio_bucket:{risk_profile}:"
+        pipeline = redis_manager.redis_client.pipeline(transaction=False)
         for i in range(redis_manager.PORTFOLIOS_PER_PROFILE):
             key = f"{bucket_prefix}{i}"
-            exists = redis_manager.redis_client.exists(key)
+            pipeline.exists(key)
+        exists_results = pipeline.execute()
+        for i, exists in enumerate(exists_results):
             if not exists:
                 missing_ids.append(i)
-        
+
         if not missing_ids:
             logger.info(f"✅ No missing portfolios for {risk_profile}")
             stats['success'] = True
