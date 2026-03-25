@@ -8,11 +8,56 @@ Manages TTL and portfolio metadata
 import json
 import logging
 import random
+import time
 from datetime import datetime
 from typing import List, Dict, Optional
+from functools import wraps
 import redis
 
 logger = logging.getLogger(__name__)
+
+
+def redis_retry(max_retries: int = 3, base_delay: float = 0.1, max_delay: float = 2.0):
+    """
+    Decorator for Redis operations with exponential backoff retry.
+    Handles transient connection errors (max clients reached, timeout, etc.)
+    """
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            last_exception = None
+            for attempt in range(max_retries + 1):
+                try:
+                    return func(*args, **kwargs)
+                except redis.exceptions.ConnectionError as e:
+                    last_exception = e
+                    error_msg = str(e).lower()
+                    if "max number of clients" in error_msg or "connection" in error_msg:
+                        if attempt < max_retries:
+                            delay = min(base_delay * (2 ** attempt), max_delay)
+                            delay = delay * (0.5 + random.random())
+                            logger.warning(
+                                f"Redis connection error (attempt {attempt + 1}/{max_retries + 1}): {e}. "
+                                f"Retrying in {delay:.2f}s..."
+                            )
+                            time.sleep(delay)
+                            continue
+                    raise
+                except redis.exceptions.TimeoutError as e:
+                    last_exception = e
+                    if attempt < max_retries:
+                        delay = min(base_delay * (2 ** attempt), max_delay)
+                        delay = delay * (0.5 + random.random())
+                        logger.warning(
+                            f"Redis timeout (attempt {attempt + 1}/{max_retries + 1}): {e}. "
+                            f"Retrying in {delay:.2f}s..."
+                        )
+                        time.sleep(delay)
+                        continue
+                    raise
+            raise last_exception
+        return wrapper
+    return decorator
 
 class RedisPortfolioManager:
     """
@@ -127,6 +172,7 @@ class RedisPortfolioManager:
         
         return validated
 
+    @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
     def store_portfolio_bucket(self, risk_profile: str, portfolios: List[Dict]) -> bool:
         """Store 12 portfolios for a risk profile in Redis"""
         if not self.redis_client:
@@ -242,6 +288,7 @@ class RedisPortfolioManager:
             logger.error(f"❌ Failed to store portfolios for {risk_profile}: {e}")
             return False
     
+    @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
     def get_portfolio_recommendations(self, risk_profile: str, count: int = 3) -> List[Dict]:
         """Get portfolio recommendations from Redis with Top Pick as highest return"""
         if not self.redis_client:
@@ -356,54 +403,69 @@ class RedisPortfolioManager:
             logger.error(f"Error getting metadata for {risk_profile}: {e}")
             return None
     
+    @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
     def is_portfolio_bucket_available(self, risk_profile: str) -> bool:
         """Check if portfolio bucket is available in Redis"""
         if not self.redis_client:
             return False
-        
+
         try:
             # Check if at least one portfolio exists
             bucket_key = f"portfolio_bucket:{risk_profile}:0"
             return self.redis_client.exists(bucket_key) > 0
-            
+
         except Exception as e:
             logger.error(f"Error checking portfolio availability for {risk_profile}: {e}")
             return False
     
+    @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
     def get_portfolio_count(self, risk_profile: str) -> int:
-        """Get the number of portfolios available for a risk profile"""
+        """Get the number of portfolios available for a risk profile.
+
+        Optimized to use a single pipeline call instead of 12 individual calls,
+        reducing connection usage and improving performance.
+        """
         if not self.redis_client:
             return 0
-        
+
         try:
-            count = 0
-            # Check for actual portfolio recommendation keys (not metrics keys)
+            # Use pipeline to batch all EXISTS checks into a single round-trip
             bucket_key = f"portfolio_bucket:{risk_profile}"
-            
+            pipeline = self.redis_client.pipeline(transaction=False)
+
             for i in range(self.PORTFOLIOS_PER_PROFILE):
                 portfolio_key = f"{bucket_key}:{i}"
-                if self.redis_client.exists(portfolio_key):
-                    count += 1
-            
-            return count
-            
+                pipeline.exists(portfolio_key)
+
+            results = pipeline.execute()
+            return sum(1 for exists in results if exists)
+
         except Exception as e:
             logger.error(f"Error counting portfolios for {risk_profile}: {e}")
             return 0
     
+    @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
     def get_valid_portfolio_count(self, risk_profile: str) -> int:
-        """Get the number of VALID portfolios (with stocks) available for a risk profile"""
+        """Get the number of VALID portfolios (with stocks) available for a risk profile.
+
+        Optimized to use a single pipeline call instead of 12 individual GET calls.
+        """
         if not self.redis_client:
             return 0
-        
+
         try:
-            count = 0
+            # Use pipeline to batch all GET calls into a single round-trip
             bucket_key = f"portfolio_bucket:{risk_profile}"
-            
+            pipeline = self.redis_client.pipeline(transaction=False)
+
             for i in range(self.PORTFOLIOS_PER_PROFILE):
                 portfolio_key = f"{bucket_key}:{i}"
-                portfolio_data = self.redis_client.get(portfolio_key)
-                
+                pipeline.get(portfolio_key)
+
+            results = pipeline.execute()
+
+            count = 0
+            for portfolio_data in results:
                 if portfolio_data:
                     try:
                         portfolio = json.loads(portfolio_data)
@@ -413,11 +475,10 @@ class RedisPortfolioManager:
                         if stock_count > 0:
                             count += 1
                     except (json.JSONDecodeError, KeyError, TypeError):
-                        # Invalid portfolio data
                         continue
-            
+
             return count
-            
+
         except Exception as e:
             logger.error(f"Error counting valid portfolios for {risk_profile}: {e}")
             return 0

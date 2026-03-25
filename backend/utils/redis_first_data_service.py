@@ -10,12 +10,65 @@ import random
 import redis
 import json
 import gzip
+import time
 import pandas as pd
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List, Any, Union
-from functools import lru_cache
+from functools import lru_cache, wraps
 from .timestamp_utils import normalize_timestamp
 from .logging_utils import get_job_logger
+
+
+def redis_retry(max_retries: int = 3, base_delay: float = 0.1, max_delay: float = 2.0):
+    """
+    Decorator for Redis operations with exponential backoff retry.
+
+    Handles transient connection errors (max clients reached, timeout, etc.)
+    by retrying with exponential backoff.
+
+    Args:
+        max_retries: Maximum number of retry attempts (default: 3)
+        base_delay: Initial delay in seconds (default: 0.1)
+        max_delay: Maximum delay cap in seconds (default: 2.0)
+    """
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            last_exception = None
+            for attempt in range(max_retries + 1):
+                try:
+                    return func(*args, **kwargs)
+                except redis.exceptions.ConnectionError as e:
+                    last_exception = e
+                    error_msg = str(e).lower()
+                    # Retry on transient connection errors
+                    if "max number of clients" in error_msg or "connection" in error_msg:
+                        if attempt < max_retries:
+                            delay = min(base_delay * (2 ** attempt), max_delay)
+                            # Add jitter to prevent thundering herd
+                            delay = delay * (0.5 + random.random())
+                            logging.getLogger(__name__).warning(
+                                f"Redis connection error (attempt {attempt + 1}/{max_retries + 1}): {e}. "
+                                f"Retrying in {delay:.2f}s..."
+                            )
+                            time.sleep(delay)
+                            continue
+                    raise
+                except redis.exceptions.TimeoutError as e:
+                    last_exception = e
+                    if attempt < max_retries:
+                        delay = min(base_delay * (2 ** attempt), max_delay)
+                        delay = delay * (0.5 + random.random())
+                        logging.getLogger(__name__).warning(
+                            f"Redis timeout (attempt {attempt + 1}/{max_retries + 1}): {e}. "
+                            f"Retrying in {delay:.2f}s..."
+                        )
+                        time.sleep(delay)
+                        continue
+                    raise
+            raise last_exception
+        return wrapper
+    return decorator
 
 try:
     from redis.asyncio import Redis as AsyncRedis
@@ -37,7 +90,7 @@ class RedisFirstDataService:
     # --- Memory & Connection Configuration ---
     MAX_MEMORY = "256mb"
     MAX_MEMORY_POLICY = "volatile-lru"   # Evict least-recently-used keys that have a TTL
-    MAX_CONNECTIONS = 15                 # Connection pool ceiling (Redis Cloud Free = 30 max)
+    MAX_CONNECTIONS = 25                 # Connection pool ceiling (Redis Cloud Free = 30 max, leave 5 for admin/monitoring)
     TTL_JITTER_PERCENT = 15             # +/- 15% random jitter on TTLs to prevent stampede
 
     def __init__(self, redis_url: str = None):
