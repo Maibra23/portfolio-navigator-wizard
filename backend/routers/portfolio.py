@@ -883,9 +883,10 @@ def _invalidate_eligible_tickers_cache():
         return
     
     try:
-        # Find all eligible tickers cache keys
+        # Find all eligible tickers cache keys using SCAN (not KEYS) to reduce bandwidth
+        from utils.redis_first_data_service import scan_keys
         pattern = "optimization:eligible_tickers:*"
-        keys = _rds.redis_client.keys(pattern)
+        keys = scan_keys(_rds.redis_client, pattern)
         if keys:
             _rds.redis_client.delete(*keys)
             logger.info(f"🗑️  Invalidated {len(keys)} eligible tickers cache entries")
@@ -5647,20 +5648,20 @@ async def get_strategy_portfolio_cache_status():
                 "error": "Redis manager not available"
             }
         
-        # Get all strategy portfolio keys
-        keys = redis_manager.redis_client.keys("strategy_portfolios:*")
+        # Get all strategy portfolio keys using SCAN (not KEYS) to reduce bandwidth
+        from utils.redis_first_data_service import scan_keys
+        keys = scan_keys(redis_manager.redis_client, "strategy_portfolios:*")
+
+        # Parse keys to get details (scan_keys returns strings, not bytes)
+        pure_count = len([k for k in keys if 'pure' in k])
+        personalized_count = len([k for k in keys if 'personalized' in k])
         
-        # Parse keys to get details
-        pure_count = len([k for k in keys if b'pure' in k])
-        personalized_count = len([k for k in keys if b'personalized' in k])
-        
-        # Get TTL for sample keys
+        # Get TTL for sample keys (scan_keys returns strings)
         key_details = []
         for key in keys[:10]:  # Sample first 10
             ttl = redis_manager.redis_client.ttl(key)
-            key_str = key.decode('utf-8') if isinstance(key, bytes) else key
             key_details.append({
-                "key": key_str,
+                "key": key,
                 "ttl_seconds": ttl,
                 "ttl_hours": round(ttl / 3600, 1) if ttl > 0 else 0
             })
@@ -6151,13 +6152,14 @@ async def enhanced_sector_distribution():
         redis_client = _analytics_redis()
         if not redis_client:
             raise HTTPException(status_code=503, detail="Redis not available")
-        # Get all tickers from Redis (handle bytes when decode_responses=False)
-        all_keys = redis_client.keys("sector_data:*")
+        # Get all tickers from Redis using SCAN (not KEYS) to reduce bandwidth
+        from utils.redis_first_data_service import scan_keys
+        all_keys = scan_keys(redis_client, "sector_data:*")
         tickers = []
         for key in all_keys:
-            sep = b":" if isinstance(key, bytes) else ":"
-            part = key.split(sep)[1]
-            tickers.append(part.decode() if isinstance(part, bytes) else part)
+            # scan_keys returns strings, so split on ":"
+            part = key.split(":")[1]
+            tickers.append(part)
         
         if not tickers:
             raise HTTPException(status_code=404, detail="No sector data found")

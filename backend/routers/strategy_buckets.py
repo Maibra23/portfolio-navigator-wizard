@@ -37,9 +37,10 @@ def clear_strategy_buckets():
             raise HTTPException(status_code=503, detail="Redis service not available")
         
         logger.info("🧹 Clearing all strategy portfolio buckets...")
-        
-        # Get all strategy bucket keys
-        strategy_keys = redis_service.redis_client.keys("strategy_bucket:*")
+
+        # Get all strategy bucket keys using SCAN (not KEYS) to reduce bandwidth
+        from utils.redis_first_data_service import scan_keys
+        strategy_keys = scan_keys(redis_service.redis_client, "strategy_bucket:*")
         cleared_count = 0
         
         for key in strategy_keys:
@@ -70,10 +71,11 @@ def get_strategy_buckets_status():
         if not redis_service:
             raise HTTPException(status_code=503, detail="Redis service not available")
         
-        # Get all strategy bucket keys
-        strategy_keys = redis_service.redis_client.keys("strategy_bucket:*")
-        
-        # Count by type
+        # Get all strategy bucket keys using SCAN (not KEYS) to reduce bandwidth
+        from utils.redis_first_data_service import scan_keys
+        strategy_keys = scan_keys(redis_service.redis_client, "strategy_bucket:*")
+
+        # Count by type (scan_keys returns strings)
         personalized_count = len([k for k in strategy_keys if 'personalized' in k])
         pure_count = len([k for k in strategy_keys if 'pure' in k])
         

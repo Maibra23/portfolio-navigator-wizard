@@ -42,14 +42,17 @@ class ShareableLinkGenerator:
             try:
                 import os
                 redis_url = os.getenv('REDIS_URL', 'redis://localhost:6379')
-                self.redis_client = redis.from_url(
+                pool = redis.BlockingConnectionPool.from_url(
                     redis_url,
                     decode_responses=True,
                     socket_connect_timeout=5,
-                    socket_timeout=5
+                    socket_timeout=5,
+                    max_connections=3,
+                    timeout=5,
                 )
+                self.redis_client = redis.Redis(connection_pool=pool)
                 self.redis_client.ping()
-                logger.info("✅ Redis connection established for shareable links")
+                logger.info("✅ Redis connection established for shareable links (blocking pool max=3)")
             except Exception as e:
                 logger.warning(f"⚠️ Redis connection failed: {e}")
                 self.redis_client = None

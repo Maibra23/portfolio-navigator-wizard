@@ -1539,9 +1539,10 @@ class StrategyPortfolioOptimizer:
             return {'success': False, 'error': 'Redis manager not available'}
         
         try:
-            # Find all strategy portfolio keys
-            keys = self.redis_manager.redis_client.keys("strategy_portfolios:*")
-            
+            # Find all strategy portfolio keys using SCAN (not KEYS) to reduce bandwidth
+            from utils.redis_first_data_service import scan_keys
+            keys = scan_keys(self.redis_manager.redis_client, "strategy_portfolios:*")
+
             if keys:
                 deleted = self.redis_manager.redis_client.delete(*keys)
                 logger.info(f"🗑️  Cleared {deleted} strategy portfolio caches from Redis")
@@ -1564,9 +1565,10 @@ class StrategyPortfolioOptimizer:
             return {'success': False, 'error': 'Redis manager not available'}
         
         try:
-            # Get all strategy portfolio keys
-            keys = self.redis_manager.redis_client.keys("strategy_portfolios:*")
-            
+            # Get all strategy portfolio keys using SCAN (not KEYS) to reduce bandwidth
+            from utils.redis_first_data_service import scan_keys
+            keys = scan_keys(self.redis_manager.redis_client, "strategy_portfolios:*")
+
             if not keys:
                 return {
                     'success': True,
@@ -1576,10 +1578,10 @@ class StrategyPortfolioOptimizer:
                     'needs_generation': True,
                     'message': 'No cached portfolios found'
                 }
-            
-            # Count by type
-            pure_count = len([k for k in keys if b'pure' in k])
-            personalized_count = len([k for k in keys if b'personalized' in k])
+
+            # Count by type (scan_keys returns strings, not bytes)
+            pure_count = len([k for k in keys if 'pure' in k])
+            personalized_count = len([k for k in keys if 'personalized' in k])
             
             # Get TTL information
             ttls = []

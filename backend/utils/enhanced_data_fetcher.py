@@ -27,7 +27,7 @@ import gzip
 import redis
 from collections import defaultdict
 import os
-from .redis_first_data_service import redis_first_data_service as _rds
+from .redis_first_data_service import redis_first_data_service as _rds, scan_keys
 
 from .timestamp_utils import normalize_timestamp, normalize_ticker_format, suggest_ticker_alternatives, get_ticker_country_exchange_currency
 from .fx_fetcher import FXRateFetcher
@@ -199,9 +199,18 @@ class EnhancedDataFetcher:
         """Initialize Redis connection from REDIS_URL (production-safe) or localhost fallback"""
         try:
             redis_url = os.getenv('REDIS_URL', 'redis://localhost:6379')
-            r = redis.from_url(redis_url, decode_responses=False, socket_connect_timeout=5, socket_timeout=5)
+            pool = redis.BlockingConnectionPool.from_url(
+                redis_url,
+                decode_responses=False,
+                socket_connect_timeout=5,
+                socket_timeout=5,
+                max_connections=5,
+                timeout=5,
+                retry_on_timeout=True,
+            )
+            r = redis.Redis(connection_pool=pool)
             r.ping()
-            logger.info("✅ Redis connection established")
+            logger.info("✅ Redis connection established (blocking pool max_connections=5)")
             return r
         except redis.ConnectionError as e:
             logger.warning(f"❌ Redis connection failed: {e}")
@@ -605,12 +614,12 @@ class EnhancedDataFetcher:
         
         try:
             all_metrics = {}
-            # Get all metrics keys
+            # Get all metrics keys using SCAN (not KEYS) to reduce bandwidth
             pattern = self._get_cache_key('*', 'metrics')
-            keys = self.r.keys(pattern.replace('*', '*'))
-            
+            keys = scan_keys(self.r, pattern)
+
             for key in keys:
-                ticker = key.decode().split(':')[-1]  # Extract ticker from key
+                ticker = key.split(':')[-1]  # Extract ticker from key (scan_keys returns strings)
                 metrics = self.get_cached_metrics(ticker)
                 if metrics:
                     all_metrics[ticker] = metrics
@@ -1195,16 +1204,16 @@ class EnhancedDataFetcher:
         
         try:
             logger.info("📋 Building validated master list from cached tickers...")
-            
-            # Find all tickers that have both prices and sector cached (successfully fetched)
-            price_keys = self.r.keys("ticker_data:prices:*")
-            sector_keys = self.r.keys("ticker_data:sector:*")
-            
-            # Extract ticker symbols from keys
+
+            # Find all tickers that have both prices and sector cached using SCAN (not KEYS)
+            price_keys = scan_keys(self.r, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.r, "ticker_data:sector:*")
+
+            # Extract ticker symbols from keys (scan_keys returns strings)
             price_tickers = set()
             for key in price_keys:
                 try:
-                    ticker = key.decode().replace("ticker_data:prices:", "")
+                    ticker = key.replace("ticker_data:prices:", "")
                     price_tickers.add(ticker)
                 except:
                     pass
@@ -1212,7 +1221,8 @@ class EnhancedDataFetcher:
             sector_tickers = set()
             for key in sector_keys:
                 try:
-                    ticker = key.decode().replace("ticker_data:sector:", "")
+                    # scan_keys returns strings, no decode needed
+                    ticker = key.replace("ticker_data:sector:", "")
                     sector_tickers.add(ticker)
                 except:
                     pass
@@ -1482,10 +1492,11 @@ class EnhancedDataFetcher:
         """Get cache status"""
         if not self.r:
             return {'redis': 'unavailable'}
-        
+
         try:
-            price_keys = self.r.keys("ticker_data:prices:*")
-            sector_keys = self.r.keys("ticker_data:sector:*")
+            # Use SCAN (not KEYS) to reduce bandwidth
+            price_keys = scan_keys(self.r, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.r, "ticker_data:sector:*")
             
             return {
                 'redis': 'available',
@@ -1586,11 +1597,12 @@ class EnhancedDataFetcher:
             return
             
         try:
-            price_keys = self.r.keys("ticker_data:prices:*")
-            sector_keys = self.r.keys("ticker_data:sector:*")
+            # Use SCAN (not KEYS) to reduce bandwidth
+            price_keys = scan_keys(self.r, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.r, "ticker_data:sector:*")
             cache_coverage = len(price_keys) / len(self.all_tickers) * 100
             sector_coverage = len(sector_keys) / len(self.all_tickers) * 100
-            
+
             if cache_coverage < 80 or sector_coverage < 80:  # If less than 80% cached
                 logger.info(f"🔄 Cache coverage: prices {cache_coverage:.1f}%, sectors {sector_coverage:.1f}% - starting auto-warm")
                 logger.info("⏳ This may take 5-10 minutes for the first time (respecting rate limits)...")
@@ -1877,17 +1889,18 @@ class EnhancedDataFetcher:
             return
             
         try:
-            price_keys = self.r.keys("ticker_data:prices:*")
-            sector_keys = self.r.keys("ticker_data:sector:*")
-            metrics_keys = self.r.keys("ticker_data:metrics:*")
-            
+            # Use SCAN (not KEYS) to reduce bandwidth
+            price_keys = scan_keys(self.r, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.r, "ticker_data:sector:*")
+            metrics_keys = scan_keys(self.r, "ticker_data:metrics:*")
+
             if price_keys:
                 self.r.delete(*price_keys)
             if sector_keys:
                 self.r.delete(*sector_keys)
             if metrics_keys:
                 self.r.delete(*metrics_keys)
-                
+
             logger.info(f"Cleared {len(price_keys)} price entries, {len(sector_keys)} sector entries, and {len(metrics_keys)} metrics entries")
             
             # Reset statistics
@@ -2245,21 +2258,23 @@ class EnhancedDataFetcher:
         """Get cache coverage percentage for prices"""
         if not self.r:
             return 0.0
-        
+
         try:
-            price_keys = self.r.keys("ticker_data:prices:*")
+            # Use SCAN (not KEYS) to reduce bandwidth
+            price_keys = scan_keys(self.r, "ticker_data:prices:*")
             return len(price_keys) / len(self.all_tickers)
         except Exception as e:
             logger.error(f"Error getting cache coverage: {e}")
             return 0.0
-    
+
     def _get_sector_cache_coverage(self):
         """Get cache coverage percentage for sectors"""
         if not self.r:
             return 0.0
-        
+
         try:
-            sector_keys = self.r.keys("ticker_data:sector:*")
+            # Use SCAN (not KEYS) to reduce bandwidth
+            sector_keys = scan_keys(self.r, "ticker_data:sector:*")
             return len(sector_keys) / len(self.all_tickers)
         except Exception as e:
             logger.error(f"Error getting sector cache coverage: {e}")

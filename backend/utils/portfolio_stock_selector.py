@@ -274,15 +274,14 @@ class PortfolioStockSelector:
             if hasattr(self.data_service, 'list_cached_tickers'):
                 tickers = self.data_service.list_cached_tickers()
             else:
-                # Fallback: derive from keys
-                price_keys = self.data_service.redis_client.keys("ticker_data:prices:*")
-                sector_keys = set(self.data_service.redis_client.keys("ticker_data:sector:*"))
+                # Fallback: derive from keys using SCAN (not KEYS) to reduce bandwidth
+                from utils.redis_first_data_service import scan_keys
+                price_keys = scan_keys(self.data_service.redis_client, "ticker_data:prices:*")
+                sector_keys = set(scan_keys(self.data_service.redis_client, "ticker_data:sector:*"))
                 for k in price_keys:
-                    try:
-                        t = k.decode().split(":")[-1]
-                    except Exception:
-                        t = str(k).split(":")[-1]
-                    if f"ticker_data:sector:{t}".encode() in sector_keys:
+                    # scan_keys returns strings, so no decode needed
+                    t = k.split(":")[-1]
+                    if f"ticker_data:sector:{t}" in sector_keys:
                         tickers.append(t)
 
             logger.info(f"📊 Redis enumeration found {len(tickers)} tickers with prices+sector")

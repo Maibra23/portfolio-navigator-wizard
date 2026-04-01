@@ -72,13 +72,18 @@ async def lifespan(app: FastAPI):
                 min_interval_seconds=min_interval_seconds,
             )
 
-        # Initialize Redis-first data service (fast, no external API calls)
+        # Reuse the module-level singleton (avoids creating a second set of
+        # connection pools that would exhaust the Redis Cloud 30-client limit).
         global redis_first_data_service
-        from utils.redis_first_data_service import RedisFirstDataService
-        redis_first_data_service = RedisFirstDataService()
+        from utils.redis_first_data_service import redis_first_data_service as _module_rds
+        redis_first_data_service = _module_rds
 
         # No waiting needed - Redis-first service is instant
         logger.info("✅ Redis-first data service initialized")
+
+        # Inject Redis service into strategy_buckets router
+        strategy_buckets.set_redis_service(redis_first_data_service)
+        logger.info("✅ Strategy buckets router initialized with Redis service")
 
         # Initialize Redis metrics collector for Prometheus
         if redis_first_data_service.redis_client:
@@ -98,9 +103,10 @@ async def lifespan(app: FastAPI):
         is_cold_start = False
         if redis_first_data_service.redis_client:
             try:
+                from utils.redis_first_data_service import scan_keys
                 db_size = redis_first_data_service.redis_client.dbsize()
-                price_key_count = len(redis_first_data_service.redis_client.keys("ticker_data:prices:*"))
-                portfolio_key_count = len(redis_first_data_service.redis_client.keys("portfolio_bucket:*"))
+                price_key_count = len(scan_keys(redis_first_data_service.redis_client, "ticker_data:prices:*"))
+                portfolio_key_count = len(scan_keys(redis_first_data_service.redis_client, "portfolio_bucket:*"))
 
                 if db_size == 0 or (price_key_count == 0 and portfolio_key_count == 0):
                     is_cold_start = True
@@ -753,9 +759,9 @@ async def lifespan(app: FastAPI):
                                 min_interval_seconds=300,
                             )
 
-                    # Wait 6 hours before next check (enables 2h pre-notice scheduling)
-                    logger.info("⏰ Next TTL check in 6 hours")
-                    await asyncio.sleep(21600)  # 6 hours
+                    # Wait 24 hours before next check (reduced from 6h to save bandwidth)
+                    logger.info("⏰ Next TTL check in 24 hours")
+                    await asyncio.sleep(86400)  # 24 hours
 
                 except Exception as e:
                     logger.error(f"❌ TTL monitoring error: {e}")
