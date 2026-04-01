@@ -15,11 +15,17 @@ def get_redis_url():
     return os.getenv('REDIS_URL', 'redis://localhost:6379')
 
 # Create limiter instance (key by real client IP for proxy deployments)
+# Cap Redis pool to 4 connections to stay within Redis Cloud Free 30-connection limit
 limiter = Limiter(
     key_func=get_client_ip,
     storage_uri=get_redis_url(),
-    strategy="fixed-window",  # or "moving-window" for more accurate limiting
-    default_limits=["200/minute"]  # Global default fallback
+    storage_options={
+        "socket_connect_timeout": 5,
+        "socket_timeout": 5,
+        "max_connections": 4,
+    },
+    strategy="fixed-window",
+    default_limits=["200/minute"]
 )
 
 # Tiered rate limits for different endpoint types

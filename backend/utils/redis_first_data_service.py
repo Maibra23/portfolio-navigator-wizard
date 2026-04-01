@@ -78,6 +78,82 @@ except ImportError:
     _ASYNC_REDIS_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+def scan_keys(redis_client, pattern: str, count: int = 100) -> List[str]:
+    """
+    Scan Redis keys matching a pattern using SCAN (not KEYS).
+
+    SCAN is preferred over KEYS because:
+    - KEYS blocks Redis and scans ALL keys at once (O(n) blocking)
+    - SCAN iterates incrementally without blocking
+    - SCAN reduces network bandwidth (doesn't transfer all keys at once)
+
+    Args:
+        redis_client: Redis client instance
+        pattern: Key pattern to match (e.g., "ticker_data:prices:*")
+        count: Hint for number of keys per iteration (default: 100)
+
+    Returns:
+        List of unique matching keys (deduplicated)
+    """
+    if not redis_client:
+        return []
+
+    keys = set()  # Use set for automatic deduplication
+    cursor = 0
+    try:
+        while True:
+            cursor, batch = redis_client.scan(cursor, match=pattern, count=count)
+            if batch:
+                # Decode bytes to strings if needed
+                for key in batch:
+                    if isinstance(key, bytes):
+                        keys.add(key.decode('utf-8'))
+                    else:
+                        keys.add(key)
+            if cursor == 0:
+                break
+    except Exception as e:
+        logger.warning(f"Error scanning keys with pattern '{pattern}': {e}")
+        return []
+
+    return list(keys)
+
+
+# Local cache for ticker lists with TTL
+_ticker_list_cache = {
+    "data": None,
+    "expires": None,
+    "ttl_seconds": 4 * 3600  # 4 hours default TTL
+}
+
+
+def get_cached_ticker_list() -> Optional[List[str]]:
+    """Get ticker list from local cache if not expired."""
+    if _ticker_list_cache["data"] is None:
+        return None
+    if _ticker_list_cache["expires"] is None:
+        return None
+    if datetime.now() >= _ticker_list_cache["expires"]:
+        return None
+    return _ticker_list_cache["data"]
+
+
+def set_cached_ticker_list(tickers: List[str], ttl_seconds: int = None):
+    """Set ticker list in local cache with TTL."""
+    if ttl_seconds is None:
+        ttl_seconds = _ticker_list_cache["ttl_seconds"]
+    _ticker_list_cache["data"] = tickers
+    _ticker_list_cache["expires"] = datetime.now() + timedelta(seconds=ttl_seconds)
+    logger.debug(f"Cached {len(tickers)} tickers locally (TTL: {ttl_seconds}s)")
+
+
+def invalidate_local_ticker_cache():
+    """Invalidate the local ticker list cache."""
+    _ticker_list_cache["data"] = None
+    _ticker_list_cache["expires"] = None
+    logger.debug("Local ticker cache invalidated")
 smart_refresh_logger = get_job_logger("smart_refresh")
 full_refresh_logger = get_job_logger("full_refresh")
 
@@ -90,7 +166,9 @@ class RedisFirstDataService:
     # --- Memory & Connection Configuration ---
     MAX_MEMORY = "256mb"
     MAX_MEMORY_POLICY = "volatile-lru"   # Evict least-recently-used keys that have a TTL
-    MAX_CONNECTIONS = 25                 # Connection pool ceiling (Redis Cloud Free = 30 max, leave 5 for admin/monitoring)
+    MAX_CONNECTIONS = 10                 # Sync connection pool ceiling
+    MAX_CONNECTIONS_ASYNC = 5            # Async pool ceiling (health checks only)
+    # Budget: sync(10) + async(5) + slowapi(4) + data_fetcher(5) + shareable(3) = 27, leaves 3 for admin
     TTL_JITTER_PERCENT = 15             # +/- 15% random jitter on TTLs to prevent stampede
 
     def __init__(self, redis_url: str = None):
@@ -516,37 +594,34 @@ class RedisFirstDataService:
         return list(self._sector_index.keys())
 
     def _init_redis_from_url(self, redis_url: str) -> Optional[redis.Redis]:
-        """Initialize Redis connection from URL (supports TLS) with connection pool."""
+        """Initialize Redis connection from URL (supports TLS) with blocking connection pool."""
         try:
             import ssl
             from urllib.parse import urlparse
 
-            # Parse the URL
             parsed = urlparse(redis_url)
-
-            # Check if TLS is required (rediss:// scheme)
             use_ssl = parsed.scheme == 'rediss'
 
-            # Common connection kwargs (includes pool ceiling)
-            conn_kwargs = dict(
+            pool_kwargs = dict(
+                max_connections=self.MAX_CONNECTIONS,
+                timeout=5,
                 decode_responses=False,
                 socket_connect_timeout=5,
                 socket_timeout=5,
-                max_connections=self.MAX_CONNECTIONS,
                 retry_on_timeout=True,
             )
 
             if use_ssl:
-                conn_kwargs["ssl_cert_reqs"] = ssl.CERT_REQUIRED
+                pool_kwargs["ssl_cert_reqs"] = ssl.CERT_REQUIRED
 
-            r = redis.from_url(redis_url, **conn_kwargs)
+            pool = redis.BlockingConnectionPool.from_url(redis_url, **pool_kwargs)
+            r = redis.Redis(connection_pool=pool)
 
-            # Test connection
             r.ping()
             connection_type = 'TLS' if use_ssl else 'standard'
             logger.info(
                 f"✅ Redis connection established ({connection_type}, "
-                f"pool max_connections={self.MAX_CONNECTIONS})"
+                f"blocking pool max_connections={self.MAX_CONNECTIONS})"
             )
             return r
 
@@ -571,7 +646,7 @@ class RedisFirstDataService:
                 decode_responses=False,
                 socket_connect_timeout=5,
                 socket_timeout=5,
-                max_connections=self.MAX_CONNECTIONS,
+                max_connections=self.MAX_CONNECTIONS_ASYNC,
             )
             if use_ssl:
                 conn_kwargs["ssl_cert_reqs"] = ssl.CERT_REQUIRED
@@ -1183,17 +1258,18 @@ class RedisFirstDataService:
             return 'Unknown'
     
     def get_cache_status(self) -> Dict[str, Any]:
-        """Get cache status from Redis"""
+        """Get cache status from Redis (uses SCAN instead of KEYS to reduce bandwidth)"""
         if not self.redis_client:
             return {'redis': 'unavailable'}
-        
+
         try:
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = self.redis_client.keys("ticker_data:sector:*")
-            metrics_keys = self.redis_client.keys("ticker_data:metrics:*")
-            
+            # Use scan_keys instead of KEYS to reduce bandwidth
+            price_keys = scan_keys(self.redis_client, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.redis_client, "ticker_data:sector:*")
+            metrics_keys = scan_keys(self.redis_client, "ticker_data:metrics:*")
+
             all_tickers = self.all_tickers
-            
+
             return {
                 'redis': 'available',
                 'cached_tickers_prices': len(price_keys),
@@ -1239,19 +1315,18 @@ class RedisFirstDataService:
             }
     
     def list_cached_tickers(self) -> List[str]:
-        """List tickers that have both prices and sector cached (canonical, fast)."""
+        """List tickers that have both prices and sector cached (uses SCAN for efficiency)."""
         if not self.redis_client:
             return []
         try:
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = set(self.redis_client.keys("ticker_data:sector:*"))
+            # Use scan_keys instead of KEYS to reduce bandwidth
+            price_keys = scan_keys(self.redis_client, "ticker_data:prices:*")
+            sector_keys = set(scan_keys(self.redis_client, "ticker_data:sector:*"))
             tickers: List[str] = []
             for k in price_keys:
-                try:
-                    t = k.decode().split(":")[-1]
-                except Exception:
-                    t = str(k).split(":")[-1]
-                sector_key = f"ticker_data:sector:{t}".encode()
+                # Keys from scan_keys are already strings
+                t = k.split(":")[-1] if isinstance(k, str) else k.decode().split(":")[-1]
+                sector_key = f"ticker_data:sector:{t}"
                 if sector_key in sector_keys:
                     tickers.append(t)
             return tickers
@@ -1260,13 +1335,14 @@ class RedisFirstDataService:
             return []
 
     def get_cache_inventory(self) -> Dict[str, Any]:
-        """Canonical Redis cache inventory and summary for startup-time checks."""
+        """Canonical Redis cache inventory and summary for startup-time checks (uses SCAN)."""
         if not self.redis_client:
             return {'redis': 'unavailable'}
         try:
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = self.redis_client.keys("ticker_data:sector:*")
-            metrics_keys = self.redis_client.keys("ticker_data:metrics:*")
+            # Use scan_keys instead of KEYS to reduce bandwidth
+            price_keys = scan_keys(self.redis_client, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.redis_client, "ticker_data:sector:*")
+            metrics_keys = scan_keys(self.redis_client, "ticker_data:metrics:*")
 
             tickers = self.list_cached_tickers()
             n_prices = len(price_keys)
@@ -1346,25 +1422,29 @@ class RedisFirstDataService:
             }
     
     def clear_cache(self) -> None:
-        """Clear all cached data from Redis"""
+        """Clear all cached data from Redis (uses SCAN for efficiency)"""
         if not self.redis_client:
             logger.info("Redis unavailable - no cache to clear")
             return
-            
+
         try:
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = self.redis_client.keys("ticker_data:sector:*")
-            metrics_keys = self.redis_client.keys("ticker_data:metrics:*")
-            
+            # Use scan_keys instead of KEYS to reduce bandwidth
+            price_keys = scan_keys(self.redis_client, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.redis_client, "ticker_data:sector:*")
+            metrics_keys = scan_keys(self.redis_client, "ticker_data:metrics:*")
+
             if price_keys:
                 self.redis_client.delete(*price_keys)
             if sector_keys:
                 self.redis_client.delete(*sector_keys)
             if metrics_keys:
                 self.redis_client.delete(*metrics_keys)
-                
+
+            # Also invalidate local ticker cache
+            invalidate_local_ticker_cache()
+
             logger.info(f"Cleared {len(price_keys)} price entries, {len(sector_keys)} sector entries, and {len(metrics_keys)} metrics entries")
-            
+
         except Exception as e:
             logger.error(f"Error clearing cache: {e}")
     
@@ -1529,22 +1609,18 @@ class RedisFirstDataService:
             except Exception as e:
                 logger.debug(f"Could not load master ticker list: {e}")
             
-            # Get all ticker keys - Use correct key pattern matching actual storage format
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = self.redis_client.keys("ticker_data:sector:*")
-            
-            # Get unique tickers with data in Redis
+            # Get all ticker keys - Use SCAN instead of KEYS to reduce bandwidth
+            price_keys = scan_keys(self.redis_client, "ticker_data:prices:*")
+            sector_keys = scan_keys(self.redis_client, "ticker_data:sector:*")
+
+            # Get unique tickers with data in Redis (keys from scan_keys are already strings)
             tickers_with_data = set()
             for key in price_keys:
-                if isinstance(key, bytes):
-                    key = key.decode()
                 # Extract ticker from "ticker_data:prices:{ticker}"
                 ticker = key.replace("ticker_data:prices:", "")
                 tickers_with_data.add(ticker)
-            
+
             for key in sector_keys:
-                if isinstance(key, bytes):
-                    key = key.decode()
                 # Extract ticker from "ticker_data:sector:{ticker}"
                 ticker = key.replace("ticker_data:sector:", "")
                 tickers_with_data.add(ticker)

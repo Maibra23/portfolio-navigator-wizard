@@ -41,6 +41,31 @@ class RedisTTLMonitor:
 
         logger.info("✅ Redis TTL Monitor initialized")
 
+    def _scan_keys(self, pattern: str, count: int = 100) -> list:
+        """
+        Scan Redis keys matching a pattern using SCAN (not KEYS).
+        SCAN reduces bandwidth by iterating incrementally instead of returning all keys at once.
+        """
+        if not self.redis_client:
+            return []
+        keys = set()
+        cursor = 0
+        try:
+            while True:
+                cursor, batch = self.redis_client.scan(cursor, match=pattern, count=count)
+                if batch:
+                    for key in batch:
+                        if isinstance(key, bytes):
+                            keys.add(key.decode('utf-8'))
+                        else:
+                            keys.add(key)
+                if cursor == 0:
+                    break
+        except Exception as e:
+            logger.warning(f"Error scanning keys with pattern '{pattern}': {e}")
+            return []
+        return list(keys)
+
     def check_ttl_status(self) -> Dict:
         """
         Check TTL status for all cached ticker data
@@ -51,10 +76,10 @@ class RedisTTLMonitor:
         try:
             self.last_check_time = datetime.now()
 
-            # Get all ticker data keys
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = self.redis_client.keys("ticker_data:sector:*")
-            metrics_keys = self.redis_client.keys("ticker_data:metrics:*")
+            # Get all ticker data keys using SCAN (not KEYS) to reduce bandwidth
+            price_keys = self._scan_keys("ticker_data:prices:*")
+            sector_keys = self._scan_keys("ticker_data:sector:*")
+            metrics_keys = self._scan_keys("ticker_data:metrics:*")
 
             # Extract tickers with both prices and sector (complete cache)
             tickers_with_prices = {self._extract_ticker(k, "ticker_data:prices:")
@@ -245,13 +270,13 @@ class RedisTTLMonitor:
                 'data_types': {}
             }
 
-            # Get all key patterns
-            price_keys = self.redis_client.keys("ticker_data:prices:*")
-            sector_keys = self.redis_client.keys("ticker_data:sector:*")
-            metrics_keys = self.redis_client.keys("ticker_data:metrics:*")
-            portfolio_keys = self.redis_client.keys("portfolio:*")
-            strategy_keys = self.redis_client.keys("strategy_portfolio:*")
-            master_keys = self.redis_client.keys("master_ticker_list*")
+            # Get all key patterns using SCAN (not KEYS) to reduce bandwidth
+            price_keys = self._scan_keys("ticker_data:prices:*")
+            sector_keys = self._scan_keys("ticker_data:sector:*")
+            metrics_keys = self._scan_keys("ticker_data:metrics:*")
+            portfolio_keys = self._scan_keys("portfolio:*")
+            strategy_keys = self._scan_keys("strategy_portfolio:*")
+            master_keys = self._scan_keys("master_ticker_list*")
 
             # Count keys
             stats['keys'] = {
