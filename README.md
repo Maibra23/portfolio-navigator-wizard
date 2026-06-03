@@ -9,7 +9,7 @@ Step-by-step wizard to build investment portfolios: risk profiling, stock select
 ![Redis](https://img.shields.io/badge/Redis-5.0+-DC382D?style=flat&logo=redis&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat)
 
-**Live API:** [portfolio-navigator-wizard.fly.dev](https://portfolio-navigator-wizard.fly.dev)
+**Live API:** [portfolio-navigator-wizard.fly.dev](https://portfolio-navigator.fly.dev)
 
 ## Table of Contents
 
