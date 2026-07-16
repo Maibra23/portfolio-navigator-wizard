@@ -98,79 +98,148 @@ async def lifespan(app: FastAPI):
         logger.info("✅ Backend metrics initialized (Prometheus)")
 
         # -----------------------------------------------------------------
-        # Cold-start detection: container restart with empty Redis
+        # Startup cache-state detection + automatic ticker-cache recovery
+        #
+        # We classify Redis into EMPTY / TICKER_CACHE_MISSING / WARM. The
+        # TICKER_CACHE_MISSING case (per-ticker price cache gone while other
+        # key families such as portfolio buckets survive) previously masqueraded
+        # as a healthy warm start, leaving the Mini-Lesson endpoints returning
+        # "data not available in cache" indefinitely. We now auto-warm on any
+        # state where the per-ticker cache is empty. See utils/redis_startup.py.
         # -----------------------------------------------------------------
         is_cold_start = False
         if redis_first_data_service.redis_client:
             try:
                 from utils.redis_first_data_service import scan_keys
+                from utils.redis_startup import (
+                    RedisStartupState,
+                    classify_redis_state,
+                    needs_ticker_warm,
+                )
+
                 db_size = redis_first_data_service.redis_client.dbsize()
                 price_key_count = len(scan_keys(redis_first_data_service.redis_client, "ticker_data:prices:*"))
                 portfolio_key_count = len(scan_keys(redis_first_data_service.redis_client, "portfolio_bucket:*"))
 
-                if db_size == 0 or (price_key_count == 0 and portfolio_key_count == 0):
-                    is_cold_start = True
+                redis_state = classify_redis_state(db_size, price_key_count, portfolio_key_count)
+
+                # Schedule the periodic (24h) search-index refresh exactly once.
+                async def periodic_search_index_refresh():
+                    REFRESH_INTERVAL_SECONDS = 24 * 60 * 60
+                    while True:
+                        await asyncio.sleep(REFRESH_INTERVAL_SECONDS)
+                        try:
+                            logger.info("🔄 Periodic search index refresh starting...")
+                            success = await asyncio.to_thread(
+                                redis_first_data_service.refresh_search_index
+                            )
+                            if success:
+                                stats = redis_first_data_service.get_search_index_stats()
+                                logger.info(
+                                    f"✅ Search index refreshed: {stats['total_tickers']} tickers, "
+                                    f"{stats['total_prefixes']} prefixes"
+                                )
+                            else:
+                                logger.warning("⚠️ Search index refresh returned False")
+                        except Exception as e:
+                            logger.error(f"❌ Periodic search index refresh failed: {e}")
+
+                asyncio.create_task(periodic_search_index_refresh())
+
+                def _rebuild_search_index() -> None:
+                    """Rebuild the search index (safe to call repeatedly)."""
+                    try:
+                        redis_first_data_service.build_search_index()
+                        logger.info("✅ Search index built")
+                    except Exception as idx_err:
+                        logger.warning(f"⚠️ Search index build failed (search will use fallback): {idx_err}")
+
+                def _invalidate_mini_lesson_cache() -> None:
+                    """Drop the cached mini-lesson asset list so it rebuilds from fresh ticker data.
+
+                    Without this, an empty asset list computed while the ticker cache
+                    was missing would remain cached (48h TTL) even after warming.
+                    """
+                    try:
+                        redis_first_data_service.redis_client.delete("mini_lesson_assets:v5")
+                        logger.info("🧹 Invalidated stale mini-lesson assets cache")
+                    except Exception as e:
+                        logger.warning(f"⚠️ Could not invalidate mini-lesson cache: {e}")
+
+                if needs_ticker_warm(redis_state):
+                    # Only a fully-empty Redis needs portfolio regeneration; a
+                    # missing ticker cache with surviving buckets does not.
+                    is_cold_start = redis_state == RedisStartupState.EMPTY
+
                     logger.warning("=" * 80)
-                    logger.warning("🧊 COLD START DETECTED - Redis is empty")
+                    logger.warning(f"🧊 TICKER CACHE RECOVERY NEEDED - state={redis_state.value}")
                     logger.warning(f"   db_size={db_size}, price_keys={price_key_count}, portfolio_keys={portfolio_key_count}")
-                    logger.warning("   This typically happens after a container restart without Redis persistence.")
-                    logger.warning("   All caches will be regenerated automatically in the background.")
+                    logger.warning("   Per-ticker price cache is empty. Auto-warming will run in the background.")
                     logger.warning("=" * 80)
 
                     send_notification(
-                        title="Cold start detected - Redis empty",
+                        title=f"Ticker cache recovery ({redis_state.value})",
                         severity="CRITICAL",
                         message=(
-                            "Container restarted and Redis has no data. "
-                            "Full cache warm-up is starting automatically. "
-                            "Users may experience slower responses for the next 5-15 minutes "
-                            "while portfolios and ticker data are regenerated."
+                            "The per-ticker Redis cache is empty. Automatic warm-up is starting. "
+                            "Users may see slower responses / limited Mini-Lesson data for the next "
+                            "5-15 minutes while ticker data is regenerated."
                         ),
                         fields={
+                            "state": redis_state.value,
                             "db_size": str(db_size),
                             "price_keys": str(price_key_count),
                             "portfolio_keys": str(portfolio_key_count),
                         },
-                        throttle_key="cold_start",
+                        throttle_key="ticker_cache_recovery",
                         min_interval_seconds=60,
                     )
+
+                    async def auto_warm_ticker_cache():
+                        """Automatically repopulate an empty ticker cache (non-blocking)."""
+                        try:
+                            # Step 1 - fast recovery: warm the essential tickers used by
+                            # the Mini-Lesson pairs and recommendation pools first so the
+                            # user-facing feature comes back within a minute or two.
+                            fetcher = getattr(redis_first_data_service, "enhanced_data_fetcher", None)
+                            if fetcher is not None and hasattr(fetcher, "warm_required_cache"):
+                                logger.info("🔥 Auto-warm 1/2: warming required (essential) tickers...")
+                                req = await asyncio.to_thread(fetcher.warm_required_cache)
+                                logger.info(f"✅ Required tickers warmed: {req}")
+                                _invalidate_mini_lesson_cache()
+                                _rebuild_search_index()
+                            else:
+                                logger.warning("⚠️ warm_required_cache unavailable; skipping fast recovery step")
+
+                            # Step 2 - full coverage: warm the entire ticker universe.
+                            logger.info("🔥 Auto-warm 2/2: warming full ticker universe...")
+                            full = await asyncio.to_thread(redis_first_data_service.warm_cache)
+                            logger.info(f"✅ Full cache warm complete: {full.get('timestamp', 'done')}")
+                            _invalidate_mini_lesson_cache()
+                            _rebuild_search_index()
+
+                            send_notification(
+                                title="Ticker cache recovery complete",
+                                severity="INFO",
+                                message="Automatic ticker cache warm-up finished. Mini-Lesson and analytics restored.",
+                                throttle_key="ticker_cache_recovered",
+                                min_interval_seconds=60,
+                            )
+                        except Exception as warm_err:
+                            logger.error(f"❌ Auto-warm ticker cache failed: {warm_err}")
+                            send_notification(
+                                title="Ticker cache recovery FAILED",
+                                severity="CRITICAL",
+                                message=f"Automatic ticker cache warm-up failed: {warm_err}. Manual warm may be required.",
+                                throttle_key="ticker_cache_recovery_failed",
+                                min_interval_seconds=60,
+                            )
+
+                    asyncio.create_task(auto_warm_ticker_cache())
                 else:
                     logger.info(f"✅ Warm start - Redis has {db_size} keys ({price_key_count} prices, {portfolio_key_count} portfolios)")
-
-                    # Build search index for instant search (background, non-blocking)
                     logger.info("🔍 Building search index for instant search...")
-                    try:
-                        redis_first_data_service.build_search_index()
-
-                        # Schedule periodic search index refresh (every 24 hours)
-                        # This ensures the index stays fresh with new tickers/company changes
-                        async def periodic_search_index_refresh():
-                            REFRESH_INTERVAL_HOURS = 24
-                            REFRESH_INTERVAL_SECONDS = REFRESH_INTERVAL_HOURS * 60 * 60
-
-                            while True:
-                                await asyncio.sleep(REFRESH_INTERVAL_SECONDS)
-                                try:
-                                    logger.info("🔄 Periodic search index refresh starting...")
-                                    success = await asyncio.to_thread(
-                                        redis_first_data_service.refresh_search_index
-                                    )
-                                    if success:
-                                        stats = redis_first_data_service.get_search_index_stats()
-                                        logger.info(
-                                            f"✅ Search index refreshed: {stats['total_tickers']} tickers, "
-                                            f"{stats['total_prefixes']} prefixes"
-                                        )
-                                    else:
-                                        logger.warning("⚠️ Search index refresh returned False")
-                                except Exception as e:
-                                    logger.error(f"❌ Periodic search index refresh failed: {e}")
-
-                        asyncio.create_task(periodic_search_index_refresh())
-                        logger.info("✅ Search index built, periodic refresh scheduled (every 24h)")
-
-                    except Exception as idx_err:
-                        logger.warning(f"⚠️ Search index build failed (search will use fallback): {idx_err}")
+                    _rebuild_search_index()
 
             except Exception as e:
                 logger.warning(f"⚠️ Could not check Redis state for cold-start detection: {e}")
@@ -1081,13 +1150,24 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(5)  # Wait for search index to be ready
 
             try:
-                # Check if cache already exists
+                # Check if a *usable* cache already exists. A previously-cached
+                # empty/degraded result (computed while the ticker cache was cold)
+                # must be discarded and rebuilt, otherwise it stays pinned for 48h
+                # and the Mini-Lesson keeps returning "Unable to load financial data".
                 cache_key = "mini_lesson_assets:v5"
                 if redis_first_data_service.redis_client:
                     cached = redis_first_data_service.redis_client.get(cache_key)
                     if cached:
-                        logger.info("✅ Mini-lesson cache already exists (skipping pre-warm)")
-                        return
+                        try:
+                            import json as _json
+                            cached_obj = _json.loads(cached.decode())
+                        except Exception:
+                            cached_obj = {}
+                        if cached_obj.get("total_lists", 0) >= 2:
+                            logger.info("✅ Mini-lesson cache already exists and is usable (skipping pre-warm)")
+                            return
+                        logger.warning("♻️ Cached mini-lesson result is empty/degraded — discarding and rebuilding")
+                        redis_first_data_service.redis_client.delete(cache_key)
 
                 logger.info("🔥 Pre-warming mini-lesson assets cache...")
                 from routers.portfolio import get_mini_lesson_assets
