@@ -7109,12 +7109,21 @@ def get_mini_lesson_assets():
             'total_international_assets': sum(lst.get('international_count', 0) for lst in available_lists)
         }
         
-        # Cache the result for 48 hours
-        if _rds.redis_client:
+        # Cache the result for 48 hours — but ONLY when it is actually usable.
+        # Caching an empty/degraded result (e.g. computed while the per-ticker
+        # cache was cold) would pin that emptiness for 48h and keep the
+        # Mini-Lesson broken long after ticker data is restored.
+        from utils.redis_startup import should_cache_mini_lesson
+        if _rds.redis_client and should_cache_mini_lesson(len(available_lists)):
             import json
             from datetime import timedelta
             _rds.redis_client.setex(cache_key, timedelta(hours=48), json.dumps(result))
-        
+        elif not should_cache_mini_lesson(len(available_lists)):
+            logger.warning(
+                f"⚠️ Not caching mini-lesson assets: only {len(available_lists)} usable "
+                f"sector list(s) — ticker cache likely not warm yet."
+            )
+
         return result
         
     except Exception as e:
