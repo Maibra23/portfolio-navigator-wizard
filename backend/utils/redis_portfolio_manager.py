@@ -289,6 +289,51 @@ class RedisPortfolioManager:
             return False
     
     @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
+    def get_portfolio_bucket(self, risk_profile: str) -> List[Dict]:
+        """Get every stored portfolio for a risk profile, exactly as persisted.
+
+        Unlike :meth:`get_portfolio_recommendations`, this performs no
+        deduplication, sorting or rotation. Callers auditing bucket contents (e.g.
+        the portfolio-validation endpoint, which reports the duplicate count) need
+        the raw slots — deduplicating here would silently hide the very duplicates
+        such callers exist to detect.
+
+        Args:
+            risk_profile: Risk profile whose bucket should be read.
+
+        Returns:
+            The portfolios present in the bucket, in slot order. Missing or
+            undecodable slots are skipped, so the list may be shorter than
+            ``PORTFOLIOS_PER_PROFILE``.
+        """
+        if not self.redis_client:
+            logger.warning("⚠️ Redis not available, cannot retrieve portfolio bucket")
+            return []
+
+        try:
+            # Batch all slot reads into a single round-trip (see get_portfolio_count)
+            bucket_key = f"portfolio_bucket:{risk_profile}"
+            pipeline = self.redis_client.pipeline(transaction=False)
+
+            for i in range(self.PORTFOLIOS_PER_PROFILE):
+                pipeline.get(f"{bucket_key}:{i}")
+
+            portfolios = []
+            for i, portfolio_data in enumerate(pipeline.execute()):
+                if not portfolio_data:
+                    continue
+                try:
+                    portfolios.append(json.loads(portfolio_data))
+                except json.JSONDecodeError as e:
+                    logger.warning(f"⚠️ Failed to decode portfolio {i} for {risk_profile}: {e}")
+
+            return portfolios
+
+        except Exception as e:
+            logger.error(f"Error reading portfolio bucket for {risk_profile}: {e}")
+            return []
+
+    @redis_retry(max_retries=3, base_delay=0.1, max_delay=2.0)
     def get_portfolio_recommendations(self, risk_profile: str, count: int = 3) -> List[Dict]:
         """Get portfolio recommendations from Redis with Top Pick as highest return"""
         if not self.redis_client:
