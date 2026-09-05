@@ -33,7 +33,12 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_range': (0.04, 0.15),          # 4-15%
         
         # Quality control - risk range for quality checks
-        'quality_risk_range': (0.128, 0.20),  # 12.8%-20%
+        # Lowered floor: diversification reduces portfolio risk below stock vol.
+        # The old 12.8% floor sat ABOVE the midpoint of this profile's own
+        # 5-18% stock band, so no diversified portfolio could ever reach it -
+        # every generated portfolio was rejected at storage and the bucket
+        # stayed empty. Same defect previously fixed for 'very-aggressive'.
+        'quality_risk_range': (0.05, 0.20),   # 5%-20%
         
         # Realistic maximums for safety checks
         'max_realistic_return': 0.19,          # 19% max (return_range max 15% + variance 4% = 19%)
@@ -57,7 +62,7 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         
         # Fallback portfolio metrics (middle of valid ranges)
         'fallback_return': 0.09,               # 9% (middle of 4-15%)
-        'fallback_risk': 0.164,                # 16.4% (middle of 12.8-20%)
+        'fallback_risk': 0.164,                # 16.4% (within 5-20% risk range)
     },
     
     'conservative': {
