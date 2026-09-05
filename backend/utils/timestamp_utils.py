@@ -448,6 +448,50 @@ def normalize_timestamp(timestamp: Any) -> str:
         logger.warning(f"Failed to normalize timestamp {timestamp}: {e}")
         return None
 
+# Matches an unambiguous ISO-8601 calendar-date prefix (YYYY-MM-DD).
+# Deliberately strict: epoch numbers and "datetime.datetime(...)" reprs must NOT
+# match here. pandas reads a bare integer as *nanoseconds*, so vectorising those
+# would silently produce 1970 dates; normalize_timestamp handles them correctly.
+_ISO_DATE_PREFIX_RE = re.compile(r'^\d{4}-\d{2}-\d{2}')
+
+
+def try_parse_iso_datetime_index(index: Any) -> Optional[pd.DatetimeIndex]:
+    """Parse a whole price-series index in one vectorised call.
+
+    Cached price payloads store their dates as ISO-8601 strings
+    ("2006-08-01" or "2006-08-01 00:00:00"). Parsing them element by element
+    costs ~0.5s of CPU for a 240-point series, which dominates request latency
+    on a shared vCPU. Parsing the index in one call is ~300x faster.
+
+    Args:
+        index: The raw index of a cached price series.
+
+    Returns:
+        A ``DatetimeIndex`` when *every* entry is an unambiguous ISO-8601 date
+        string, otherwise ``None`` - the signal for the caller to fall back to
+        the per-element ``normalize_timestamp`` path, which understands epoch
+        numbers, ``datetime`` reprs and other exotic formats.
+    """
+    values = list(index)
+    if not values:
+        return None
+
+    for value in values:
+        if not isinstance(value, str) or not _ISO_DATE_PREFIX_RE.match(value):
+            return None
+
+    try:
+        parsed = pd.to_datetime(pd.Index(values), format='ISO8601')
+    except (ValueError, TypeError):
+        # Shaped like ISO but not a real date (e.g. "2020-02-31").
+        return None
+
+    if not isinstance(parsed, pd.DatetimeIndex) or parsed.isna().any():
+        return None
+
+    return parsed
+
+
 def detect_timestamp_format(timestamp: Any) -> str:
     """
     Detect the format of a timestamp.
