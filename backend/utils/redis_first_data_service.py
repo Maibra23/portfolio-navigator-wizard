@@ -15,7 +15,7 @@ import pandas as pd
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List, Any, Union
 from functools import lru_cache, wraps
-from .timestamp_utils import normalize_timestamp
+from .timestamp_utils import normalize_timestamp, try_parse_iso_datetime_index
 from .logging_utils import get_job_logger
 
 
@@ -898,6 +898,18 @@ class RedisFirstDataService:
 
                 # Convert back to Series
                 data = pd.Series(data_dict)
+
+                # FAST PATH: cached payloads store ISO-8601 date strings, so the
+                # whole index parses in a single vectorised call (~300x faster).
+                # Parsing element-by-element cost ~0.5s of CPU per 240-point
+                # series, which dominated /two-asset-analysis latency on a
+                # shared vCPU. Returns None for epoch/exotic formats, which then
+                # take the per-element path below unchanged.
+                fast_index = try_parse_iso_datetime_index(data.index)
+                if fast_index is not None:
+                    data.index = fast_index
+                    return data
+
                 # ENHANCED: Use robust timestamp parsing for all formats
                 try:
                     # Parse timestamps using our robust utility
