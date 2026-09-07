@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as
 from utils.redis_first_data_service import redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
 from utils.redis_portfolio_manager import RedisPortfolioManager
+from utils.portfolio_bucket_policy import RECOMMENDATIONS_COUNT, should_regenerate_bucket
 from utils.portfolio_stock_selector import PortfolioStockSelector
 from utils.strategy_portfolio_optimizer import StrategyPortfolioOptimizer
 from utils.portfolio_mvo_optimizer import PortfolioMVOptimizer
@@ -4617,11 +4618,14 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
             return _get_static_portfolio_recommendations(risk_profile)
         
         # Get portfolios from enhanced system
-        portfolios = redis_manager.get_portfolio_recommendations(risk_profile, count=3)
-        
-        # If none or too few portfolios are in Redis, or bucket is partially missing, auto-regenerate ONLY missing ones
+        portfolios = redis_manager.get_portfolio_recommendations(risk_profile, count=RECOMMENDATIONS_COUNT)
+
+        # Only regenerate when the bucket cannot serve a full response. A partial but
+        # serveable bucket (e.g. moderate's unfillable 10/12) is served as-is; topping it
+        # back up to PORTFOLIOS_PER_PROFILE is the background supervisor's job, not the
+        # request path's. See utils/portfolio_bucket_policy.py.
         bucket_count = redis_manager.get_portfolio_count(risk_profile)
-        if (not portfolios or len(portfolios) < 3) or (bucket_count < redis_manager.PORTFOLIOS_PER_PROFILE):
+        if should_regenerate_bucket(serveable_count=len(portfolios), bucket_count=bucket_count):
             try:
                 logger.info(f"🔄 Auto-regeneration: ensuring portfolios exist for {risk_profile} (missing-only)")
                 stats = _ensure_missing_portfolios_generated(risk_profile)
@@ -4630,7 +4634,7 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
                 else:
                     logger.warning(f"⚠️ Lazy generation had issues for {risk_profile}: {stats.get('errors', [])}")
                 # Re-fetch after ensuring
-                portfolios = redis_manager.get_portfolio_recommendations(risk_profile, count=3)
+                portfolios = redis_manager.get_portfolio_recommendations(risk_profile, count=RECOMMENDATIONS_COUNT)
             except Exception as e:
                 logger.warning(f"⚠️ Auto-regeneration failed for {risk_profile}: {e}")
         if not portfolios:
@@ -5904,8 +5908,13 @@ def get_portfolio_validation(risk_profile: str):
         duplicate_count = 0
         
         for portfolio in portfolios:
-            allocation_key = "|".join([f"{alloc['symbol']}:{alloc['allocation']}" 
-                                     for alloc in sorted(portfolio['allocations'], key=lambda x: x['symbol'])])
+            # Read defensively: a slot missing 'allocations'/'symbol' must not turn
+            # a validation report into a 500.
+            allocations = portfolio.get('allocations') or []
+            allocation_key = "|".join([
+                f"{alloc.get('symbol', '')}:{alloc.get('allocation', 0)}"
+                for alloc in sorted(allocations, key=lambda x: x.get('symbol', ''))
+            ])
             if allocation_key in unique_allocations:
                 duplicate_count += 1
             else:
