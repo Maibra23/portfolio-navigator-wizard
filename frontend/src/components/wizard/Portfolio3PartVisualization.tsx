@@ -29,61 +29,8 @@ import {
 import type { TooltipProps, ValueType, NameType } from 'recharts';
 import { Loader2, RefreshCw, ZoomOut } from 'lucide-react';
 import clsx from 'clsx';
+import { chartTheme, vividPalette } from '@/lib/chartTheme';
 
-const vividPalette = [
-  '#16a34a', // Vibrant green
-  '#dc2626', // Vibrant red
-  '#2563eb', // Vibrant blue
-  '#ca8a04', // Vibrant yellow/gold
-  '#9333ea', // Vibrant purple
-  '#ea580c', // Vibrant orange
-  '#0891b2', // Vibrant cyan
-  '#be185d', // Vibrant pink
-  '#65a30d', // Vibrant lime
-  '#0e7490', // Vibrant teal
-];
-
-const visualizationTheme = {
-  canvas: '#FAFAF4',
-  cardBackground: '#FFFFFF',
-  border: 'rgba(90, 90, 82, 0.12)',
-  grid: 'rgba(226, 226, 221, 0.7)',
-  axes: {
-    line: 'rgba(94, 94, 86, 0.28)',
-    tick: 'rgba(75, 75, 68, 0.82)',
-    label: '#3B3B33',
-  },
-  text: {
-    primary: '#2F2F29',
-    secondary: '#6D6D62',
-    subtle: 'rgba(90, 90, 82, 0.65)',
-  },
-  clusterPalette: {
-    selected: vividPalette[0],
-    benchmark1: vividPalette[1],
-    benchmark2: vividPalette[2],
-    benchmarks: vividPalette.slice(1),
-    fallback: vividPalette[3],
-  },
-  portfolioPalette: vividPalette,
-  hull: {
-    strokeOpacity: 0.55,
-    strokeDasharray: '5 6',
-  },
-  pie: {
-    palette: vividPalette,
-  },
-  spacing: {
-    cardPadding: '28px',
-    sectionGap: '28px',
-  },
-  radius: '18px',
-  hoverFadeOpacity: 0.4,
-  legend: {
-    fontSize: 12,
-    color: 'rgba(59, 59, 51, 0.8)',
-  },
-};
 
 interface PortfolioAllocation {
   symbol: string;
@@ -120,17 +67,17 @@ type ClusterHull = {
 const clusterColorForLabel = (label: string, index: number): string => {
   const normalized = label.toLowerCase();
   if (normalized.includes('selected')) {
-    return visualizationTheme.clusterPalette.selected;
+    return chartTheme.clusterPalette.selected;
   }
   if (normalized.includes('benchmark 1')) {
-    return visualizationTheme.clusterPalette.benchmark1;
+    return chartTheme.clusterPalette.benchmark1;
   }
   if (normalized.includes('benchmark 2')) {
-    return visualizationTheme.clusterPalette.benchmark2;
+    return chartTheme.clusterPalette.benchmark2;
   }
 
-  const palette = visualizationTheme.clusterPalette.benchmarks;
-  return palette[index % palette.length] ?? visualizationTheme.clusterPalette.fallback;
+  const palette = chartTheme.clusterPalette.benchmarks;
+  return palette[index % palette.length] ?? chartTheme.clusterPalette.fallback;
 };
 
 const getPortfolioColorGenerator = (palette: string[]) => {
@@ -139,11 +86,11 @@ const getPortfolioColorGenerator = (palette: string[]) => {
 
   return (label: string) => {
     if (!assignments.has(label)) {
-      const color = palette[nextIndex % palette.length] ?? visualizationTheme.clusterPalette.fallback;
+      const color = palette[nextIndex % palette.length] ?? chartTheme.clusterPalette.fallback;
       assignments.set(label, color);
       nextIndex += 1;
     }
-    return assignments.get(label) ?? visualizationTheme.clusterPalette.fallback;
+    return assignments.get(label) ?? chartTheme.clusterPalette.fallback;
   };
 };
 
@@ -200,10 +147,6 @@ const HullPolygons: React.FC<{
         const leftOffset = offset?.left ?? 0;
         const topOffset = offset?.top ?? 0;
 
-        console.log('✅ HullPolygons: Rendering', hulls.length, 'hulls', {
-          hullLabels: hulls.map((h) => h.label),
-          offsets: { leftOffset, topOffset },
-        });
         
         return (
           <g className="hull-polygons">
@@ -213,7 +156,6 @@ const HullPolygons: React.FC<{
                 return null;
               }
               
-              console.log(`🎨 HullPolygons: Rendering hull for ${hull.label} with color ${hull.color}`);
               
               // Convert data coordinates to pixel coordinates
               const pathSegments = hull.points
@@ -241,7 +183,6 @@ const HullPolygons: React.FC<{
 
               const pathData = `${pathSegments.join(' ')} Z`; // Close the path
               
-              console.log(`HullPolygons: Rendering hull for ${hull.label} with ${hull.points.length} points`);
               
               return (
                 <g key={`hull-polygon-${hull.label}-${hullIndex}`}>
@@ -496,12 +437,10 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
       const sameStrategyPortfolios = strategyPortfolios.filter(
         p => p.strategy === strategyName
       );
-      console.log(`Using ${sameStrategyPortfolios.length} portfolios from strategy: ${strategyName}`);
       return sameStrategyPortfolios;
     }
 
     // Otherwise, use regular recommendations
-    console.log(`Using ${allRecommendations.length} regular recommendation portfolios`);
     return allRecommendations;
   }, [selectedStocks, strategyPortfolios, allRecommendations]);
 
@@ -585,15 +524,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
         setData(response);
         
         // Log ticker data for debugging
-        console.log('[Portfolio3PartVisualization] Visualization data received:', {
-          selectedPortfolioTickers: selectedStocks.map(s => s.symbol),
-          tickerPointsTotal: response.scatter?.tickerPoints?.length || 0,
-          tickerPointsLabels: [...new Set((response.scatter?.tickerPoints || []).map(t => t.label))],
-          selectedPortfolioTickerPoints: (response.scatter?.tickerPoints || []).filter(t => t.label === 'Selected Portfolio'),
-          selectedPortfolioTickerSymbols: (response.scatter?.tickerPoints || [])
-            .filter(t => t.label === 'Selected Portfolio')
-            .map(t => t.symbol)
-        });
         
         const mergedWarnings = [
           ...(response.warnings ?? []),
@@ -699,7 +629,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
   const normalizedScatterPoints = useMemo<ScatterPoint[]>(() => {
     if (!data?.scatter?.points) return [];
 
-    const colorForPortfolio = getPortfolioColorGenerator(visualizationTheme.portfolioPalette);
+    const colorForPortfolio = getPortfolioColorGenerator(chartTheme.portfolioPalette);
 
     return data.scatter.points.map((point) => {
       const baseLabel = point.label ?? 'Portfolio';
@@ -722,7 +652,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
   const normalizedTickerPoints = useMemo<ScatterPoint[]>(() => {
     if (!data?.scatter?.tickerPoints) return [];
 
-    const colorForPortfolio = getPortfolioColorGenerator(visualizationTheme.portfolioPalette);
+    const colorForPortfolio = getPortfolioColorGenerator(chartTheme.portfolioPalette);
 
     const mapped = data.scatter.tickerPoints.map((point) => {
       const baseLabel = point.label ?? 'Portfolio';
@@ -743,12 +673,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
 
     // Log for debugging
     const selectedPortfolioTickers = mapped.filter(p => p.portfolioLabel === portfolioNameMap.get('Selected Portfolio') || p.portfolioLabel.includes('Selected'));
-    console.log('[Portfolio3PartVisualization] Normalized ticker points:', {
-      total: mapped.length,
-      selectedPortfolioCount: selectedPortfolioTickers.length,
-      selectedPortfolioTickers: selectedPortfolioTickers.map(t => ({ symbol: t.symbol, return: t.annualReturn, risk: t.risk })),
-      allLabels: [...new Set(mapped.map(p => p.portfolioLabel))]
-    });
 
     return mapped;
   }, [data?.scatter?.tickerPoints, portfolioNameMap]);
@@ -779,7 +703,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
         if (!points || points.length < 3) return null;
         const hullPoints = computeConvexHull(points);
         if (!hullPoints.length) return null;
-        const color = points[0]?.color ?? visualizationTheme.clusterPalette.fallback;
+        const color = points[0]?.color ?? chartTheme.clusterPalette.fallback;
         return {
           label,
           color,
@@ -790,15 +714,12 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
   }, [groupedScatter]);
 
   const tickerHulls = useMemo<ClusterHull[]>(() => {
-    console.log('🔍 tickerHulls memo: viewMode=', viewMode, 'normalizedTickerPoints.length=', normalizedTickerPoints.length);
     
     if (viewMode !== 'ticker') {
-      console.log('⚠️ tickerHulls: viewMode is not "ticker", it is:', viewMode);
       return [];
     }
     
     if (normalizedTickerPoints.length === 0) {
-      console.log('⚠️ tickerHulls: No normalizedTickerPoints available');
       return [];
     }
 
@@ -810,14 +731,12 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
       groups.set(key, existing);
     });
 
-    console.log('tickerHulls: Grouped into', groups.size, 'portfolios:', Array.from(groups.keys()));
 
     const hulls = Array.from(groups.entries())
       .map(([label, points]) => {
         if (!points || points.length === 0) return null;
-        const color = points[0]?.color ?? visualizationTheme.clusterPalette.fallback;
+        const color = points[0]?.color ?? chartTheme.clusterPalette.fallback;
         
-        console.log(`tickerHulls: Processing ${label} with ${points.length} points`);
         
         let hullPoints: ScatterPoint[];
         if (points.length === 1) {
@@ -830,7 +749,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             { ...point, risk: point.risk + radius, annualReturn: point.annualReturn },
             { ...point, risk: point.risk, annualReturn: point.annualReturn - radius },
           ];
-          console.log(`tickerHulls: Created 4-point circle for single ticker in ${label}`);
         } else if (points.length === 2) {
           // Two points: create an ellipse/circle around them
           const p1 = points[0];
@@ -845,7 +763,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             { ...p1, risk: midRisk + distRisk, annualReturn: midReturn },
             { ...p1, risk: midRisk, annualReturn: midReturn - distReturn },
           ];
-          console.log(`tickerHulls: Created ellipse for 2 tickers in ${label}`);
         } else {
           // Three or more points: use convex hull
           hullPoints = computeConvexHull(points);
@@ -853,7 +770,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             console.warn(`tickerHulls: Convex hull calculation failed for ${label}`);
             return null;
           }
-          console.log(`tickerHulls: Created convex hull with ${hullPoints.length} points for ${label}`);
         }
         
         return {
@@ -864,7 +780,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
       })
       .filter((item): item is ClusterHull => Boolean(item));
     
-    console.log('tickerHulls: Generated', hulls.length, 'hulls');
     return hulls;
   }, [viewMode, normalizedTickerPoints]);
 
@@ -967,7 +882,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
     // Convert to array and sort by weight
     const sectors = Array.from(sectorWeights.entries())
       .map(([sector, data], index) => {
-        const color = visualizationTheme.pie.palette[index % visualizationTheme.pie.palette.length];
+        const color = chartTheme.pie.palette[index % chartTheme.pie.palette.length];
         // Sort stock allocations by allocation percentage (descending)
         const sortedAllocations = [...data.stockAllocations].sort((a, b) => b.allocation - a.allocation);
         return {
@@ -1000,15 +915,15 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
     return (
       <div
         className="rounded-xl border p-3 shadow-sm max-w-xs"
-        style={{ background: visualizationTheme.cardBackground, borderColor: visualizationTheme.border }}
+        style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
       >
-        <p className="font-semibold" style={{ color: visualizationTheme.text.primary }}>
+        <p className="font-semibold" style={{ color: chartTheme.text.primary }}>
           {point.symbol}
         </p>
-        <p className="text-sm mt-1" style={{ color: visualizationTheme.text.secondary }}>
+        <p className="text-sm mt-1" style={{ color: chartTheme.text.secondary }}>
           {point.portfolioLabel}
         </p>
-        <div className="mt-2 space-y-1 text-sm" style={{ color: visualizationTheme.text.primary }}>
+        <div className="mt-2 space-y-1 text-sm" style={{ color: chartTheme.text.primary }}>
           <p>
             Return:{' '}
             <span className="font-medium">{formatPercent(point.annualReturn)}</span>
@@ -1031,19 +946,19 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
     return (
       <div
         className="rounded-xl border p-3 shadow-sm max-w-xs"
-        style={{ background: visualizationTheme.cardBackground, borderColor: visualizationTheme.border }}
+        style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
       >
-        <p className="font-semibold" style={{ color: visualizationTheme.text.primary }}>
+        <p className="font-semibold" style={{ color: chartTheme.text.primary }}>
           {sectorItem.sector}
         </p>
-        <div className="mt-2 space-y-1 text-sm" style={{ color: visualizationTheme.text.primary }}>
+        <div className="mt-2 space-y-1 text-sm" style={{ color: chartTheme.text.primary }}>
           <p>
             Total Allocation:{' '}
             <span className="font-medium">{sectorItem.percent.toFixed(2)}%</span>
           </p>
           {sectorItem.stockAllocations && sectorItem.stockAllocations.length > 0 && (
-            <div className="mt-2 pt-2 border-t" style={{ borderColor: visualizationTheme.border }}>
-              <p className="text-xs font-semibold mb-1" style={{ color: visualizationTheme.text.secondary }}>
+            <div className="mt-2 pt-2 border-t" style={{ borderColor: chartTheme.border }}>
+              <p className="text-xs font-semibold mb-1" style={{ color: chartTheme.text.secondary }}>
                 Stock Allocations:
               </p>
               <div className="space-y-0.5">
@@ -1077,9 +992,9 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
     <div
       className="space-y-6"
       style={{
-        background: visualizationTheme.canvas,
-        padding: visualizationTheme.spacing.cardPadding,
-        borderRadius: visualizationTheme.radius,
+        background: chartTheme.canvas,
+        padding: chartTheme.spacing.cardPadding,
+        borderRadius: chartTheme.radius,
       }}
     >
       {warnings.length > 0 && (
@@ -1087,7 +1002,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
           <AlertDescription>
             <div className="space-y-1">
               {warnings.map((warning, index) => (
-                <p key={index} className="text-sm" style={{ color: visualizationTheme.text.secondary }}>
+                <p key={index} className="text-sm" style={{ color: chartTheme.text.secondary }}>
                   {warning}
                 </p>
               ))}
@@ -1102,7 +1017,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
           size="sm"
           onClick={handleRetry}
           disabled={isLoading || !isDataReady}
-          style={{ borderColor: visualizationTheme.border, color: visualizationTheme.text.primary }}
+          style={{ borderColor: chartTheme.border, color: chartTheme.text.primary }}
           title="Refresh all visualization data including scatter plot, correlation matrix, and sector allocation"
         >
           {isLoading ? (
@@ -1126,9 +1041,9 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                 <p className="font-semibold mb-1">Visualization Error</p>
                 <p className="text-sm">{error}</p>
                 {(error.includes('Missing tickers') || error.includes('missing') || error.includes('price data')) ? (
-                  <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs">
-                    <p className="font-medium text-yellow-800 mb-1">💡 How to fix:</p>
-                    <ul className="list-disc list-inside text-yellow-700 space-y-1">
+                  <div className="mt-2 p-2 bg-warning/5 border border-warning/30 rounded text-xs">
+                    <p className="font-medium text-warning mb-1">💡 How to fix:</p>
+                    <ul className="list-disc list-inside text-warning space-y-1">
                       <li>Click "Refresh" to warm up all ticker data</li>
                       <li>If the issue persists, try selecting a different portfolio</li>
                       <li>Check backend logs for specific ticker names that failed</li>
@@ -1147,15 +1062,15 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
       <div className="flex flex-col gap-6">
         <Card
           className="w-full"
-          style={{ background: visualizationTheme.cardBackground, borderColor: visualizationTheme.border }}
+          style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
         >
           <CardHeader className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-sm" style={{ color: visualizationTheme.text.secondary }}>
+                <span className="text-sm" style={{ color: chartTheme.text.secondary }}>
                   View:
                 </span>
-                <div className="flex rounded-lg border" style={{ borderColor: visualizationTheme.border }}>
+                <div className="flex rounded-lg border" style={{ borderColor: chartTheme.border }}>
                   <Button
                     variant={viewMode === 'portfolio' ? 'default' : 'ghost'}
                     size="sm"
@@ -1186,7 +1101,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             <div className="flex items-center justify-between">
               <CardTitle
                 className="text-lg flex-1"
-                style={{ color: visualizationTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
+                style={{ color: chartTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
               >
                 Return vs. Risk Tradeoff
               </CardTitle>
@@ -1207,13 +1122,13 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
           <CardContent
             className="h-[420px]"
             style={{
-              background: visualizationTheme.canvas,
-              borderRadius: visualizationTheme.radius,
+              background: chartTheme.canvas,
+              borderRadius: chartTheme.radius,
               padding: '12px',
             }}
           >
             {!isDataReady && (
-              <div className="flex h-full items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+              <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                 Please select a portfolio with at least 3 stocks to view visualizations.
               </div>
             )}
@@ -1225,13 +1140,13 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             )}
 
             {isDataReady && !isLoading && hasData && viewMode === 'portfolio' && groupedScatter.size === 0 && (
-              <div className="flex h-full items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+              <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                 No data available for the current selection.
               </div>
             )}
 
             {isDataReady && !isLoading && hasData && viewMode === 'ticker' && normalizedTickerPoints.length === 0 && (
-              <div className="flex h-full items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+              <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                 No ticker data available. Please refresh the data.
               </div>
             )}
@@ -1253,21 +1168,21 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                     }
                   }}
                 >
-                  <CartesianGrid strokeDasharray="3 4" stroke={visualizationTheme.grid} />
+                  <CartesianGrid strokeDasharray="3 4" stroke={chartTheme.grid} />
                   <XAxis
                     type="number"
                     dataKey="risk"
                     name="Risk"
                     tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
-                    axisLine={{ stroke: visualizationTheme.axes.line }}
+                    axisLine={{ stroke: chartTheme.axes.line }}
                     tickLine={{ stroke: 'transparent' }}
-                    tick={{ fill: visualizationTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
                     domain={zoomDomain?.x || [0, 'auto']}
                     label={{
                       value: 'Risk',
                       position: 'insideBottom',
                       offset: -6,
-                      style: { fill: visualizationTheme.axes.label, fontWeight: 500 },
+                      style: { fill: chartTheme.axes.label, fontWeight: 500 },
                     }}
                   />
                   <YAxis
@@ -1276,15 +1191,15 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                     name="Return"
                     scale="log"
                     tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
-                    axisLine={{ stroke: visualizationTheme.axes.line }}
+                    axisLine={{ stroke: chartTheme.axes.line }}
                     tickLine={{ stroke: 'transparent' }}
-                    tick={{ fill: visualizationTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
                     domain={zoomDomain?.y || [0.01, 'auto']}
                     label={{
                       value: 'Return',
                       angle: -90,
                       position: 'insideLeft',
-                      style: { fill: visualizationTheme.axes.label, fontWeight: 500 },
+                      style: { fill: chartTheme.axes.label, fontWeight: 500 },
                     }}
                   />
                   <RechartsTooltip 
@@ -1297,8 +1212,8 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   <Legend
                     wrapperStyle={{
                       paddingTop: 12,
-                      fontSize: visualizationTheme.legend.fontSize,
-                      color: visualizationTheme.legend.color,
+                      fontSize: chartTheme.legend.fontSize,
+                      color: chartTheme.legend.color,
                     }}
                   />
                   {portfolioHulls.map((hull) => (
@@ -1326,7 +1241,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                         key={label}
                         name={label}
                         data={points}
-                        fill={points[0]?.color ?? visualizationTheme.clusterPalette.fallback}
+                        fill={points[0]?.color ?? chartTheme.clusterPalette.fallback}
                         shape={(props) => {
                           const point = props.payload as ScatterPoint;
                           const highlightActive = highlightedSymbols.size > 0;
@@ -1337,7 +1252,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                           const strokeWidth = 1.6;
                           const strokeOpacity = isHovered || isHighlighted ? 1.0 : 0.7;
                           const fillOpacity = highlightActive 
-                            ? (isHighlighted ? 1.0 : visualizationTheme.hoverFadeOpacity) 
+                            ? (isHighlighted ? 1.0 : chartTheme.hoverFadeOpacity) 
                             : 0.85;
                           
                           return (
@@ -1369,9 +1284,9 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                     <Brush
                       dataKey="risk"
                       height={30}
-                      stroke={visualizationTheme.axes.line}
+                      stroke={chartTheme.axes.line}
                       strokeWidth={1.5}
-                      fill={visualizationTheme.grid}
+                      fill={chartTheme.grid}
                       fillOpacity={0.4}
                       data={brushData}
                       onChange={(brushEvent) => {
@@ -1426,21 +1341,21 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                     }
                   }}
                 >
-                  <CartesianGrid strokeDasharray="3 4" stroke={visualizationTheme.grid} />
+                  <CartesianGrid strokeDasharray="3 4" stroke={chartTheme.grid} />
                   <XAxis
                     type="number"
                     dataKey="risk"
                     name="Risk"
                     tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
-                    axisLine={{ stroke: visualizationTheme.axes.line }}
+                    axisLine={{ stroke: chartTheme.axes.line }}
                     tickLine={{ stroke: 'transparent' }}
-                    tick={{ fill: visualizationTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
                     domain={[0, 'auto']}
                     label={{
                       value: 'Risk',
                       position: 'insideBottom',
                       offset: -6,
-                      style: { fill: visualizationTheme.axes.label, fontWeight: 500 },
+                      style: { fill: chartTheme.axes.label, fontWeight: 500 },
                     }}
                   />
                   <YAxis
@@ -1449,15 +1364,15 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                     name="Return"
                     scale="log"
                     tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
-                    axisLine={{ stroke: visualizationTheme.axes.line }}
+                    axisLine={{ stroke: chartTheme.axes.line }}
                     tickLine={{ stroke: 'transparent' }}
-                    tick={{ fill: visualizationTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
                     domain={[0.01, 'auto']}
                     label={{
                       value: 'Return',
                       angle: -90,
                       position: 'insideLeft',
-                      style: { fill: visualizationTheme.axes.label, fontWeight: 500 },
+                      style: { fill: chartTheme.axes.label, fontWeight: 500 },
                     }}
                   />
                   <RechartsTooltip 
@@ -1470,8 +1385,8 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   <Legend
                     wrapperStyle={{
                       paddingTop: 12,
-                      fontSize: visualizationTheme.legend.fontSize,
-                      color: visualizationTheme.legend.color,
+                      fontSize: chartTheme.legend.fontSize,
+                      color: chartTheme.legend.color,
                     }}
                   />
                   {/* Render filled hull polygons around each portfolio's tickers */}
@@ -1499,9 +1414,6 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                       
                       if (missing.length > 0) {
                         console.warn(`[Portfolio3PartVisualization] ⚠️ Selected portfolio tickers NOT displayed:`, missing);
-                        console.log(`[Portfolio3PartVisualization] Expected:`, selectedPortfolioExpected);
-                        console.log(`[Portfolio3PartVisualization] Found in normalizedTickerPoints:`, selectedPortfolioFound);
-                        console.log(`[Portfolio3PartVisualization] All normalized ticker points:`, normalizedTickerPoints.map(p => ({ symbol: p.symbol, label: p.portfolioLabel, return: p.annualReturn, risk: p.risk })));
                       }
                       
                       return filtered.reduce((acc, point) => {
@@ -1517,7 +1429,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                       key={`tickers-${portfolioLabel}`}
                       name={portfolioLabel}
                       data={points}
-                      fill={points[0]?.color ?? visualizationTheme.clusterPalette.fallback}
+                      fill={points[0]?.color ?? chartTheme.clusterPalette.fallback}
                       shape={(props) => {
                         const point = props.payload as ScatterPoint;
                         const highlightActive = highlightedSymbols.size > 0;
@@ -1529,7 +1441,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                         const strokeWidth = 1.6;
                         const strokeOpacity = isHovered || isHighlighted ? 1.0 : 0.7;
                         const fillOpacity = highlightActive 
-                          ? (isHighlighted ? 1.0 : visualizationTheme.hoverFadeOpacity) 
+                          ? (isHighlighted ? 1.0 : chartTheme.hoverFadeOpacity) 
                           : 0.85;
                         
                         return (
@@ -1568,19 +1480,19 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
 
         <Card
           className="w-full"
-          style={{ background: visualizationTheme.cardBackground, borderColor: visualizationTheme.border }}
+          style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
         >
             <CardHeader>
             <CardTitle
               className="text-lg"
-              style={{ color: visualizationTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
+              style={{ color: chartTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
             >
               Correlation Matrix
             </CardTitle>
             </CardHeader>
             <CardContent
               className="max-h-[420px] overflow-auto"
-              style={{ background: visualizationTheme.canvas, borderRadius: visualizationTheme.radius, padding: '16px' }}
+              style={{ background: chartTheme.canvas, borderRadius: chartTheme.radius, padding: '16px' }}
             >
               {isLoading && (
                 <div className="flex h-64 items-center justify-center">
@@ -1592,11 +1504,11 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                 <div className="min-w-full space-y-1">
                   <div
                     className="sticky top-0 z-10 flex"
-                    style={{ background: visualizationTheme.canvas, color: visualizationTheme.text.secondary, fontWeight: 600 }}
+                    style={{ background: chartTheme.canvas, color: chartTheme.text.secondary, fontWeight: 600 }}
                   >
                     <div
                       className="w-24 flex-shrink-0 border-r p-2 text-xs uppercase"
-                      style={{ borderColor: visualizationTheme.border, color: visualizationTheme.text.secondary, letterSpacing: '0.08em' }}
+                      style={{ borderColor: chartTheme.border, color: chartTheme.text.secondary, letterSpacing: '0.08em' }}
                     >
                       Ticker
                     </div>
@@ -1604,7 +1516,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                       <div
                         key={`col-${ticker}`}
                         className="flex-1 border-r p-2 text-center text-xs font-semibold"
-                        style={{ borderColor: visualizationTheme.border, color: visualizationTheme.text.secondary }}
+                        style={{ borderColor: chartTheme.border, color: chartTheme.text.secondary }}
                       >
                         {ticker}
                       </div>
@@ -1615,13 +1527,13 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                       <div
                         className="w-24 flex-shrink-0 border-r p-2 text-xs font-medium"
                         style={{
-                          borderColor: visualizationTheme.border,
-                          background: visualizationTheme.canvas,
-                          color: visualizationTheme.text.primary,
+                          borderColor: chartTheme.border,
+                          background: chartTheme.canvas,
+                          color: chartTheme.text.primary,
                         }}
                       >
                         <div style={{ fontWeight: 600 }}>{data.correlation.tickers[rowIndex]}</div>
-                        <div style={{ color: visualizationTheme.text.secondary, fontSize: 10, fontWeight: 400 }}>
+                        <div style={{ color: chartTheme.text.secondary, fontSize: 10, fontWeight: 400 }}>
                           {data.correlation.portfolioLabels?.[rowIndex]}
                         </div>
                       </div>
@@ -1634,8 +1546,8 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                             className="flex-1 border-r border-b p-2 text-center text-xs font-medium"
                             style={{
                               background: isSelf ? 'rgba(130, 188, 176, 0.25)' : getCorrelationColor(value),
-                              borderColor: visualizationTheme.border,
-                              color: visualizationTheme.text.primary,
+                              borderColor: chartTheme.border,
+                              color: chartTheme.text.primary,
                             }}
                           >
                             {value.toFixed(2)}
@@ -1646,11 +1558,11 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   ))}
                 </div>
               ) : isDataReady && !isLoading ? (
-                <div className="flex h-64 items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+                <div className="flex h-64 items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                   No correlation data available.
                 </div>
               ) : !isDataReady ? (
-                <div className="flex h-64 items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+                <div className="flex h-64 items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                   Please select a portfolio to view correlation data.
                 </div>
               ) : null}
@@ -1659,16 +1571,16 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
 
           <Card
             className="w-full"
-            style={{ background: visualizationTheme.cardBackground, borderColor: visualizationTheme.border }}
+            style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
           >
             <CardHeader>
             <CardTitle
               className="text-lg"
-              style={{ color: visualizationTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
+              style={{ color: chartTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
             >
               Sector Allocation
             </CardTitle>
-            <p className="text-xs text-center mt-2" style={{ color: visualizationTheme.text.secondary }}>
+            <p className="text-xs text-center mt-2" style={{ color: chartTheme.text.secondary }}>
               Showing sector breakdown for your selected portfolio only
             </p>
             {selectedPortfolioDiversificationScore !== null && (
@@ -1676,9 +1588,9 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                 <Badge
                   variant="outline"
                   style={{
-                    borderColor: visualizationTheme.border,
-                    background: visualizationTheme.cardBackground,
-                    color: visualizationTheme.text.primary,
+                    borderColor: chartTheme.border,
+                    background: chartTheme.cardBackground,
+                    color: chartTheme.text.primary,
                   }}
                 >
                   Diversification Score: {selectedPortfolioDiversificationScore.toFixed(1)}
@@ -1688,7 +1600,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             </CardHeader>
             <CardContent
               className="h-[240px]"
-              style={{ background: visualizationTheme.canvas, borderRadius: visualizationTheme.radius, padding: '16px' }}
+              style={{ background: chartTheme.canvas, borderRadius: chartTheme.radius, padding: '16px' }}
             >
               {isLoading && (
                 <div className="flex h-full items-center justify-center">
@@ -1713,7 +1625,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                         const isHovered = hoveredSector === sector.sector;
                         const highlightsActive = highlightedSymbols.size > 0;
                         const hasHighlightedHolding = sector.holdings.some((symbol) => highlightedSymbols.has(symbol));
-                        const paletteColor = visualizationTheme.pie.palette[index % visualizationTheme.pie.palette.length];
+                        const paletteColor = chartTheme.pie.palette[index % chartTheme.pie.palette.length];
                         return (
                           <Cell
                             key={`${sector.sector}-${index}`}
@@ -1722,7 +1634,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                               highlightsActive
                                 ? hasHighlightedHolding || isHovered
                                   ? 0.95
-                                  : visualizationTheme.hoverFadeOpacity
+                                  : chartTheme.hoverFadeOpacity
                                 : isHovered
                                 ? 0.95
                                 : 0.85
@@ -1735,11 +1647,11 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   </PieChart>
                 </ResponsiveContainer>
               ) : isDataReady && !isLoading ? (
-                <div className="flex h-full items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+                <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                   No sector allocation data available.
                 </div>
               ) : !isDataReady ? (
-                <div className="flex h-full items-center justify-center text-sm" style={{ color: visualizationTheme.text.secondary }}>
+                <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
                   Please select a portfolio to view sector allocation.
                 </div>
               ) : null}

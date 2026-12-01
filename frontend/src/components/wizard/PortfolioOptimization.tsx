@@ -418,7 +418,6 @@ export const PortfolioOptimization = ({
     // On mount, check if selectedStocks matches and we have initialMetrics
     if (initialMetrics && selectedStocks && selectedStocks.length > 0) {
       // Since currentPortfolio is initialized from selectedStocks, they should match on mount
-      console.log('✅ Initializing metrics from props on mount:', initialMetrics);
       return {
         expectedReturn: initialMetrics.expectedReturn,
         risk: initialMetrics.risk,
@@ -520,8 +519,6 @@ export const PortfolioOptimization = ({
         !result.some(r => r.ticker.toUpperCase().trim() === s)
       );
       console.warn(`[PortfolioOptimization] ⚠️ Some portfolio tickers are missing from visualization:`, missingSymbols);
-      console.log(`[PortfolioOptimization] Portfolio symbols:`, Array.from(portfolioSymbols));
-      console.log(`[PortfolioOptimization] Result tickers:`, result.map(r => r.ticker));
     }
     
     return result;
@@ -1042,7 +1039,6 @@ export const PortfolioOptimization = ({
   const zoomInEligibleTickers = useCallback(() => {
     setEligibleTickersZoomLevel(prev => {
       const newLevel = Math.min(prev * 1.5, 10);
-      console.log('[PortfolioOptimization] Zoom in:', { prev, newLevel, originalDomain: eligibleTickersOriginalDomain });
       return newLevel;
     });
   }, [eligibleTickersOriginalDomain]);
@@ -1050,13 +1046,11 @@ export const PortfolioOptimization = ({
   const zoomOutEligibleTickers = useCallback(() => {
     setEligibleTickersZoomLevel(prev => {
       const newLevel = Math.max(prev / 1.5, 1);
-      console.log('[PortfolioOptimization] Zoom out:', { prev, newLevel });
       return newLevel;
     });
   }, []);
   
   const resetEligibleTickersZoom = useCallback(() => {
-    console.log('[PortfolioOptimization] Reset zoom to default (0.5)');
     setEligibleTickersZoomLevel(0.5);
   }, []);
   
@@ -1674,7 +1668,6 @@ export const PortfolioOptimization = ({
   useEffect(() => {
     // First, check if we can use initial metrics (portfolio matches selectedStocks)
     if (shouldUseInitialMetrics(currentPortfolio)) {
-      console.log('✅ Using existing portfolio metrics from StockSelection:', initialMetrics);
       setCurrentMetrics({
         expectedReturn: initialMetrics!.expectedReturn,
         risk: initialMetrics!.risk,
@@ -1919,11 +1912,6 @@ export const PortfolioOptimization = ({
         attempt_market_exploration: true  // NEW: Always attempt market exploration
       };
       
-      console.log('[PortfolioOptimization] Starting optimization with:', {
-        tickers,
-        riskProfile,
-        requestPayload
-      });
       
       // Always use market optimization: Optimize from eligible market tickers
       // Create an AbortController for timeout handling (60 seconds for optimization)
@@ -2035,16 +2023,6 @@ export const PortfolioOptimization = ({
         const weightsTickers = tripleData.weights_optimized_portfolio?.optimized_portfolio?.tickers || [];
         const marketTickers = tripleData.market_optimized_portfolio?.optimized_portfolio?.tickers || [];
         
-        console.log('[PortfolioOptimization] Triple optimization results:', {
-          current_tickers: currentTickers,
-          weights_tickers: weightsTickers,
-          market_tickers: marketTickers,
-          current_metrics: tripleData.current_portfolio?.metrics,
-          weights_metrics: tripleData.weights_optimized_portfolio?.optimized_portfolio?.metrics,
-          market_metrics: tripleData.market_optimized_portfolio?.optimized_portfolio?.metrics,
-          comparison: tripleData.comparison,
-          recommendation: tripleData.optimization_metadata?.recommendation
-        });
         
         // Store optimization results
         setTripleOptimizationResults(tripleData);
@@ -2115,27 +2093,6 @@ export const PortfolioOptimization = ({
           const cmlReturnAtOptimizedRisk = riskFreeRate + tangentSharpe * optimizedRisk;
           const cmlIntersection = Math.abs(optimizedReturn - cmlReturnAtOptimizedRisk) < 0.01; // Within 1% tolerance
           
-          console.log('[PortfolioOptimization] CML Intersection Verification:', {
-            optimizedPortfolio: {
-              sharpe: optimizedSharpe.toFixed(3),
-              risk: (optimizedRisk * 100).toFixed(2) + '%',
-              return: (optimizedReturn * 100).toFixed(2) + '%'
-            },
-            tangentPortfolio: {
-              sharpe: tangentSharpe.toFixed(3),
-              risk: tangentPortfolio ? (tangentPortfolio.risk * 100).toFixed(2) + '%' : 'N/A',
-              return: tangentPortfolio ? (tangentPortfolio.return * 100).toFixed(2) + '%' : 'N/A'
-            },
-            cmlAtOptimizedRisk: {
-              calculatedReturn: (cmlReturnAtOptimizedRisk * 100).toFixed(2) + '%',
-              actualReturn: (optimizedReturn * 100).toFixed(2) + '%',
-              difference: ((optimizedReturn - cmlReturnAtOptimizedRisk) * 100).toFixed(2) + '%'
-            },
-            intersectsCML: cmlIntersection,
-            explanation: cmlIntersection 
-              ? 'Optimized Portfolio intersects its CML (optimized from same ticker set as frontier)'
-              : 'Optimized Portfolio may not exactly intersect CML due to risk profile constraints or optimization method'
-          });
         }
         
         // Set inefficient frontier (from market-optimized if available)

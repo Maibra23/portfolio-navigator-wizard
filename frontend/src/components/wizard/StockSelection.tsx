@@ -282,7 +282,6 @@ export const StockSelection = ({
 
       if (response.ok) {
         const result = await response.json();
-        console.log(`🔥 Warmed ${result.warmed}/${result.total} tickers`);
       }
     } catch (error) {
       console.debug('Ticker warming failed (non-critical):', error);
@@ -408,7 +407,6 @@ export const StockSelection = ({
     
     // Only fetch if risk profile changed or we don't have recommendations yet
     if (lastLoadedRiskProfileRef.current === riskProfile && loadedRecommendationsRef.current.length > 0) {
-      console.log('Skipping refetch - recommendations already loaded for', riskProfile);
       // Restore the previously loaded recommendations
       setDynamicRecommendations(loadedRecommendationsRef.current);
       // Restore customized portfolio state if it exists
@@ -445,12 +443,10 @@ export const StockSelection = ({
     const loadDynamicRecommendations = async () => {
       setIsLoadingRecommendations(true);
       try {
-        console.log('Loading dynamic recommendations for risk profile:', riskProfile);
         const response = await fetch(`/api/portfolio/recommendations/${riskProfile}`);
         
         if (response.ok) {
           const data = await response.json();
-          console.log('Dynamic recommendations received:', data);
           
           // Transform backend data to frontend format
           const transformedRecommendations = data.map((rec: {
@@ -521,10 +517,6 @@ export const StockSelection = ({
         customizedStocks: [...selectedStocks],
         hasUserModified: true,
       };
-      console.log('Tracking customized portfolio:', {
-        index: selectedPortfolioIndex,
-        stocks: selectedStocks.map(s => s.symbol),
-      });
     } else if (selectedPortfolioIndex !== null && !hasUserModified) {
       // Portfolio selected but not customized - still track the selection
       customizedPortfolioRef.current = {
@@ -790,7 +782,6 @@ export const StockSelection = ({
         if (pairs.length === 0) {
           console.error('No valid pairs generated from backend data');
           if (attempt < 3) {
-            console.log(`Retrying pair generation (attempt ${attempt + 1}/3)...`);
             await new Promise(res => setTimeout(res, attempt * 1000));
             return loadAssetPairs(attempt + 1);
           } else {
@@ -818,7 +809,6 @@ export const StockSelection = ({
         // FIX #7: Handle failed API response
         console.error('Failed to fetch mini-lesson assets:', response?.status);
         if (attempt < 3) {
-          console.log(`Retrying fetch (attempt ${attempt + 1}/3)...`);
           await new Promise(res => setTimeout(res, attempt * 1000));
           return loadAssetPairs(attempt + 1);
         } else {
@@ -828,7 +818,6 @@ export const StockSelection = ({
     } catch (error) {
       console.error('Error loading asset pairs:', error);
       if (attempt < 3) {
-        console.log(`Retrying after error (attempt ${attempt + 1}/3)...`);
         await new Promise(res => setTimeout(res, attempt * 1000));
         return loadAssetPairs(attempt + 1);
       } else {
@@ -846,14 +835,12 @@ export const StockSelection = ({
     const loadMiniLesson = async () => {
       setIsLoadingMiniLesson(true);
       try {
-        console.log('Loading mini-lesson data for:', currentPair);
         
         const ticker1 = (currentPair.ticker1 || '').trim();
         const ticker2 = (currentPair.ticker2 || '').trim();
         
         // Validate tickers before making API call
         if (!ticker1 || !ticker2 || ticker1 === '' || ticker2 === '' || ticker1 === ticker2) {
-          console.log('Skipping mini-lesson load due to invalid/same tickers', { ticker1, ticker2 });
           setTwoAssetAnalysis(null);
           setIsLoadingMiniLesson(false);
           return;
@@ -873,11 +860,9 @@ export const StockSelection = ({
           await new Promise(res => setTimeout(res, attempt * 500));
         }
         if (!response) throw new Error('No response from server');
-        console.log('Mini-lesson response status:', response.status);
         
         if (response.ok) {
           const data = await response.json();
-          console.log('Mini-lesson data received:', data);
           
           setTwoAssetAnalysis(data);
           
@@ -973,12 +958,10 @@ export const StockSelection = ({
     setError(null);
 
     try {
-      console.log(`Searching for: "${query}"`);
       
       // FIXED: Use correct endpoint path to match backend
       const response = await fetch(`/api/portfolio/search-tickers?q=${encodeURIComponent(query)}&limit=10`);
 
-      console.log(`Response status: ${response.status}`);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -987,10 +970,8 @@ export const StockSelection = ({
       }
 
       const data = await response.json();
-      console.log('API Response:', data);
       
       const tickers = data.results || [];
-      console.log(`Found ${tickers.length} tickers`);
       
       // NEW: Add warning if no results found
       if (tickers.length === 0) {
@@ -1355,14 +1336,12 @@ export const StockSelection = ({
   // NEW: Real-time portfolio metrics calculation
   const calculateRealTimeMetrics = useCallback(async () => {
     if (selectedStocks.length === 0) {
-      console.log('No stocks selected, skipping metrics calculation');
       return;
     }
 
     // FIX #1: Cancel any pending metrics request
     if (metricsAbortController) {
       metricsAbortController.abort();
-      console.log('Cancelled previous metrics calculation');
     }
 
     // Mirror selected recommendation metrics until user modifies allocations
@@ -1376,7 +1355,6 @@ export const StockSelection = ({
       return;
     }
 
-    console.log('Calculating real-time metrics for portfolio:', selectedStocks.map(s => `${s.symbol}:${s.allocation}%`));
     
     setIsLoadingMetrics(true);
     setError(null);
@@ -1391,7 +1369,6 @@ export const StockSelection = ({
         riskProfile: riskProfile
       };
       
-      console.log('Sending metrics calculation request:', requestBody);
       
       const response = await fetch('/api/portfolio/calculate-metrics', {
         method: 'POST',
@@ -1402,7 +1379,6 @@ export const StockSelection = ({
       
       if (response.ok) {
         const data = await response.json();
-        console.log('Metrics calculation response:', data);
         
         setPortfolioMetrics({
           expectedReturn: data.expectedReturn,
@@ -1420,11 +1396,6 @@ export const StockSelection = ({
           canProceed: data.validation.canProceed
         });
         
-        console.log('Metrics updated successfully:', {
-          expectedReturn: data.expectedReturn,
-          risk: data.risk,
-          diversificationScore: data.diversificationScore
-        });
       } else {
         const errorText = await response.text();
         console.error('Metrics calculation failed:', response.status, errorText);
@@ -1433,7 +1404,6 @@ export const StockSelection = ({
     } catch (error: any) {
       // FIX #1: Handle abort errors gracefully
       if (error.name === 'AbortError') {
-        console.log('Metrics calculation cancelled (new request initiated)');
         return; // Don't show error or update state for cancelled requests
       }
       
@@ -1675,7 +1645,6 @@ export const StockSelection = ({
       
       if (response.ok) {
         const analysis = await response.json();
-        console.log('Portfolio optimization analysis:', analysis);
         
         // You can display this analysis in the UI
         setSuccessMessage('Portfolio optimization analysis completed!');
