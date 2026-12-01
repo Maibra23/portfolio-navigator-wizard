@@ -90,6 +90,11 @@ export default {
 				md: 'calc(var(--radius) - 2px)',
 				sm: 'calc(var(--radius) - 4px)'
 			},
+			fontSize: {
+				// D2: content text is at least 13px; true captions use text-caption (12px)
+				xs: ['0.8125rem', { lineHeight: '1.15rem' }],
+				caption: ['0.75rem', { lineHeight: '1rem' }]
+			},
 			fontFamily: {
 				sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
 			},

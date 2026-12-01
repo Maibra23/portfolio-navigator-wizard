@@ -61,3 +61,29 @@ export const chartTheme = {
 };
 
 export type ChartTheme = typeof chartTheme;
+
+/** Shared Recharts props so every chart has the same axes, grid and tooltip surface. */
+export const chartDefaults = {
+  margin: { top: 12, right: 20, bottom: 28, left: 8 },
+  grid: { stroke: chartTheme.grid, strokeDasharray: '3 3' },
+  axis: {
+    stroke: chartTheme.axes.line,
+    tick: { fontSize: 11, fill: chartTheme.axes.tick },
+    tickLine: false,
+  },
+  axisLabel: { fontSize: 12, fill: chartTheme.axes.label },
+  tooltip: {
+    cursor: { stroke: chartTheme.axes.line, strokeDasharray: '3 3' },
+    wrapperStyle: { outline: 'none', zIndex: 20 },
+    contentStyle: {
+      background: '#FFFFFF',
+      border: `1px solid ${chartTheme.border}`,
+      borderRadius: 8,
+      boxShadow: '0 4px 12px rgba(26, 32, 51, 0.08)',
+      fontSize: 12,
+      padding: '8px 10px',
+    },
+    labelStyle: { color: chartTheme.text.primary, fontWeight: 600, marginBottom: 4 },
+    itemStyle: { color: chartTheme.text.primary, padding: 0 },
+  },
+} as const;
