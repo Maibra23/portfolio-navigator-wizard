@@ -1,6 +1,5 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, TrendingUp, Shield, BarChart3, Target, Calculator, AlertTriangle } from 'lucide-react';
+import { ArrowRight, TrendingUp, Shield, BarChart3, Target, Calculator, AlertTriangle, Check, Clock } from 'lucide-react';
 
 interface WelcomeStepProps {
   onNext: () => void;
@@ -40,74 +39,62 @@ export const WelcomeStep = ({ onNext }: WelcomeStepProps) => {
     }
   ];
 
+  const learnings = [
+    'Your personal risk tolerance and investment style',
+    'How to optimize your portfolio for the best risk-return ratio',
+    'How your investments might perform during market stress',
+    'Professional portfolio management techniques',
+  ];
+
   return (
-    <div className="max-w-4xl mx-auto">
-      <Card className="shadow-card">
-        <CardHeader className="text-center pb-6">
-          <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto mb-4">
-            <TrendingUp className="h-8 w-8 text-primary-foreground" />
-          </div>
-          <CardTitle className="text-3xl mb-4">Welcome to Portfolio Wizard</CardTitle>
-          <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-            Your complete guide to building, optimizing, and testing a custom investment portfolio. 
-            We'll walk you through every step, from understanding your risk tolerance to stress-testing 
-            your investments against real market scenarios.
-          </p>
-        </CardHeader>
-        
-        <CardContent>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-            {features.map((feature, index) => {
-              const Icon = feature.icon;
-              return (
-                <div key={index} className="flex flex-col items-center text-center p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                  <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-3">
-                    <Icon className="h-6 w-6 text-primary" />
-                  </div>
-                  <h3 className="font-semibold mb-2">{feature.title}</h3>
-                  <p className="text-sm text-muted-foreground">{feature.description}</p>
-                </div>
-              );
-            })}
-          </div>
+    <div className="max-w-4xl mx-auto space-y-8">
+      <header className="max-w-2xl">
+        <p className="text-sm font-medium text-primary">Portfolio Navigator</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">Welcome to Portfolio Wizard</h1>
+        <p className="mt-3 text-base text-muted-foreground">
+          Your complete guide to building, optimizing, and testing a custom investment portfolio.
+          We'll walk you through every step, from understanding your risk tolerance to stress-testing
+          your investments against real market scenarios.
+        </p>
+      </header>
 
-          <div className="bg-accent/10 rounded-lg p-6 mb-8">
-            <h3 className="font-semibold text-accent mb-2">What You'll Learn</h3>
-            <ul className="space-y-2 text-sm">
-              <li className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-accent rounded-full" />
-                Your personal risk tolerance and investment style
-              </li>
-              <li className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-accent rounded-full" />
-                How to optimize your portfolio for the best risk-return ratio
-              </li>
-              <li className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-accent rounded-full" />
-                How your investments might perform during market stress
-              </li>
-              <li className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-accent rounded-full" />
-                Professional portfolio management techniques
-              </li>
-            </ul>
-          </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {features.map((feature, index) => {
+          const Icon = feature.icon;
+          return (
+            <div key={index} className="rounded-lg border bg-card p-4 shadow-card">
+              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-md bg-primary/10">
+                <Icon className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
+              </div>
+              <h3 className="text-[15px] font-semibold text-foreground">{feature.title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{feature.description}</p>
+            </div>
+          );
+        })}
+      </div>
 
-          <div className="text-center">
-            <Button 
-              onClick={onNext} 
-              size="lg" 
-              className="bg-primary hover:bg-primary/90"
-            >
-              Start Building Your Portfolio
-              <ArrowRight className="ml-2 h-5 w-5" />
-            </Button>
-            <p className="text-xs text-muted-foreground mt-3">
-              This process takes about 10-15 minutes to complete
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="rounded-lg border bg-muted/40 p-5">
+        <h3 className="text-[15px] font-semibold text-foreground">What You'll Learn</h3>
+        <ul className="mt-3 grid gap-2 text-sm text-foreground sm:grid-cols-2">
+          {learnings.map(item => (
+            <li key={item} className="flex items-start gap-2">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+        <Button onClick={onNext} size="lg">
+          Start Building Your Portfolio
+          <ArrowRight className="h-5 w-5" />
+        </Button>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Clock className="h-4 w-4" aria-hidden="true" />
+          This process takes about 10-15 minutes to complete
+        </p>
+      </div>
     </div>
   );
 };

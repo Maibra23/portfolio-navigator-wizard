@@ -68,7 +68,7 @@ const STEPS = [
 ];
 
 // Data-heavy steps get the wide content container; forms stay narrow
-const WIDE_STEPS = new Set(['stocks', 'optimization', 'stress-test']);
+const WIDE_STEPS = new Set(['welcome', 'stocks', 'optimization', 'stress-test']);
 
 const STORAGE_KEY = 'pnw:wizard:v1';
 
