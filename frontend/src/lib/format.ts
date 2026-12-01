@@ -34,6 +34,28 @@ export function formatPct(
   return `${sign}${body}%`;
 }
 
+// Yahoo-style exchange suffix → quote currency. London quotes are in pence (GBp).
+const SUFFIX_CURRENCY: Record<string, string> = {
+  ST: 'SEK', OL: 'NOK', CO: 'DKK', HE: 'EUR', IC: 'ISK',
+  AS: 'EUR', PA: 'EUR', DE: 'EUR', F: 'EUR', MI: 'EUR', MC: 'EUR', BR: 'EUR', LS: 'EUR', VI: 'EUR', IR: 'EUR',
+  L: 'GBp', SW: 'CHF', TO: 'CAD', V: 'CAD', AX: 'AUD', HK: 'HKD', T: 'JPY',
+};
+
+/** Quote currency for a ticker from its exchange suffix; US listings (no suffix) are USD. Null when unknown. */
+export function currencyForTicker(ticker: string): string | null {
+  const dot = ticker.lastIndexOf('.');
+  if (dot === -1) return 'USD';
+  return SUFFIX_CURRENCY[ticker.slice(dot + 1).toUpperCase()] ?? null;
+}
+
+/** Price in the listing's own currency, e.g. "340.60 SEK" (no FX conversion). */
+export function formatPrice(n: number | null | undefined, currency: string | null, { signed = false } = {}): string {
+  if (!isNum(n)) return '—';
+  const body = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n));
+  const sign = n < 0 ? '−' : signed && n > 0 ? '+' : '';
+  return `${sign}${body}${currency ? ` ${currency}` : ''}`;
+}
+
 export function formatRatio(n: number | null | undefined, decimals = 2): string {
   if (!isNum(n)) return '—';
   return n.toFixed(decimals);

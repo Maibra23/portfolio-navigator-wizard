@@ -7,6 +7,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { Search, TrendingUp, TrendingDown, Info, Building2, Globe, Database } from 'lucide-react';
 import { API_ENDPOINTS } from '@/config/api';
+import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
+import { chartTheme } from '@/lib/chartTheme';
+import { currencyForTicker, formatPrice } from '@/lib/format';
+import { StatCard } from '@/components/app/StatCard';
+import { SectionHeader } from '@/components/app/SectionHeader';
+import { LoadingState } from '@/components/app/LoadingState';
+import { ErrorPanel } from '@/components/app/ErrorPanel';
+import { ProvenanceBadge } from '@/components/app/ProvenanceBadge';
 
 interface TickerInfoData {
   ticker: string;
@@ -169,8 +177,8 @@ export const TickerInfo: React.FC = () => {
           return;
         }
         const data = await resp.json();
-        // Expect list of { ticker, company_name, ... }
-        const results = Array.isArray(data) ? data : [];
+        // Endpoint returns { results: [{ ticker, company_name, ... }] }; accept a bare list too
+        const results = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
         setSearchResults(results);
         setIsSuggestionsOpen(results.length > 0);
         setHighlightedIndex(results.length > 0 ? 0 : -1);
@@ -188,36 +196,36 @@ export const TickerInfo: React.FC = () => {
     };
   }, [ticker]);
 
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(value);
-  };
+  const currency = tickerData ? currencyForTicker(tickerData.ticker) : null;
 
   const formatPercentage = (value: number) => {
-    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+    return `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}%`;
   };
 
   const formatNumber = (value: number) => {
     return value.toFixed(4);
   };
 
+  const sparklineData = tickerData
+    ? tickerData.prices.map((price, i) => ({ date: tickerData.dates[i], price }))
+    : [];
+
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Search className="h-5 w-5" />
-            Ticker Information Lookup
-          </CardTitle>
-          <p className="text-muted-foreground">
-            Get comprehensive information about any stock ticker including prices, metrics, and company details
-          </p>
-        </CardHeader>
-        <CardContent>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <header>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
+          <Search className="h-5 w-5 text-muted-foreground" />
+          Ticker Information Lookup
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Get comprehensive information about any stock ticker including prices, metrics, and company details
+        </p>
+      </header>
+
+      <Card className="shadow-card">
+        <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="flex gap-2">
-            <div className="flex-1">
+            <div className="relative flex-1">
               <Input
                 type="text"
                 placeholder="Enter ticker or company (e.g., AAPL or Apple)"
@@ -228,19 +236,22 @@ export const TickerInfo: React.FC = () => {
                 }}
                 className="w-full"
                 disabled={loading}
+                aria-label="Ticker or company name"
+                aria-autocomplete="list"
+                aria-expanded={isSuggestionsOpen && searchResults.length > 0}
               />
               {/* Keyboard navigation for suggestions */}
               <div className="sr-only" aria-live="polite">
                 {isSuggestionsOpen && searchResults.length > 0 ? `${searchResults.length} suggestions available` : ''}
               </div>
               {isSuggestionsOpen && ticker.trim() && searchResults.length > 0 && (
-                <div className="mt-2 max-h-64 overflow-y-auto border rounded-md bg-white shadow-md" role="listbox">
+                <div className="absolute left-0 right-0 z-20 mt-1 max-h-64 overflow-y-auto rounded-md border bg-popover p-1 shadow-md" role="listbox">
                   {searchResults.map((r, idx) => (
                     <div
                       key={r.ticker}
                       role="option"
                       aria-selected={highlightedIndex === idx}
-                      className={`flex items-center justify-between p-2 cursor-pointer ${highlightedIndex === idx ? 'bg-gray-100' : 'hover:bg-gray-50'}`}
+                      className={`flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 ${highlightedIndex === idx ? 'bg-accent' : 'hover:bg-accent/60'}`}
                       onMouseEnter={() => setHighlightedIndex(idx)}
                       onMouseLeave={() => setHighlightedIndex(-1)}
                       onClick={() => {
@@ -250,10 +261,10 @@ export const TickerInfo: React.FC = () => {
                       }}
                     >
                       <div>
-                        <div className="font-medium">{r.ticker}</div>
+                        <div className="text-sm font-medium text-foreground">{r.ticker}</div>
                         <div className="text-xs text-muted-foreground">{r.company_name}</div>
                       </div>
-                      {r.sector && <Badge variant="outline">{r.sector}</Badge>}
+                      {r.sector && <Badge variant="outline" className="font-normal">{r.sector}</Badge>}
                     </div>
                   ))}
                 </div>
@@ -266,168 +277,147 @@ export const TickerInfo: React.FC = () => {
         </CardContent>
       </Card>
 
-      {loading && (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Progress value={undefined} className="flex-1" />
-              <span className="text-sm text-muted-foreground">Fetching ticker data...</span>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {loading && <LoadingState message="Fetching ticker data..." className="py-8" />}
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      {error && <ErrorPanel message={error} />}
 
       {tickerData && (
         <div className="space-y-6">
           {/* Company Overview */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building2 className="h-5 w-5" />
-                Company Overview
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card className="shadow-card">
+            <CardContent className="space-y-5 pt-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <h3 className="font-semibold text-lg">{tickerData.company_name}</h3>
-                  <p className="text-2xl font-bold text-primary">{tickerData.ticker}</p>
+                  <p className="text-sm font-medium text-primary">{tickerData.ticker}</p>
+                  <h2 className="text-xl font-semibold text-foreground">{tickerData.company_name}</h2>
+                  <div className="mt-2">
+                    <ProvenanceBadge kind={tickerData.cached ? 'cached' : 'live'} />
+                  </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-3xl font-bold">{formatCurrency(tickerData.current_price)}</p>
-                  <div className="flex items-center justify-end gap-2">
+                  <p className="tabular text-3xl font-semibold text-foreground">{formatPrice(tickerData.current_price, currency)}</p>
+                  <div className={`flex items-center justify-end gap-1.5 ${tickerData.price_change >= 0 ? 'text-gain' : 'text-loss'}`}>
                     {tickerData.price_change >= 0 ? (
-                      <TrendingUp className="h-4 w-4 text-green-600" />
+                      <TrendingUp className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <TrendingDown className="h-4 w-4 text-red-600" />
+                      <TrendingDown className="h-4 w-4" aria-hidden="true" />
                     )}
-                    <span className={`font-semibold ${tickerData.price_change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {formatPercentage(tickerData.price_change_pct)}
-                    </span>
+                    <span className="tabular font-semibold">{formatPercentage(tickerData.price_change_pct)}</span>
                   </div>
                 </div>
               </div>
-              
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <p className="text-sm text-muted-foreground">Sector</p>
-                  <p className="font-medium">{tickerData.sector}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Industry</p>
-                  <p className="font-medium">{tickerData.industry}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Country</p>
-                  <p className="font-medium">{tickerData.country}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Exchange</p>
-                  <p className="font-medium">{tickerData.exchange}</p>
-                </div>
-              </div>
+
+              <dl className="grid grid-cols-2 gap-4 border-t pt-4 md:grid-cols-4">
+                {[
+                  ['Sector', tickerData.sector],
+                  ['Industry', tickerData.industry],
+                  ['Country', tickerData.country],
+                  ['Exchange', tickerData.exchange],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                    <dd className="text-sm font-medium text-foreground">{value}</dd>
+                  </div>
+                ))}
+              </dl>
             </CardContent>
           </Card>
 
           {/* Price Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <TrendingUp className="h-5 w-5" />
-                Price Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <p className="text-sm text-muted-foreground">Current Price</p>
-                  <p className="font-semibold">{formatCurrency(tickerData.current_price)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Price Change</p>
-                  <p className={`font-semibold ${tickerData.price_change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {formatCurrency(tickerData.price_change)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Data Points</p>
-                  <p className="font-semibold">{tickerData.data_points}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Last Updated</p>
-                  <p className="font-semibold">{tickerData.last_updated}</p>
-                </div>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <Badge variant={tickerData.cached ? "default" : "secondary"}>
-                  <Database className="h-3 w-3 mr-1" />
-                  {tickerData.cached ? 'Cached Data' : 'Live Data'}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
+          <section>
+            <SectionHeader
+              icon={<TrendingUp />}
+              title="Price Information"
+              description={
+                currency
+                  ? `Prices in ${currency} (the listing's trading currency; no conversion applied)`
+                  : 'Prices in the listing’s local trading currency (no conversion applied)'
+              }
+            />
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <StatCard label="Current Price" value={formatPrice(tickerData.current_price, currency)} />
+              <StatCard
+                label="Price Change"
+                value={formatPrice(tickerData.price_change, currency, { signed: true })}
+                tone={tickerData.price_change >= 0 ? 'gain' : 'loss'}
+              />
+              <StatCard label="Data Points" value={tickerData.data_points} />
+              <StatCard label="Last Updated" value={<span className="text-lg">{tickerData.last_updated}</span>} />
+            </div>
+          </section>
 
           {/* Risk Metrics */}
           {tickerData.risk && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Info className="h-5 w-5" />
-                  Risk Metrics
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  {tickerData.annualized_return !== undefined && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Annualized Return</p>
-                      <p className="font-semibold">{formatPercentage(tickerData.annualized_return * 100)}</p>
-                    </div>
-                  )}
-                  {tickerData.risk !== undefined && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Risk (Volatility)</p>
-                      <p className="font-semibold">{formatPercentage(tickerData.risk * 100)}</p>
-                    </div>
-                  )}
-                  {tickerData.sharpe_ratio !== undefined && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Sharpe Ratio</p>
-                      <p className="font-semibold">{formatNumber(tickerData.sharpe_ratio)}</p>
-                    </div>
-                  )}
-                  {tickerData.max_drawdown !== undefined && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Max Drawdown</p>
-                      <p className="font-semibold">{formatPercentage(tickerData.max_drawdown * 100)}</p>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <section>
+              <SectionHeader icon={<Info />} title="Risk Metrics" />
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                {tickerData.annualized_return !== undefined && (
+                  <StatCard
+                    label="Annualized Return"
+                    value={formatPercentage(tickerData.annualized_return * 100)}
+                    tone={tickerData.annualized_return >= 0 ? 'gain' : 'loss'}
+                  />
+                )}
+                {tickerData.risk !== undefined && (
+                  <StatCard label="Risk (Volatility)" value={`${(tickerData.risk * 100).toFixed(2)}%`} />
+                )}
+                {tickerData.sharpe_ratio !== undefined && (
+                  <StatCard label="Sharpe Ratio" value={formatNumber(tickerData.sharpe_ratio)} />
+                )}
+                {tickerData.max_drawdown !== undefined && (
+                  <StatCard
+                    label="Max Drawdown"
+                    value={formatPercentage(tickerData.max_drawdown * 100)}
+                    tone={tickerData.max_drawdown < 0 ? 'loss' : 'default'}
+                  />
+                )}
+              </div>
+            </section>
           )}
 
           {/* Price Chart Data */}
-          <Card>
+          <Card className="shadow-card">
             <CardHeader>
-              <CardTitle>Recent Price Data (Last 30 points)</CardTitle>
-              <p className="text-muted-foreground">
+              <CardTitle className="text-base">Recent Price Data</CardTitle>
+              <p className="text-sm text-muted-foreground">
                 Historical price data for analysis and visualization
               </p>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+              {sparklineData.length > 1 && (
+                <div className="h-32" role="img" aria-label={`Price history for ${tickerData.ticker}`}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={sparklineData} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                      <defs>
+                        <linearGradient id="tickerSpark" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={chartTheme.portfolioPalette[2]} stopOpacity={0.25} />
+                          <stop offset="100%" stopColor={chartTheme.portfolioPalette[2]} stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="date" hide />
+                      <YAxis domain={['auto', 'auto']} hide />
+                      <RechartsTooltip
+                        formatter={(value: number) => [formatPrice(value, currency), 'Price']}
+                        labelStyle={{ color: chartTheme.text.secondary }}
+                        contentStyle={{ borderRadius: 8, borderColor: chartTheme.border, fontSize: 12 }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="price"
+                        stroke={chartTheme.portfolioPalette[2]}
+                        strokeWidth={1.5}
+                        fill="url(#tickerSpark)"
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
               <div className="text-sm text-muted-foreground">
-                <p>Available price points: {tickerData.prices.length}</p>
+                <p>Available price points: <span className="tabular">{tickerData.prices.length}</span></p>
                 <p>Date range: {tickerData.dates[0]} to {tickerData.dates[tickerData.dates.length - 1]}</p>
                 <p className="mt-2">
-                  <strong>Note:</strong> This data can be used to create charts, calculate additional metrics, 
+                  <strong className="text-foreground">Note:</strong> This data can be used to create charts, calculate additional metrics,
                   or perform portfolio analysis.
                 </p>
               </div>

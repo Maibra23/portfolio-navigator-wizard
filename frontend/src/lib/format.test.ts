@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatSEK, formatPct, formatRatio } from './format';
+import { formatSEK, formatPct, formatRatio, currencyForTicker, formatPrice } from './format';
 
 const norm = (s: string) => s.replace(/\s/g, ' ');
 
@@ -16,5 +16,13 @@ describe('format', () => {
   });
   it('formats ratios', () => {
     expect(formatRatio(1.23456)).toBe('1.23');
+  });
+  it('derives quote currency from the exchange suffix', () => {
+    expect(currencyForTicker('AAPL')).toBe('USD');
+    expect(currencyForTicker('BONEX.ST')).toBe('SEK');
+    expect(currencyForTicker('CWR.L')).toBe('GBp');
+    expect(currencyForTicker('X.ZZ')).toBeNull();
+    expect(formatPrice(340.6, 'SEK')).toBe('340.60 SEK');
+    expect(formatPrice(-1.5, 'USD', { signed: true })).toBe('−1.50 USD');
   });
 });
