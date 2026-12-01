@@ -2541,7 +2541,7 @@ export const PortfolioOptimization = ({
                           size="sm"
                           onClick={zoomInEligibleTickers}
                           className="h-7 w-7 p-0"
-                          title="Zoom in (button)"
+                          title="Zoom in" aria-label="Zoom in"
                           disabled={eligibleTickersZoomLevel >= 10}
                         >
                           <ZoomIn className="h-3.5 w-3.5" />
@@ -2551,7 +2551,7 @@ export const PortfolioOptimization = ({
                           size="sm"
                           onClick={zoomOutEligibleTickers}
                           className="h-7 w-7 p-0"
-                          title="Zoom out (button)"
+                          title="Zoom out" aria-label="Zoom out"
                           disabled={eligibleTickersZoomLevel <= 0.125}
                         >
                           <ZoomOut className="h-3.5 w-3.5" />
@@ -2562,7 +2562,7 @@ export const PortfolioOptimization = ({
                             size="sm"
                             onClick={eligibleTickersCurrentDomain ? resetEligibleTickersBoxZoom : resetEligibleTickersZoom}
                             className="h-7 px-2 text-xs"
-                            title="Reset zoom"
+                            title="Reset zoom" aria-label="Reset zoom"
                           >
                             <RotateCcw className="h-3.5 w-3.5 mr-1" />
                             Reset
@@ -2574,7 +2574,7 @@ export const PortfolioOptimization = ({
                             size="sm"
                             onClick={zoomBackEligibleTickers}
                             className="h-7 px-2 text-xs"
-                            title="Zoom back"
+                            title="Zoom back" aria-label="Zoom back"
                           >
                             <ArrowLeft className="h-3.5 w-3.5 mr-1" />
                             Back
@@ -2910,7 +2910,7 @@ export const PortfolioOptimization = ({
                           size="sm"
                           onClick={zoomInEfficientFrontier}
                           className="h-7 w-7 p-0"
-                          title="Zoom in (button)"
+                          title="Zoom in" aria-label="Zoom in"
                           disabled={efficientFrontierZoomLevel >= 10}
                         >
                           <ZoomIn className="h-3.5 w-3.5" />
@@ -2926,7 +2926,7 @@ export const PortfolioOptimization = ({
                             }
                           }}
                           className="h-7 w-7 p-0"
-                          title="Zoom out (button)"
+                          title="Zoom out" aria-label="Zoom out"
                           disabled={efficientFrontierZoomLevel <= 1 && !efficientFrontierCurrentDomain}
                         >
                           <ZoomOut className="h-3.5 w-3.5" />
@@ -2936,7 +2936,7 @@ export const PortfolioOptimization = ({
                           size="sm"
                           onClick={efficientFrontierCurrentDomain ? resetEfficientFrontierBoxZoom : resetEfficientFrontierZoom}
                           className="h-7 px-2 text-xs"
-                          title="Reset zoom"
+                          title="Reset zoom" aria-label="Reset zoom"
                           disabled={efficientFrontierZoomLevel <= 1 && !efficientFrontierCurrentDomain}
                         >
                           <RotateCcw className="h-3.5 w-3.5 mr-1" />

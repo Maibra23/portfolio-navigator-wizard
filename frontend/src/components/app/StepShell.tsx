@@ -33,7 +33,7 @@ export function StepShell({ title, description, icon, chips, width = 'wide', chi
       <div className="space-y-6">{children}</div>
       {footer && (
         <div className="sticky bottom-0 z-30 -mx-4 mt-8 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/85 sm:-mx-6 sm:px-6">
-          <div className="flex items-center justify-between gap-3">{footer}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">{footer}</div>
         </div>
       )}
     </section>

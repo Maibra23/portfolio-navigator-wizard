@@ -1111,7 +1111,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   size="sm"
                   onClick={() => setZoomDomain(null)}
                   className="h-7 px-2 text-xs"
-                  title="Reset zoom"
+                  title="Reset zoom" aria-label="Reset zoom"
                 >
                   <ZoomOut className="h-3.5 w-3.5 mr-1" />
                   Reset Zoom

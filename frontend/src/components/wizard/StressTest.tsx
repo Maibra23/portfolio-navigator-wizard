@@ -533,8 +533,8 @@ export const StressTest: React.FC<StressTestProps> = ({
           {stressTestResults && (
             <div className="space-y-6">
               {/* Action Bar */}
-              <div className="flex items-center justify-between pb-4 border-b">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
