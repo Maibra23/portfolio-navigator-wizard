@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StepShell, ContextChip } from '@/components/app/StepShell';
 import { StatCard } from '@/components/app/StatCard';
+import { SectionHeader } from '@/components/app/SectionHeader';
 import { LoadingState } from '@/components/app/LoadingState';
 import { InlineAlert } from '@/components/app/InlineAlert';
 import { ProvenanceBadge } from '@/components/app/ProvenanceBadge';
@@ -1771,27 +1772,22 @@ export const StockSelection = ({
 
             {/* Mini-Lesson Tab - Enhanced with Asset Selection */}
             <TabsContent value="mini-lesson" className="space-y-4">
-              <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg p-4 border border-blue-200">
-                <div className="flex items-center gap-2 mb-3">
-                  <Lightbulb className="h-5 w-5 text-blue-600" />
-                  <h3 className="text-lg font-semibold text-blue-900">How Risk and Return Trade Off</h3>
-                </div>
-                <div className="bg-muted/30 rounded-lg p-3 border border-border/50 mb-3">
-                  <p className="text-xs text-muted-foreground">
-                    Learn how combining different assets can reduce risk while maintaining returns. Choose from educational asset pairs to explore portfolio theory and diversification benefits.
-                  </p>
-                </div>
+              <div className="rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                <SectionHeader
+                  icon={<Lightbulb />}
+                  title="How Risk and Return Trade Off"
+                  description="Learn how combining different assets can reduce risk while maintaining returns. Choose from educational asset pairs to explore portfolio theory and diversification benefits."
+                />
                 
                 {/* Asset Pair Selection */}
                 {availableAssetPairs.length > 0 && (
                   <div className="mb-3">
                     <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-xs font-medium text-foreground">Select Asset Pair for Analysis</h4>
+                      <h4 className="text-sm font-medium text-foreground">Select Asset Pair for Analysis</h4>
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         onClick={() => loadAssetPairs()}
-                        className="text-xs px-2 py-1 h-7"
                       >
                         <RefreshCw className="h-3 w-3 mr-1" />
                         New Pairs
@@ -1802,8 +1798,9 @@ export const StockSelection = ({
                         <Tooltip key={pair.pair_id}>
                           <TooltipTrigger asChild>
                             <Button
-                              variant={selectedPairId === pair.pair_id ? "default" : "outline"}
-                              className={`p-3 h-auto min-h-[90px] max-h-[120px] text-left w-full flex-shrink-0 group relative ${selectedPairId === pair.pair_id ? 'bg-blue-600 text-white' : 'bg-white text-blue-900 border-blue-200 hover:border-blue-300'}`}
+                              variant="outline"
+                              aria-pressed={selectedPairId === pair.pair_id}
+                              className={`p-3 h-auto min-h-[90px] max-h-[120px] text-left w-full flex-shrink-0 group relative whitespace-normal ${selectedPairId === pair.pair_id ? 'border-primary bg-primary/5 text-foreground ring-2 ring-primary/30 hover:bg-primary/10' : 'bg-card text-foreground hover:border-primary/40 hover:bg-muted/50'}`}
                               onClick={() => {
                                 setSelectedPairId(pair.pair_id);
                                 if (pair.pair_id !== 'random') {
@@ -1815,7 +1812,7 @@ export const StockSelection = ({
                                 <div className="font-medium text-xs leading-tight mb-2 text-ellipsis overflow-hidden whitespace-nowrap">
                                   {pair.description}
                                 </div>
-                                <div className="text-xs opacity-80 leading-tight text-ellipsis overflow-hidden whitespace-nowrap">
+                                <div className="text-xs text-muted-foreground leading-tight text-ellipsis overflow-hidden whitespace-nowrap">
                                   {pair.educational_focus}
                                 </div>
                               </div>
@@ -1826,17 +1823,17 @@ export const StockSelection = ({
                               </div>
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent className="max-w-sm p-4 bg-slate-900 text-white border-0 shadow-xl rounded-lg">
+                          <TooltipContent className="max-w-sm p-4 bg-foreground text-background border-0 shadow-lg rounded-lg">
                             <div className="space-y-3">
-                              <div className="font-semibold text-base border-b border-slate-700 pb-2 text-center">
+                              <div className="font-semibold text-base border-b border-background/20 pb-2 text-center">
                                 Asset Pair Analysis
                               </div>
                               
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-sm font-medium text-blue-300">{pair.ticker1}</span>
+                                  <span className="text-sm font-medium">{pair.ticker1}</span>
                                   <span className="text-xs opacity-75">vs</span>
-                                  <span className="text-sm font-medium text-amber-300">{pair.ticker2}</span>
+                                  <span className="text-sm font-medium">{pair.ticker2}</span>
                                 </div>
                                 
                                 <div className="text-xs opacity-90 text-center">
@@ -1844,14 +1841,14 @@ export const StockSelection = ({
                                 </div>
                               </div>
                               
-                              <div className="bg-slate-800 rounded p-2">
-                                <div className="text-xs font-medium text-slate-300 mb-1">Educational Focus:</div>
+                              <div className="bg-background/10 rounded p-2">
+                                <div className="text-xs font-medium opacity-75 mb-1">Educational Focus:</div>
                                 <div className="text-sm opacity-90">
                                   {pair.educational_focus}
                                 </div>
                               </div>
                               
-                              <div className="text-xs opacity-75 pt-2 border-t border-slate-700 space-y-1">
+                              <div className="text-xs opacity-75 pt-2 border-t border-background/20 space-y-1">
                                 <div className="flex justify-between">
                                   <span className="font-medium">{pair.ticker1}:</span>
                                   <span className="text-right max-w-[120px] truncate">{pair.name1}</span>
@@ -1870,10 +1867,7 @@ export const StockSelection = ({
                 )}
                 
                 {isLoadingMiniLesson ? (
-                  <div className="text-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-                    <p className="mt-2 text-blue-700">Loading financial data...</p>
-                  </div>
+                  <LoadingState message="Loading financial data..." className="py-8" />
                 ) : twoAssetAnalysis && customPortfolio ? (
                   <div className="space-y-6">
                     {/* Asset Information Cards */}
@@ -1891,20 +1885,20 @@ export const StockSelection = ({
                         <CardContent className="space-y-1.5 pt-0">
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Annual Return:</span>
-                            <span className="font-medium text-green-600">
+                            <span className={`tabular font-medium ${twoAssetAnalysis.asset1_stats.annualized_return < 0 ? 'text-loss' : 'text-gain'}`}>
                               {(twoAssetAnalysis.asset1_stats.annualized_return * 100).toFixed(1)}%
                             </span>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Volatility:</span>
-                            <span className="font-medium text-orange-600">
+                            <span className="tabular font-medium text-foreground">
                               {(twoAssetAnalysis.asset1_stats.annualized_volatility * 100).toFixed(1)}%
                             </span>
                           </div>
                           {twoAssetAnalysis.asset1_stats.sector && (
                             <div className="flex justify-between text-xs">
                               <span className="text-muted-foreground">Sector:</span>
-                              <span className="font-medium text-blue-600">
+                              <span className="font-medium text-foreground">
                                 {twoAssetAnalysis.asset1_stats.sector}
                               </span>
                             </div>
@@ -1925,20 +1919,20 @@ export const StockSelection = ({
                         <CardContent className="space-y-1.5 pt-0">
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Annual Return:</span>
-                            <span className="font-medium text-green-600">
+                            <span className={`tabular font-medium ${twoAssetAnalysis.asset2_stats.annualized_return < 0 ? 'text-loss' : 'text-gain'}`}>
                               {(twoAssetAnalysis.asset2_stats.annualized_return * 100).toFixed(1)}%
                             </span>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">Volatility:</span>
-                            <span className="font-medium text-orange-600">
+                            <span className="tabular font-medium text-foreground">
                               {(twoAssetAnalysis.asset2_stats.annualized_volatility * 100).toFixed(1)}%
                             </span>
                           </div>
                           {twoAssetAnalysis.asset2_stats.sector && (
                             <div className="flex justify-between text-xs">
                               <span className="text-muted-foreground">Sector:</span>
-                              <span className="font-medium text-blue-600">
+                              <span className="font-medium text-foreground">
                                 {twoAssetAnalysis.asset2_stats.sector}
                               </span>
                             </div>
@@ -1958,8 +1952,8 @@ export const StockSelection = ({
                       <CardContent className="space-y-3 pt-0">
                         <div className="space-y-2">
                           <div className="flex justify-between text-xs text-muted-foreground">
-                            <span>{twoAssetAnalysis.ticker1} Weight: <strong className="text-foreground">{nvdaWeight}%</strong></span>
-                            <span>{twoAssetAnalysis.ticker2} Weight: <strong className="text-foreground">{100 - nvdaWeight}%</strong></span>
+                            <span>{twoAssetAnalysis.ticker1} Weight: <strong className="tabular text-foreground">{nvdaWeight}%</strong></span>
+                            <span>{twoAssetAnalysis.ticker2} Weight: <strong className="tabular text-foreground">{100 - nvdaWeight}%</strong></span>
                           </div>
                           <Slider
                             value={[nvdaWeight]}
@@ -1968,6 +1962,7 @@ export const StockSelection = ({
                             min={0}
                             step={1}
                             className="w-full"
+                            aria-label={`${twoAssetAnalysis.ticker1} weight`}
                           />
                         </div>
                         
@@ -2008,57 +2003,32 @@ export const StockSelection = ({
                     )}
 
                     {/* Portfolio Metrics */}
-                    <Card className="bg-gradient-to-br from-slate-50 to-blue-50 border-0 shadow-lg">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2 text-slate-800">
-                          <BarChart3 className="h-5 w-5 text-blue-600" />
-                          Your Portfolio Metrics
-                        </CardTitle>
-                        <p className="text-xs text-slate-600 mt-1">
-                          Real-time metrics based on your current allocation and market data
-                        </p>
-                      </CardHeader>
-                      <CardContent className="pt-0">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Expected Return */}
-                          <div className="relative overflow-hidden rounded-lg bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 border border-emerald-200">
-                            <div className="absolute top-0 right-0 w-16 h-16 bg-emerald-200 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-1.5 mb-1.5">
-                                <TrendingUp className="h-4 w-4 text-emerald-600" />
-                                <span className="text-xs font-medium text-emerald-700">Expected Return</span>
-                              </div>
-                              <div className="text-2xl font-bold text-emerald-800 mb-0.5">
-                                {(customPortfolio.return * 100).toFixed(1)}%
-                              </div>
-                              <div className="text-xs text-emerald-600">
-                                Annualized projection
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Risk Level */}
-                          <div className="relative overflow-hidden rounded-lg bg-gradient-to-br from-amber-50 to-amber-100 p-4 border border-amber-200">
-                            <div className="absolute top-0 right-0 w-16 h-16 bg-amber-200 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-1.5 mb-1.5">
-                                <Shield className="h-4 w-4 text-amber-600" />
-                                <span className="text-xs font-medium text-amber-700">Risk (Volatility)</span>
-                              </div>
-                              <div className="text-2xl font-bold text-amber-800 mb-0.5">
-                                {(customPortfolio.risk * 100).toFixed(1)}%
-                              </div>
-                              <div className="text-xs text-amber-600">
-                                Volatility measure
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <div>
+                      <SectionHeader
+                        icon={<BarChart3 />}
+                        title="Your Portfolio Metrics"
+                        description="Real-time metrics based on your current allocation and market data"
+                        className="mb-3"
+                      />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <StatCard
+                          label="Expected Return"
+                          icon={<TrendingUp />}
+                          value={`${(customPortfolio.return * 100).toFixed(1)}%`}
+                          caption="Annualized projection"
+                          tone={customPortfolio.return < 0 ? 'loss' : 'gain'}
+                        />
+                        <StatCard
+                          label="Risk (Volatility)"
+                          icon={<Shield />}
+                          value={`${(customPortfolio.risk * 100).toFixed(1)}%`}
+                          caption="Volatility measure"
+                        />
+                      </div>
+                    </div>
 
                     {/* Educational Info - Compact */}
-                    <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
+                    <div className="bg-muted/40 rounded-lg p-3 border">
                       <div className="text-xs text-muted-foreground space-y-2">
                         <div className="flex items-start gap-2">
                           <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
@@ -2441,9 +2411,9 @@ export const StockSelection = ({
             {/* Pure Strategy Generation Tab - Hidden by default, accessible via Advanced Options */}
             {activeTab === 'dynamic-generation' && (
               <TabsContent value="dynamic-generation" className="space-y-4">
-                <div className="text-center mb-4">
-                  <h3 className="text-lg font-semibold mb-1">Pure Strategy Portfolio Generation</h3>
-                  <p className="text-xs text-muted-foreground">
+                <div className="mb-4">
+                  <h3 className="text-lg font-semibold text-foreground">Pure Strategy Portfolio Generation</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Explore different investment strategies in their purest form. Each strategy is optimized using real market data and proven algorithms.
                   </p>
                 </div>
@@ -2457,108 +2427,62 @@ export const StockSelection = ({
                   </CardHeader>
                   <CardContent className="space-y-3 pt-0">
                     {/* Error message display */}
-                    {error && (
-                      <Alert className="bg-red-50 border-red-200 text-xs">
-                        <AlertTriangle className="h-4 w-4 text-red-600" />
-                        <AlertDescription className="text-red-800">
-                          {error}
-                        </AlertDescription>
-                      </Alert>
-                    )}
+                    {error && <InlineAlert tone="loss" title={error} />}
                     
                     {/* Success message display */}
-                    {successMessage && (
-                      <Alert className="bg-green-50 border-green-200 text-xs">
-                        <CheckCircle className="h-4 w-4 text-green-600" />
-                        <AlertDescription className="text-green-800">
-                          {successMessage}
-                        </AlertDescription>
-                      </Alert>
-                    )}
+                    {successMessage && <InlineAlert tone="gain" title={successMessage} />}
                     
                     <div className="space-y-3">
                       <div>
-                        <label className="block text-xs font-medium text-foreground mb-1.5">Select Investment Strategy</label>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                          <div 
-                            className={`p-3 border rounded-lg cursor-pointer transition-all ${
-                              selectedStrategy === 'diversification' 
-                                ? 'border-primary bg-primary/5 ring-2 ring-primary' 
-                                : 'border-gray-200 hover:border-gray-300'
-                            }`}
-                            onClick={() => setSelectedStrategy('diversification')}
-                          >
-                            <h4 className="font-medium text-xs mb-0.5">Diversification Strategy</h4>
-                            <p className="text-xs text-muted-foreground">Low correlation, balanced sector exposure</p>
-                      </div>
-                          <div 
-                            className={`p-3 border rounded-lg cursor-pointer transition-all ${
-                              selectedStrategy === 'risk' 
-                                ? 'border-primary bg-primary/5 ring-2 ring-primary' 
-                                : 'border-gray-200 hover:border-gray-300'
-                            }`}
-                            onClick={() => setSelectedStrategy('risk')}
-                          >
-                            <h4 className="font-medium text-xs mb-0.5">Risk Minimization</h4>
-                            <p className="text-xs text-muted-foreground">Low volatility, defensive positioning</p>
-                      </div>
-                          <div 
-                            className={`p-3 border rounded-lg cursor-pointer transition-all ${
-                              selectedStrategy === 'return' 
-                                ? 'border-primary bg-primary/5 ring-2 ring-primary' 
-                                : 'border-gray-200 hover:border-gray-300'
-                            }`}
-                            onClick={() => setSelectedStrategy('return')}
-                          >
-                            <h4 className="font-medium text-xs mb-0.5">Return Maximization</h4>
-                            <p className="text-xs text-muted-foreground">High expected return, growth focus</p>
-                          </div>
+                        <p className="block text-sm font-medium text-foreground mb-2" id="strategy-label">Select Investment Strategy</p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3" role="radiogroup" aria-labelledby="strategy-label">
+                          {([
+                            { key: 'diversification', title: 'Diversification Strategy', desc: 'Low correlation, balanced sector exposure' },
+                            { key: 'risk', title: 'Risk Minimization', desc: 'Low volatility, defensive positioning' },
+                            { key: 'return', title: 'Return Maximization', desc: 'High expected return, growth focus' },
+                          ] as const).map(option => (
+                            <button
+                              type="button"
+                              key={option.key}
+                              role="radio"
+                              aria-checked={selectedStrategy === option.key}
+                              onClick={() => setSelectedStrategy(option.key)}
+                              className={`rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                selectedStrategy === option.key
+                                  ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+                                  : 'bg-card hover:border-primary/40 hover:bg-muted/50'
+                              }`}
+                            >
+                              <span className="block text-sm font-medium text-foreground mb-0.5">{option.title}</span>
+                              <span className="block text-xs text-muted-foreground">{option.desc}</span>
+                            </button>
+                          ))}
                         </div>
                     </div>
 
                       <div className="space-y-2">
                         {/* Generation limit reached warning */}
                         {(generationCounts[selectedStrategy] || 0) >= 2 && (
-                          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs">
-                            <div className="flex items-start gap-2">
-                              <svg className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                              </svg>
-                              <div className="flex-1">
-                                <p className="font-medium text-amber-800 mb-1.5">Generation Limit Reached</p>
-                                <p className="text-amber-700 mb-2">
-                                  You have used all 2 generations for the <span className="font-medium">{selectedStrategy.charAt(0).toUpperCase() + selectedStrategy.slice(1)}</span> strategy. 
-                                  This limit helps ensure you have a focused set of high-quality portfolio options to choose from.
-                                </p>
-                                <div className="bg-amber-100/50 rounded p-2 mt-2">
-                                  <p className="text-amber-800 font-medium mb-1">What to do next:</p>
-                                  <ul className="list-disc list-inside space-y-0.5 text-amber-700">
-                                    <li>Review the {allGeneratedPortfolios[selectedStrategy]?.length || 0} portfolios displayed above</li>
-                                    <li>Compare their expected returns, risk levels, and diversification scores</li>
-                                    <li>Select the portfolio that best matches your investment goals</li>
-                                    <li>Or try a different investment strategy to explore more options</li>
-                                  </ul>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
+                          <InlineAlert tone="warning" title="Generation Limit Reached">
+                            <p className="mb-2">
+                              You have used all 2 generations for the <span className="font-medium text-foreground">{selectedStrategy.charAt(0).toUpperCase() + selectedStrategy.slice(1)}</span> strategy.
+                              This limit helps ensure you have a focused set of high-quality portfolio options to choose from.
+                            </p>
+                            <p className="font-medium text-foreground mb-1">What to do next:</p>
+                            <ul className="list-disc list-inside space-y-0.5">
+                              <li>Review the {allGeneratedPortfolios[selectedStrategy]?.length || 0} portfolios displayed above</li>
+                              <li>Compare their expected returns, risk levels, and diversification scores</li>
+                              <li>Select the portfolio that best matches your investment goals</li>
+                              <li>Or try a different investment strategy to explore more options</li>
+                            </ul>
+                          </InlineAlert>
                         )}
                         
                         {/* Approaching limit warning (1/2) */}
                         {(generationCounts[selectedStrategy] || 0) === 1 && (
-                          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs">
-                            <div className="flex items-start gap-2">
-                              <svg className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                              </svg>
-                              <div>
-                                <p className="font-medium text-blue-800 mb-1">One Generation Remaining</p>
-                                <p className="text-blue-700">
-                                  You have used 1 of 2 generations for this strategy. You can generate portfolios one more time before reaching the limit.
-                                </p>
-                              </div>
-                            </div>
-                          </div>
+                          <InlineAlert tone="info" title="One Generation Remaining">
+                            You have used 1 of 2 generations for this strategy. You can generate portfolios one more time before reaching the limit.
+                          </InlineAlert>
                         )}
                         
                         {/* Generation count indicator (when not at limit) */}
@@ -2572,15 +2496,11 @@ export const StockSelection = ({
                           <Button
                               onClick={() => generateStrategyPortfolios()}
                               disabled={isLoadingStrategy || (generationCounts[selectedStrategy] || 0) >= 2}
-                              className="flex-1 text-xs h-8"
-                              size="sm"
+                              className="flex-1"
                             >
                               {isLoadingStrategy ? (
                               <>
-                                <svg className="animate-spin h-5 w-5 text-white mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
+                                <Loader2 className="h-4 w-4 animate-spin" />
                                 Generating Portfolios...
                               </>
                             ) : (generationCounts[selectedStrategy] || 0) >= 2 ? (
@@ -2600,121 +2520,29 @@ export const StockSelection = ({
 
                     {/* Strategy Portfolios Display */}
                     {isLoadingStrategy ? (
-                        <div className="text-center py-8">
-                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
-                        <p className="mt-2 text-xs text-muted-foreground">Generating {selectedStrategy} strategy portfolios...</p>
-                        </div>
+                        <LoadingState message={`Generating ${selectedStrategy} strategy portfolios...`} className="py-8" />
                       ) : strategyPortfolios.length > 0 ? (
                         <div className="mt-4">
-                        <h4 className="text-base font-medium mb-3 text-center">
+                        <h4 className="text-base font-semibold text-foreground mb-3">
                           Generated {selectedStrategy.charAt(0).toUpperCase() + selectedStrategy.slice(1)} Strategy Portfolios
                           {(generationCounts[selectedStrategy] || 0) >= 2 && (
-                            <span className="ml-2 text-xs text-amber-600 font-normal">
+                            <span className="ml-2 text-xs text-warning font-normal">
                               ({strategyPortfolios.length} total - Select one to proceed)
                             </span>
                           )}
                         </h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {strategyPortfolios.map((portfolio, index) => (
-                          <Card
-                              key={index}
-                              className={`relative overflow-hidden transition-all duration-200 cursor-pointer ${
-                                selectedPortfolioIndex === index
-                                ? 'ring-2 ring-primary shadow-lg scale-105'
-                                : 'hover:shadow-md'
-                            }`}
-                              onClick={() => acceptRecommendation(portfolio, index)}
-                          >
-                            {/* Selection indicator */}
-                              {selectedPortfolioIndex === index && (
-                              <div className="absolute top-2 right-2 z-10">
-                                <div className="bg-green-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-                                  <CheckCircle className="h-3 w-3" />
-                                  Selected
-                                </div>
-                              </div>
-                            )}
-                            
-                            <CardHeader className="pb-3">
-                              <div className="flex items-center justify-center">
-                                  <CardTitle className="text-base">{portfolio.name}</CardTitle>
-                              </div>
-                                <p className="text-xs text-muted-foreground mt-1 text-center">{portfolio.description}</p>
-                            </CardHeader>
-                            <CardContent className="space-y-3 pt-0">
-                              <div className="grid grid-cols-2 gap-3 text-xs">
-                                <div>
-                                  <div className="text-muted-foreground mb-0.5">Expected Return</div>
-                                  <div className="font-semibold text-green-600">
-                                      {(portfolio.expectedReturn * 100).toFixed(1)}%
-                                  </div>
-                                </div>
-                                <div>
-                                  <div className="text-muted-foreground mb-0.5">Risk Level</div>
-                                  <div className="font-semibold text-orange-600">
-                                      {(portfolio.risk * 100).toFixed(1)}%
-                                  </div>
-                                </div>
-                              </div>
-                              
-                              <div>
-                                <div className="flex justify-between text-xs mb-1">
-                                  <span>Diversification Score</span>
-                                    <span>{portfolio.diversificationScore}%</span>
-                                </div>
-                                  <Progress value={portfolio.diversificationScore} className="h-1.5" />
-                              </div>
-
-                                {/* Enhanced portfolio information */}
-                                <div className="space-y-1.5">
-                                  <div className="flex justify-between text-xs">
-                                    <span className="text-muted-foreground">Total Allocation:</span>
-                                    <span className="font-medium">100%</span>
-                                  </div>
-                                  <div className="flex justify-between text-xs">
-                                    <span className="text-muted-foreground">Number of Assets:</span>
-                                    <span className="font-medium">{portfolio.allocations.length}</span>
-                              </div>
-                              </div>
-
-                              <div className="space-y-1.5 pt-1 border-t border-border/30">
-                                <div className="text-xs font-medium mb-1">Allocations:</div>
-                                  {portfolio.allocations.slice(0, 3).map((allocation, idx) => (
-                                  <div key={idx} className="flex justify-between text-xs">
-                                    <span className="text-muted-foreground">{allocation.symbol}</span>
-                                    <span className="font-medium">{allocation.allocation}%</span>
-                                  </div>
-                                ))}
-                                  {portfolio.allocations.length > 3 && (
-                                    <div className="text-xs text-muted-foreground">
-                                      +{portfolio.allocations.length - 3} more stocks
-                                    </div>
-                                  )}
-                              </div>
-
-                              <Button 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                    acceptRecommendation(portfolio, index);
-                                }}
-                                className="w-full text-xs h-8"
-                                variant={selectedPortfolioIndex === index ? "default" : "outline"}
-                                size="sm"
-                              >
-                                {selectedPortfolioIndex === index ? (
-                                  <>
-                                    <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
-                                    Selected
-                                  </>
-                                ) : (
-                                  <>
-                                    <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
-                                    Use This Portfolio
-                                  </>
-                                )}
-                              </Button>
-                            </CardContent>
-                          </Card>
+                          <PortfolioCard
+                            key={index}
+                            variant="strategy"
+                            title={portfolio.name}
+                            description={portfolio.description}
+                            metrics={portfolio}
+                            allocations={portfolio.allocations}
+                            selected={selectedPortfolioIndex === index}
+                            onSelect={() => acceptRecommendation(portfolio, index)}
+                          />
                         ))}
                         </div>
                       </div>
