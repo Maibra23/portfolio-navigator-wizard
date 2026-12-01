@@ -4,6 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { StepShell, ContextChip } from '@/components/app/StepShell';
+import { StatCard } from '@/components/app/StatCard';
+import { LoadingState } from '@/components/app/LoadingState';
+import { InlineAlert } from '@/components/app/InlineAlert';
+import { ProvenanceBadge } from '@/components/app/ProvenanceBadge';
+import { PortfolioCard } from '@/components/app/PortfolioCard';
+import { AllocationStatus } from '@/components/app/AllocationStatus';
+import { formatSEK } from '@/lib/format';
 import { Slider } from '@/components/ui/slider';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -1680,28 +1688,54 @@ export const StockSelection = ({
     }
   };
 
+  // Continue button names where it will take the user (same sequencing as handleNext)
+  const continueLabel = (() => {
+    if (activeTab === 'mini-lesson') return 'Continue to Recommendations';
+    if (activeTab === 'recommendations') return 'Continue to Visual Charts';
+    if (activeTab === 'full-customization') return 'Continue to Optimization';
+    return selectedStocks.length >= 3 ? 'Continue to Visual Charts' : 'Continue to Optimization';
+  })();
+
   return (
-    <div className="max-w-6xl mx-auto p-6">
-      <Card>
-        <CardHeader className="text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary flex items-center justify-center">
-            <TrendingUp className="h-8 w-8 text-white" />
-          </div>
-          <CardTitle className="text-2xl">Enhanced Portfolio Construction</CardTitle>
-          <p className="text-muted-foreground">
-            Build your custom investment portfolio with {capital.toLocaleString()} SEK
-          </p>
-          <div className="flex items-center justify-center gap-2 mt-2">
-            <Shield className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
-              Risk Profile: {getRiskProfileDisplay()}
-            </span>
-          </div>
-        </CardHeader>
-        
-        <CardContent>
+    <StepShell
+      width="wide"
+      icon={<TrendingUp />}
+      title="Enhanced Portfolio Construction"
+      description={`Build your custom investment portfolio with ${formatSEK(capital)}`}
+      chips={
+        <>
+          <ContextChip label="Risk profile" value={getRiskProfileDisplay()} />
+          <ContextChip label="Capital" value={formatSEK(capital)} />
+          {selectedStocks.length > 0 && <ContextChip label="Holdings" value={selectedStocks.length} />}
+        </>
+      }
+      footer={
+        <>
+          <Button variant="outline" onClick={onPrev}>
+            <ArrowLeft className="h-4 w-4" />
+            Previous
+          </Button>
+          <Button
+            onClick={handleNext}
+            disabled={!portfolioValidation.canProceed}
+          >
+            {portfolioValidation.canProceed ? (
+              <>
+                {continueLabel}
+                <ArrowRight className="h-4 w-4" />
+              </>
+            ) : (
+              <>
+                Need 3+ Stocks
+                <AlertTriangle className="h-4 w-4" />
+              </>
+            )}
+          </Button>
+        </>
+      }
+    >
           <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "mini-lesson" | "recommendations" | "full-customization" | "dynamic-generation")}>
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
               <TabsTrigger value="mini-lesson" className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4" />
                 Mini-Lesson
@@ -1710,6 +1744,25 @@ export const StockSelection = ({
                 <Star className="h-4 w-4" />
                 Recommendations
               </TabsTrigger>
+              {hasSelectedPortfolio ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    {/* span wrapper so the tooltip works on a disabled trigger */}
+                    <span className="flex" tabIndex={0}>
+                      <TabsTrigger value="dynamic-generation" disabled className="flex w-full items-center gap-2">
+                        <Zap className="h-4 w-4" />
+                        Advanced
+                      </TabsTrigger>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Available before selecting a portfolio</TooltipContent>
+                </Tooltip>
+              ) : (
+                <TabsTrigger value="dynamic-generation" className="flex items-center gap-2">
+                  <Zap className="h-4 w-4" />
+                  Advanced
+                </TabsTrigger>
+              )}
               <TabsTrigger value="full-customization" className="flex items-center gap-2">
                 <BarChart3 className="h-4 w-4" />
                 Visual Charts
@@ -2041,123 +2094,36 @@ export const StockSelection = ({
 
             {/* Recommendations Tab */}
             <TabsContent value="recommendations" className="space-y-4">
-              <div className="text-center mb-4">
-                <h3 className="text-lg font-semibold mb-1">Portfolio Recommendations</h3>
-                <p className="text-xs text-muted-foreground">
-                  Personalized recommendations optimized for your {getRiskProfileDisplay().toLowerCase()} risk profile using live market data
-                </p>
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-semibold text-foreground">Portfolio Recommendations</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Personalized recommendations optimized for your {getRiskProfileDisplay().toLowerCase()} risk profile using live market data
+                  </p>
+                </div>
+                {!isLoadingRecommendations && (
+                  dynamicRecommendations.length > 0
+                    ? <ProvenanceBadge kind="live" title="Generated from live market data" />
+                    : <ProvenanceBadge kind="fallback" title="Backend recommendations unavailable; showing built-in template portfolios" />
+                )}
               </div>
 
               {isLoadingRecommendations ? (
-                <div className="text-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
-                  <p className="mt-2 text-muted-foreground">Generating personalized recommendations...</p>
-                </div>
+                <LoadingState message="Generating personalized recommendations..." />
               ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {(dynamicRecommendations.length > 0 ? dynamicRecommendations : recommendations).map((recommendation, index) => (
-                  <Card 
-                    key={index} 
-                    className={`relative overflow-hidden transition-all duration-200 cursor-pointer ${
-                      selectedPortfolioIndex === index 
-                        ? 'ring-2 ring-primary shadow-lg scale-105' 
-                        : 'hover:shadow-md'
-                    }`}
-                    onClick={() => acceptRecommendation(recommendation, index)}
-                  >
-                    {/* Selection indicator */}
-                    {selectedPortfolioIndex === index && (
-                      <div className="absolute top-2 right-2 z-10">
-                        <Badge variant="default" className="bg-green-600 text-xs">
-                          <CheckCircle className="h-3 w-3 mr-1" />
-                          Selected
-                        </Badge>
-                      </div>
-                    )}
-                    
-                    <CardHeader className="pb-3">
-                      <div className="flex items-center justify-between">
-                        <CardTitle className="text-base">{recommendation.name}</CardTitle>
-                        <Badge variant={index === 0 ? "default" : "secondary"} className="text-xs">
-                          {index === 0 ? "Top Pick" : "Alt " + (index + 1)}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">{recommendation.description}</p>
-                    </CardHeader>
-                    <CardContent className="space-y-3 pt-0">
-                      <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div>
-                          <div className="text-muted-foreground mb-0.5">Expected Return</div>
-                          <div className="font-semibold text-green-600">
-                            {(recommendation.expectedReturn * 100).toFixed(1)}%
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-muted-foreground mb-0.5">Risk Level</div>
-                          <div className="font-semibold text-orange-600">
-                            {(recommendation.risk * 100).toFixed(1)}%
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div>
-                        <div className="flex justify-between text-xs mb-1">
-                          <span>Diversification Score</span>
-                          <span>{recommendation.diversificationScore}%</span>
-                        </div>
-                        <Progress value={recommendation.diversificationScore} className="h-1.5" />
-                      </div>
-
-                      {/* Enhanced portfolio information */}
-                      <div className="space-y-1.5">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-muted-foreground">Total Allocation:</span>
-                          <span className="font-medium">100%</span>
-                        </div>
-                        <div className="flex justify-between text-xs">
-                          <span className="text-muted-foreground">Number of Assets:</span>
-                          <span className="font-medium">{recommendation.allocations.length}</span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 pt-1 border-t border-border/30">
-                        <div className="text-xs font-medium mb-1">Allocations:</div>
-                        {recommendation.allocations.slice(0, 3).map((allocation, idx) => (
-                          <div key={idx} className="flex justify-between text-xs">
-                            <span className="text-muted-foreground">{allocation.symbol}</span>
-                            <span className="font-medium">{allocation.allocation}%</span>
-                          </div>
-                        ))}
-                        {recommendation.allocations.length > 3 && (
-                          <div className="text-xs text-muted-foreground">
-                            +{recommendation.allocations.length - 3} more stocks
-                          </div>
-                        )}
-                      </div>
-
-                      <Button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          acceptRecommendation(recommendation, index);
-                        }}
-                        className="w-full text-xs h-8"
-                        variant={selectedPortfolioIndex === index ? "default" : "outline"}
-                        size="sm"
-                      >
-                        {selectedPortfolioIndex === index ? (
-                          <>
-                            <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
-                            Selected
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
-                            Use This Portfolio
-                          </>
-                        )}
-                      </Button>
-                    </CardContent>
-                  </Card>
+                  <PortfolioCard
+                    key={index}
+                    variant="recommendation"
+                    title={recommendation.name}
+                    description={recommendation.description}
+                    badge={{ label: index === 0 ? "Top Pick" : "Alt " + (index + 1), emphasis: index === 0 }}
+                    metrics={recommendation}
+                    allocations={recommendation.allocations}
+                    selected={selectedPortfolioIndex === index}
+                    onSelect={() => acceptRecommendation(recommendation, index)}
+                  />
                 ))}
               </div>
               )}
@@ -2169,7 +2135,7 @@ export const StockSelection = ({
                     variant="outline"
                     size="sm"
                     onClick={() => setActiveTab('dynamic-generation')}
-                    className="flex items-center gap-1.5 mx-auto text-xs h-8"
+                    className="mx-auto"
                   >
                     <Zap className="h-3.5 w-3.5" />
                     Advanced Options
@@ -2221,11 +2187,11 @@ export const StockSelection = ({
                           {searchResults.map((stock) => (
                             <div
                               key={stock.symbol}
-                              className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50"
+                              className="flex items-center justify-between p-3 border rounded-lg bg-card hover:bg-muted/50"
                             >
                               <div>
-                                <div className="font-medium">{stock.symbol}</div>
-                                <div className="text-sm text-gray-600">{stock.shortname}</div>
+                                <div className="font-medium text-foreground">{stock.symbol}</div>
+                                <div className="text-sm text-muted-foreground">{stock.shortname}</div>
                               </div>
                               <Button
                                 onClick={() => addStock(stock)}
@@ -2251,142 +2217,32 @@ export const StockSelection = ({
                       </div>
 
                       {/* Portfolio Overview - Moved here, below Selected Assets */}
-                      <div className={`border rounded-lg p-3 ${totalAllocation > 100 ? 'bg-red-50 border-red-200' : 'bg-muted/30'}`}>
+                      <div className={`border rounded-lg p-3 ${totalAllocation > 100 ? 'bg-loss/5 border-loss/30' : 'bg-muted/30'}`}>
                         <div className="grid grid-cols-3 gap-3 text-center">
                           <div>
-                            <div className="text-xl font-bold text-primary">{selectedStocks.length}</div>
+                            <div className="tabular text-xl font-semibold text-foreground">{selectedStocks.length}</div>
                             <div className="text-xs text-muted-foreground">Stocks</div>
                           </div>
                           <div>
-                            <div className={`text-xl font-bold ${totalAllocation > 100 ? 'text-red-600' : 'text-green-600'}`}>
+                            <div className={`tabular text-xl font-semibold ${totalAllocation > 100 ? 'text-loss' : 'text-gain'}`}>
                               {totalAllocation.toFixed(1)}%
                             </div>
                             <div className="text-xs text-muted-foreground">Total Allocation</div>
                           </div>
                           <div>
-                            <div className={`text-xl font-bold ${totalAllocation > 100 ? 'text-red-600' : 'text-green-600'}`}>
+                            <div className={`text-xl font-semibold ${totalAllocation > 100 ? 'text-loss' : 'text-gain'}`}>
                               {totalAllocation > 100 ? '✗' : '✓'}
                             </div>
                             <div className="text-xs text-muted-foreground">Status</div>
                           </div>
                         </div>
-                        <div className={`mt-2 text-center text-xs ${totalAllocation > 100 ? 'text-red-600 font-medium' : 'text-muted-foreground'}`}>
+                        <div className={`mt-2 text-center text-xs ${totalAllocation > 100 ? 'text-loss font-medium' : 'text-muted-foreground'}`}>
                           Total Allocation: {totalAllocation.toFixed(1)}%
                         </div>
                       </div>
 
                       {/* Allocation Outcome Warnings - Only in Selected Assets section */}
-                      {(() => {
-                        if (totalAllocation > 100) {
-                          return (
-                            <div className="mt-3 bg-red-100 border border-red-300 rounded-lg p-3">
-                              <div className="flex items-center gap-2 text-red-800">
-                                <AlertTriangle className="h-4 w-4" />
-                                <span className="text-sm font-medium">Over-Allocation Warning</span>
-                              </div>
-                              <p className="text-sm text-red-700 mt-1">
-                                Oops—your allocation exceeds 100%. Adjust the weights so your portfolio stays balanced.
-                              </p>
-                            </div>
-                          );
-                        } else if (totalAllocation === 0) {
-                          return (
-                            <div className="mt-3 bg-blue-100 border border-blue-300 rounded-lg p-3">
-                              <div className="flex items-center gap-2 text-blue-800">
-                                <Info className="h-4 w-4" />
-                                <span className="text-sm font-medium">No Allocations Yet</span>
-                              </div>
-                              <p className="text-sm text-blue-700 mt-1">
-                                No allocations yet. Assign your weights so they sum to 100% before moving on.
-                              </p>
-                            </div>
-                          );
-                        } else if (totalAllocation < 85) {
-                          return (
-                            <div className="mt-3 bg-red-100 border border-red-300 rounded-lg p-3">
-                              <div className="flex items-center gap-2 text-red-800">
-                                <AlertTriangle className="h-4 w-4" />
-                                <span className="text-sm font-medium">Insufficient Allocation</span>
-                              </div>
-                              <p className="text-sm text-red-700 mt-1">
-                                You need at least 85% allocation to proceed. Currently at {totalAllocation.toFixed(1)}%. 
-                                Increase your allocations or add more assets to continue.
-                              </p>
-                            </div>
-                          );
-                        } else if (totalAllocation >= 85 && totalAllocation < 90) {
-                          // Check if this is a strategic cash allocation
-                          const cashPercentage = 100 - totalAllocation;
-                          if (cashPercentage >= 10 && cashPercentage <= 15) {
-                            // Strategic cash allocation - show encouraging message with random text
-                            const randomTexts = [
-                              `Great job—you're confidently deployed ${totalAllocation.toFixed(1)}% of your portfolio. Keeping ${cashPercentage.toFixed(1)}% in cash gives you flexibility for opportunities or unexpected needs.`,
-                              `Solid allocation! With ${totalAllocation.toFixed(1)}% invested and ${cashPercentage.toFixed(1)}% in cash, you're well-positioned to act fast on opportunities while staying balanced.`,
-                              `You're nearly fully allocated. Reserving ${cashPercentage.toFixed(1)}% in cash means you're ready to seize chances when they arise, without overextending your investments.`
-                            ];
-                            const randomIndex = Math.floor(Math.random() * randomTexts.length);
-                            
-                            return (
-                              <div className="mt-3 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                                <div className="flex items-center gap-2 text-emerald-800">
-                                  <CheckCircle className="h-4 w-4" />
-                                  <span className="text-sm font-medium">Smart Allocation Strategy!</span>
-                                </div>
-                                <p className="text-sm text-emerald-700 mt-1">
-                                  {randomTexts[randomIndex]}
-                                </p>
-                              </div>
-                            );
-                          } else {
-                            // Regular under-allocation notice
-                            return (
-                              <div className="mt-3 bg-amber-100 border border-amber-300 rounded-lg p-3">
-                                <div className="flex items-center gap-2 text-amber-800">
-                                  <AlertTriangle className="h-4 w-4" />
-                                  <span className="text-sm font-medium">Under-Allocation Notice</span>
-                                </div>
-                                <p className="text-sm text-amber-700 mt-1">
-                                  Heads-up: your allocations don't sum to 100%. You may want to allocate remaining funds or keep cash deliberately.
-                                </p>
-                              </div>
-                            );
-                          }
-                        } else if (totalAllocation >= 90 && totalAllocation < 100) {
-                          // For allocations 90-99%, always show encouraging message since user can proceed
-                          const cashPercentage = 100 - totalAllocation;
-                          const randomTexts = [
-                            `Great job—you're confidently deployed ${totalAllocation.toFixed(1)}% of your portfolio. Keeping ${cashPercentage.toFixed(1)}% in cash gives you flexibility for opportunities or unexpected needs.`,
-                            `Solid allocation! With ${totalAllocation.toFixed(1)}% invested and ${cashPercentage.toFixed(1)}% in cash, you're well-positioned to act fast on opportunities while staying balanced.`,
-                            `You're nearly fully allocated. Reserving ${cashPercentage.toFixed(1)}% in cash means you're ready to seize chances when they arise, without overextending your investments.`
-                          ];
-                          const randomIndex = Math.floor(Math.random() * randomTexts.length);
-                          
-                          return (
-                            <div className="mt-3 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                              <div className="flex items-center gap-2 text-emerald-800">
-                                <CheckCircle className="h-4 w-4" />
-                                <span className="text-sm font-medium">Smart Allocation Strategy!</span>
-                              </div>
-                              <p className="text-sm text-emerald-700 mt-1">
-                                {randomTexts[randomIndex]}
-                              </p>
-                            </div>
-                          );
-                        } else if (Math.abs(totalAllocation - 100) < 0.1) {
-                          return (
-                            <div className="mt-3 bg-green-100 border border-green-300 rounded-lg p-3">
-                              <div className="flex items-center gap-2 text-green-800">
-                                <CheckCircle className="h-4 w-4" />
-                                <span className="text-sm font-medium">Perfect Allocation!</span>
-                              </div>
-                              <p className="text-sm text-green-700 mt-1">
-                                Great job! Your portfolio is perfectly balanced at 100%. You're ready to proceed.
-                              </p>
-                            </div>
-                          );
-                        }
-                        return null;
-                      })()}
+                      <AllocationStatus totalAllocation={totalAllocation} />
                       
 
                     </div>
@@ -2409,9 +2265,9 @@ export const StockSelection = ({
                     {showWeightEditor && (
                       <div className="space-y-3">
                         {selectedStocks.map((stock, index) => (
-                          <div key={stock.symbol} className="flex items-center gap-3">
-                            <div className="flex-1">
-                              <div className="font-medium">{stock.symbol}</div>
+                          <div key={stock.symbol} className="flex items-center gap-3 rounded-md border bg-card px-3 py-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="font-medium text-foreground">{stock.symbol}</div>
                               <div className="text-sm text-muted-foreground">{stock.name || stock.symbol}</div>
                             </div>
                             <div className="flex items-center gap-2">
@@ -2437,7 +2293,8 @@ export const StockSelection = ({
                                     updateAllocation(stock.symbol, 0);
                                   }
                                 }}
-                                className={`w-20 text-center ${stock.allocation > 100 ? 'border-red-500 bg-red-50' : ''}`}
+                                className={`tabular w-20 text-right ${stock.allocation > 100 ? 'border-loss bg-loss/5' : ''}`}
+                                aria-label={`${stock.symbol} weight in percent`}
                                 min="0"
                                 max="100"
                                 step="0.1"
@@ -2448,7 +2305,8 @@ export const StockSelection = ({
                             <Button
                               onClick={() => removeStock(stock.symbol)}
                               size="sm"
-                              variant="destructive"
+                              variant="ghost"
+                              className="text-destructive hover:text-destructive"
                             >
                               Remove
                             </Button>
@@ -2457,15 +2315,9 @@ export const StockSelection = ({
                         
                         {/* Allocation Warning */}
                         {selectedStocks.some(stock => stock.allocation > 100) && (
-                          <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                            <div className="flex items-center gap-2 text-red-800">
-                              <AlertTriangle className="h-4 w-4" />
-                              <span className="text-sm font-medium">Allocation Warning</span>
-                            </div>
-                            <p className="text-sm text-red-700 mt-1">
-                              Some stocks have allocations exceeding 100%. Please adjust weights to ensure total allocation equals 100%.
-                            </p>
-                          </div>
+                          <InlineAlert tone="loss" title="Allocation Warning">
+                            Some stocks have allocations exceeding 100%. Please adjust weights to ensure total allocation equals 100%.
+                          </InlineAlert>
                         )}
                         
                         <div className="flex justify-end">
@@ -2486,13 +2338,13 @@ export const StockSelection = ({
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-muted-foreground">Minimum 3 stocks</span>
-                          <span className={selectedStocks.length >= 3 ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>
+                          <span className={selectedStocks.length >= 3 ? 'text-gain font-medium' : 'text-loss font-medium'}>
                             {selectedStocks.length >= 3 ? '✓' : '✗'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-muted-foreground">Total allocation = 100%</span>
-                          <span className={Math.abs(totalAllocation - 100) < 0.1 ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>
+                          <span className={Math.abs(totalAllocation - 100) < 0.1 ? 'text-gain font-medium' : 'text-loss font-medium'}>
                             {Math.abs(totalAllocation - 100) < 0.1 ? '✓' : '✗'}
                           </span>
                         </div>
@@ -2504,87 +2356,50 @@ export const StockSelection = ({
 
               {/* Portfolio Metrics Section - Enhanced UX Design */}
               {hasSelectedPortfolio && selectedStocks.length > 0 && activeTab === 'recommendations' && (
-                <Card className="bg-gradient-to-br from-slate-50 to-blue-50 border-0 shadow-lg">
+                <Card>
                   <CardHeader className="pb-4">
-                    <CardTitle className="text-xl flex items-center gap-3 text-slate-800">
-                      <BarChart3 className="h-6 w-6 text-blue-600" />
+                    <CardTitle className="text-lg flex items-center gap-2 text-foreground">
+                      <BarChart3 className="h-5 w-5 text-muted-foreground" />
                       Your Portfolio Performance
-                      {isLoadingMetrics && (
-                        <div className="ml-2">
-                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                        </div>
-                      )}
+                      {isLoadingMetrics && <Loader2 className="ml-1 h-4 w-4 animate-spin text-primary" aria-hidden="true" />}
                     </CardTitle>
-                    <p className="text-slate-600">
+                    <p className="text-sm text-muted-foreground">
                       {isLoadingMetrics ? 'Calculating metrics...' : 'Real-time metrics based on your current allocation and market data'}
                     </p>
                   </CardHeader>
                   <CardContent>
                     {isLoadingMetrics ? (
-                      <div className="flex items-center justify-center py-8">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                        <span className="ml-3 text-slate-600">Calculating portfolio metrics...</span>
-                      </div>
+                      <LoadingState message="Calculating portfolio metrics..." className="py-8" />
                     ) : portfolioMetrics ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      {/* Expected Return */}
-                      <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-emerald-50 to-emerald-100 p-6 border border-emerald-200">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-emerald-200 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                        <div className="relative z-10">
-                          <div className="flex items-center gap-2 mb-2">
-                            <TrendingUp className="h-5 w-5 text-emerald-600" />
-                            <span className="text-sm font-medium text-emerald-700">Expected Return</span>
-                          </div>
-                          <div className="text-3xl font-bold text-emerald-800 mb-1">
-                            {(portfolioMetrics.expectedReturn * 100).toFixed(1)}%
-                          </div>
-                          <div className="text-xs text-emerald-600">
-                            Annualized projection
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Risk Level */}
-                      <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-amber-50 to-amber-100 p-6 border border-amber-200">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-amber-200 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                        <div className="relative z-10">
-                          <div className="flex items-center gap-2 mb-2">
-                            <Shield className="h-5 w-5 text-amber-600" />
-                            <span className="text-sm font-medium text-amber-700">Risk Level</span>
-                          </div>
-                          <div className="text-3xl font-bold text-amber-800 mb-1">
-                            {(portfolioMetrics.risk * 100).toFixed(1)}%
-                          </div>
-                          <div className="text-xs text-amber-600">
-                            Volatility measure
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Diversification Score */}
-                      <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-violet-50 to-violet-100 p-6 border border-violet-200">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-violet-200 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                        <div className="relative z-10">
-                          <div className="flex items-center gap-2 mb-2">
-                            <PieChart className="h-5 w-5 text-violet-600" />
-                            <span className="text-sm font-medium text-violet-700">Diversification</span>
-                          </div>
-                          <div className="text-3xl font-bold text-violet-800 mb-1">
-                            {portfolioMetrics.diversificationScore}%
-                          </div>
-                          <div className="text-xs text-violet-600">
-                            Portfolio balance
-                          </div>
-                        </div>
-                      </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <StatCard
+                        label="Expected Return"
+                        icon={<TrendingUp />}
+                        value={`${(portfolioMetrics.expectedReturn * 100).toFixed(1)}%`}
+                        caption="Annualized projection"
+                        tone={portfolioMetrics.expectedReturn < 0 ? 'loss' : 'gain'}
+                        size="lg"
+                      />
+                      <StatCard
+                        label="Risk Level"
+                        icon={<Shield />}
+                        value={`${(portfolioMetrics.risk * 100).toFixed(1)}%`}
+                        caption="Volatility measure"
+                        size="lg"
+                      />
+                      <StatCard
+                        label="Diversification"
+                        icon={<PieChart />}
+                        value={`${portfolioMetrics.diversificationScore}%`}
+                        caption="Portfolio balance"
+                        size="lg"
+                      />
                     </div>
                     ) : (
-                      <div className="flex items-center justify-center py-8">
-                        <div className="text-center">
-                          <div className="text-slate-500 mb-2">No metrics available</div>
-                          <div className="text-sm text-slate-400">Please wait for calculation to complete</div>
+                      <div className="py-8 text-center">
+                        <div className="text-muted-foreground mb-1">No metrics available</div>
+                        <div className="text-sm text-muted-foreground">Please wait for calculation to complete</div>
                       </div>
-                    </div>
                     )}
                   </CardContent>
                 </Card>
@@ -2593,9 +2408,9 @@ export const StockSelection = ({
 
             {/* Visual Charts Tab */}
             <TabsContent value="full-customization" className="space-y-4">
-              <div className="text-center mb-4">
-                <h3 className="text-lg font-semibold mb-1">Visual Charts & Analysis</h3>
-                <p className="text-xs text-muted-foreground">
+              <div className="mb-4">
+                <h3 className="text-lg font-semibold text-foreground">Visual Charts & Analysis</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
                   Interactive visual analytics synchronized with your selected portfolio and benchmarks
                 </p>
               </div>
@@ -2912,41 +2727,8 @@ export const StockSelection = ({
 
           {/* Success Message Display */}
           {successMessage && (
-            <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
-              <div className="flex items-center gap-2 text-green-800">
-                <CheckCircle className="h-5 w-5" />
-                <span className="font-medium">{successMessage}</span>
-              </div>
-            </div>
+            <InlineAlert tone="gain" title={successMessage} />
           )}
-
-          {/* Navigation */}
-          <div className="flex justify-between pt-6">
-            <Button variant="outline" onClick={onPrev}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Previous
-            </Button>
-            <Button 
-              onClick={handleNext}
-              disabled={!portfolioValidation.canProceed}
-              className={portfolioValidation.canProceed ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-300 cursor-not-allowed'}
-            >
-              {portfolioValidation.canProceed ? (
-                <>
-                  Continue
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </>
-              ) : (
-                <>
-                  Need 3+ Stocks
-                  <AlertTriangle className="ml-2 h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </div>
-
-        </CardContent>
-      </Card>
-    </div>
+    </StepShell>
   );
 };
