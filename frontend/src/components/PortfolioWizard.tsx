@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -147,9 +147,17 @@ export const PortfolioWizard = () => {
     }
   };
 
-  const updateWizardData = (data: Partial<WizardData>) => {
+  const updateWizardData = useCallback((data: Partial<WizardData>) => {
     setWizardData(prev => ({ ...prev, ...data }));
-  };
+  }, []);
+
+  // Stable callbacks: StockSelection lists onMetricsUpdate as an effect dependency,
+  // so a new function identity per render would re-run the effect in a loop
+  const handleProfileUpdate = useCallback((riskProfile: RiskProfile) => updateWizardData({ riskProfile }), [updateWizardData]);
+  const handleCapitalUpdate = useCallback((capital: number) => updateWizardData({ capital }), [updateWizardData]);
+  const handleStocksUpdate = useCallback((selectedStocks: PortfolioAllocation[]) => updateWizardData({ selectedStocks }), [updateWizardData]);
+  const handleMetricsUpdate = useCallback((portfolioMetrics: PortfolioMetrics | null) => updateWizardData({ portfolioMetrics }), [updateWizardData]);
+  const handlePortfolioSelection = useCallback((selectedPortfolio: SelectedPortfolioData) => updateWizardData({ selectedPortfolio }), [updateWizardData]);
 
   const renderStep = () => {
     switch (STEPS[currentStep].id) {
@@ -160,7 +168,7 @@ export const PortfolioWizard = () => {
           <RiskProfiler
             onNext={nextStep}
             onPrev={prevStep}
-            onProfileUpdate={(profile) => updateWizardData({ riskProfile: profile })}
+            onProfileUpdate={handleProfileUpdate}
             currentProfile={wizardData.riskProfile}
           />
         );
@@ -169,7 +177,7 @@ export const PortfolioWizard = () => {
           <CapitalInput
             onNext={nextStep}
             onPrev={prevStep}
-            onCapitalUpdate={(capital) => updateWizardData({ capital })}
+            onCapitalUpdate={handleCapitalUpdate}
             currentCapital={wizardData.capital}
           />
         );
@@ -178,8 +186,8 @@ export const PortfolioWizard = () => {
           <StockSelection
             onNext={nextStep}
             onPrev={prevStep}
-            onStocksUpdate={(selectedStocks) => updateWizardData({ selectedStocks })}
-            onMetricsUpdate={(metrics) => updateWizardData({ portfolioMetrics: metrics })}
+            onStocksUpdate={handleStocksUpdate}
+            onMetricsUpdate={handleMetricsUpdate}
             selectedStocks={wizardData.selectedStocks}
             riskProfile={wizardData.riskProfile || 'moderate'}
             capital={wizardData.capital}
@@ -194,9 +202,7 @@ export const PortfolioWizard = () => {
             riskProfile={wizardData.riskProfile || 'moderate'}
             capital={wizardData.capital}
             portfolioMetrics={wizardData.portfolioMetrics}
-            onPortfolioSelection={(portfolio) => {
-              updateWizardData({ selectedPortfolio: portfolio });
-            }}
+            onPortfolioSelection={handlePortfolioSelection}
           />
         );
       case 'stress-test':
