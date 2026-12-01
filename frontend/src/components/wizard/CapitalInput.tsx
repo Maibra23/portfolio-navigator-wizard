@@ -45,7 +45,7 @@ export const CapitalInput = ({ onNext, onPrev, onCapitalUpdate, currentCapital }
     <div className="max-w-2xl mx-auto">
       <Card className="shadow-card">
         <CardHeader className="text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-primary flex items-center justify-center">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary flex items-center justify-center">
             <DollarSign className="h-8 w-8 text-white" />
           </div>
           <CardTitle className="text-2xl">Investment Capital</CardTitle>

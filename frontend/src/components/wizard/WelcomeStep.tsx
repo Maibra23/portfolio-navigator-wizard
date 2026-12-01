@@ -42,9 +42,9 @@ export const WelcomeStep = ({ onNext }: WelcomeStepProps) => {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Card className="shadow-elegant">
+      <Card className="shadow-card">
         <CardHeader className="text-center pb-6">
-          <div className="w-16 h-16 bg-gradient-primary rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto mb-4">
             <TrendingUp className="h-8 w-8 text-primary-foreground" />
           </div>
           <CardTitle className="text-3xl mb-4">Welcome to Portfolio Wizard</CardTitle>
@@ -97,7 +97,7 @@ export const WelcomeStep = ({ onNext }: WelcomeStepProps) => {
             <Button 
               onClick={onNext} 
               size="lg" 
-              className="bg-gradient-primary hover:opacity-90 transition-opacity"
+              className="bg-primary hover:bg-primary/90"
             >
               Start Building Your Portfolio
               <ArrowRight className="ml-2 h-5 w-5" />

@@ -2246,7 +2246,7 @@ export const PortfolioOptimization = ({
     <div className="max-w-6xl mx-auto p-6">
       <Card>
         <CardHeader className="text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-primary flex items-center justify-center">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary flex items-center justify-center">
             <BarChart3 className="h-8 w-8 text-white" />
           </div>
           <CardTitle className="text-2xl">Portfolio Optimization</CardTitle>

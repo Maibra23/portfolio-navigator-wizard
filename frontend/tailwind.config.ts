@@ -27,8 +27,7 @@ export default {
 				foreground: 'hsl(var(--foreground))',
 				primary: {
 					DEFAULT: 'hsl(var(--primary))',
-					foreground: 'hsl(var(--primary-foreground))',
-					glow: 'hsl(var(--primary-glow))'
+					foreground: 'hsl(var(--primary-foreground))'
 				},
 				secondary: {
 					DEFAULT: 'hsl(var(--secondary))',
@@ -44,8 +43,7 @@ export default {
 				},
 				accent: {
 					DEFAULT: 'hsl(var(--accent))',
-					foreground: 'hsl(var(--accent-foreground))',
-					glow: 'hsl(var(--accent-glow))'
+					foreground: 'hsl(var(--accent-foreground))'
 				},
 				popover: {
 					DEFAULT: 'hsl(var(--popover))',
@@ -54,6 +52,24 @@ export default {
 				card: {
 					DEFAULT: 'hsl(var(--card))',
 					foreground: 'hsl(var(--card-foreground))'
+				},
+				surface: 'hsl(var(--surface))',
+				gain: { DEFAULT: 'hsl(var(--gain))', foreground: 'hsl(var(--gain-foreground))' },
+				loss: { DEFAULT: 'hsl(var(--loss))', foreground: 'hsl(var(--loss-foreground))' },
+				warning: { DEFAULT: 'hsl(var(--warning))', foreground: 'hsl(var(--warning-foreground))' },
+				info: { DEFAULT: 'hsl(var(--info))', foreground: 'hsl(var(--info-foreground))' },
+				risk: {
+					1: 'hsl(var(--risk-1))',
+					2: 'hsl(var(--risk-2))',
+					3: 'hsl(var(--risk-3))',
+					4: 'hsl(var(--risk-4))',
+					5: 'hsl(var(--risk-5))'
+				},
+				chart: {
+					canvas: 'hsl(var(--chart-canvas))',
+					grid: 'hsl(var(--chart-grid))',
+					axis: 'hsl(var(--chart-axis))',
+					text: 'hsl(var(--chart-text))'
 				},
 				conservative: 'hsl(var(--conservative))',
 				moderate: 'hsl(var(--moderate))',
@@ -74,13 +90,10 @@ export default {
 				md: 'calc(var(--radius) - 2px)',
 				sm: 'calc(var(--radius) - 4px)'
 			},
-			backgroundImage: {
-				'gradient-primary': 'var(--gradient-primary)',
-				'gradient-accent': 'var(--gradient-accent)',
-				'gradient-bg': 'var(--gradient-bg)'
+			fontFamily: {
+				sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
 			},
 			boxShadow: {
-				'elegant': 'var(--shadow-elegant)',
 				'card': 'var(--shadow-card)'
 			},
 			keyframes: {

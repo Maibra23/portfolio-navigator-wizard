@@ -726,7 +726,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
     
     return (
       <div className="max-w-2xl mx-auto">
-        <Card className="shadow-elegant">
+        <Card className="shadow-card">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl mb-2">Investment Profile Screening</CardTitle>
             <p className="text-muted-foreground">
@@ -810,7 +810,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
               <Button 
                 onClick={handleScreeningComplete} 
                 disabled={!isComplete}
-                className="bg-gradient-primary hover:opacity-90 disabled:opacity-50"
+                className="bg-primary hover:bg-primary/90 disabled:opacity-50"
               >
                 Start Risk Assessment
                 <ArrowRight className="ml-2 h-4 w-4" />
@@ -832,7 +832,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
     if (showFeedback && isUnder19) {
       return (
         <div className="max-w-2xl mx-auto">
-          <Card className="shadow-elegant bg-gradient-to-r from-green-50 to-blue-50 border-2 border-green-200">
+          <Card className="shadow-card bg-gradient-to-r from-green-50 to-blue-50 border-2 border-green-200">
             <CardContent className="text-center py-12">
               <div className="text-6xl mb-4">✨</div>
               <h3 className="text-xl font-bold mb-4 text-green-700">Your Choice!</h3>
@@ -848,7 +848,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
     
     return (
       <div className="max-w-2xl mx-auto">
-        <Card className="shadow-elegant">
+        <Card className="shadow-card">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl mb-2">
               {isUnder19 ? 'Your Adventure Continues!' : 'Risk Assessment'}
@@ -948,7 +948,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
                 <Button 
                   onClick={() => handleAnswerSubmit(answers[currentQuestion.id] || 1)}
                   disabled={!answers[currentQuestion.id]}
-                  className="bg-gradient-primary hover:opacity-90 disabled:opacity-50"
+                  className="bg-primary hover:bg-primary/90 disabled:opacity-50"
                 >
                   {currentQuestionIndex === selectedQuestions.length - 1 ? 'Calculate Profile' : 'Next Question'}
                   <ArrowRight className="ml-2 h-4 w-4" />
@@ -970,7 +970,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
 
     return (
       <div className="max-w-2xl mx-auto">
-        <Card className="shadow-elegant">
+        <Card className="shadow-card">
           <CardHeader className="text-center">
             <div 
               className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4"
@@ -1022,7 +1022,7 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Retake Assessment
               </Button>
-              <Button onClick={onNext} className="bg-gradient-primary hover:opacity-90">
+              <Button onClick={onNext} className="bg-primary hover:bg-primary/90">
                 Continue to Capital Input
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
