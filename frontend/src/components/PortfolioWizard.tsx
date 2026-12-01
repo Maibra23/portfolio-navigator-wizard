@@ -1,7 +1,17 @@
-import { useState } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
+import { useEffect, useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, TrendingUp, Shield, DollarSign, Info, BarChart3 } from 'lucide-react';
+import { ArrowRight, TrendingUp, Shield, DollarSign, Info, BarChart3, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { WelcomeStep } from './wizard/WelcomeStep';
 import { RiskProfiler } from './wizard/RiskProfiler';
@@ -60,15 +70,63 @@ const STEPS = [
 // Data-heavy steps get the wide content container; forms stay narrow
 const WIDE_STEPS = new Set(['stocks', 'optimization', 'stress-test']);
 
+const STORAGE_KEY = 'pnw:wizard:v1';
+
+const EMPTY_WIZARD_DATA: WizardData = {
+  riskProfile: null,
+  capital: 0,
+  selectedStocks: [],
+  portfolioMetrics: null,
+  selectedPortfolio: null,
+};
+
+// Restores {currentStep, wizardData} from sessionStorage; ignores anything that doesn't match the expected shape
+const loadPersisted = (): { currentStep: number; wizardData: WizardData } | null => {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const step = parsed?.currentStep;
+    const data = parsed?.wizardData;
+    if (
+      !Number.isInteger(step) || step < 0 || step >= STEPS.length ||
+      !data || typeof data !== 'object' ||
+      typeof data.capital !== 'number' ||
+      !Array.isArray(data.selectedStocks)
+    ) {
+      return null;
+    }
+    return {
+      currentStep: step,
+      wizardData: { ...EMPTY_WIZARD_DATA, ...data },
+    };
+  } catch {
+    return null;
+  }
+};
+
 export const PortfolioWizard = () => {
-  const [currentStep, setCurrentStep] = useState(0);
-  const [wizardData, setWizardData] = useState<WizardData>({
-    riskProfile: null,
-    capital: 0,
-    selectedStocks: [],
-    portfolioMetrics: null,
-    selectedPortfolio: null,
-  });
+  const [initial] = useState(loadPersisted);
+  const [currentStep, setCurrentStep] = useState(initial?.currentStep ?? 0);
+  const [wizardData, setWizardData] = useState<WizardData>(initial?.wizardData ?? EMPTY_WIZARD_DATA);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ currentStep, wizardData }));
+    } catch {
+      // Storage unavailable (private mode / quota) — persistence is best-effort
+    }
+  }, [currentStep, wizardData]);
+
+  const startOver = () => {
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setWizardData(EMPTY_WIZARD_DATA);
+    setCurrentStep(0);
+  };
 
   const nextStep = () => {
     if (currentStep < STEPS.length - 1) {
@@ -183,12 +241,36 @@ export const PortfolioWizard = () => {
         </Button>
       }
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
-        <WizardStepper
-          steps={STEPS}
-          currentIndex={currentStep}
-          onStepClick={goToStep}
-        />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 flex items-center gap-4">
+        <div className="flex-1 min-w-0">
+          <WizardStepper
+            steps={STEPS}
+            currentIndex={currentStep}
+            onStepClick={goToStep}
+          />
+        </div>
+        {currentStep > 0 && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" aria-label="Start over">
+                <RotateCcw className="h-4 w-4" />
+                <span className="hidden sm:inline">Start over</span>
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Start over?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This clears your risk profile, capital, selected stocks and optimization choices, and returns you to the Welcome step.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={startOver}>Start over</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
 
       {/* Main Wizard Content */}
