@@ -50,6 +50,49 @@ import {
 } from 'lucide-react';
 
 
+type HistogramPoint = { return_pct: number; frequency: number };
+
+/**
+ * Puts several return histograms on one shared return axis so Recharts can
+ * hover them together. Recharts tracks the active point by array index, so
+ * series with their own data arrays (different bins) would each highlight a
+ * different return. Each series is linearly interpolated at every x in the
+ * union of bins; outside its own range it is null (nothing drawn).
+ */
+const mergeHistograms = (series: Record<string, HistogramPoint[] | undefined>) => {
+  const sorted: Record<string, HistogramPoint[]> = {};
+  const xs = new Set<number>();
+  Object.entries(series).forEach(([key, data]) => {
+    if (!data || data.length === 0) return;
+    sorted[key] = [...data].sort((a, b) => a.return_pct - b.return_pct);
+    sorted[key].forEach(p => xs.add(p.return_pct));
+  });
+
+  const interpolate = (data: HistogramPoint[], x: number): number | null => {
+    if (x < data[0].return_pct || x > data[data.length - 1].return_pct) return null;
+    for (let i = 0; i < data.length - 1; i++) {
+      const a = data[i];
+      const b = data[i + 1];
+      if (x >= a.return_pct && x <= b.return_pct) {
+        if (b.return_pct === a.return_pct) return a.frequency;
+        const t = (x - a.return_pct) / (b.return_pct - a.return_pct);
+        return a.frequency + t * (b.frequency - a.frequency);
+      }
+    }
+    return data[data.length - 1].frequency;
+  };
+
+  return [...xs]
+    .sort((a, b) => a - b)
+    .map(x => {
+      const row: Record<string, number | null> = { return_pct: x };
+      Object.entries(sorted).forEach(([key, data]) => {
+        row[key] = interpolate(data, x);
+      });
+      return row;
+    });
+};
+
 const formatPercent = (value: number | null | undefined) => {
   if (value == null || typeof value !== 'number' || !isFinite(value)) return 'N/A';
   return `${(value * 100).toFixed(2)}%`;
@@ -4716,9 +4759,21 @@ export const PortfolioOptimization = ({
                                   
                                   const minReturn = allData.length > 0 ? Math.min(...allData.map(d => d.return_pct)) : 0;
                                   const maxReturn = allData.length > 0 ? Math.max(...allData.map(d => d.return_pct)) : 100;
+
+                                  // One shared dataset so hover tracks the same return across all portfolios
+                                  let chartData: Array<Record<string, number | null>> | HistogramPoint[] = selectedMonteCarlo?.histogram_data || [];
+                                  if (tripleOptimizationResults) {
+                                    const tripleMonteCarlo = monteCarloData as { current: MonteCarloResult; weights: MonteCarloResult; market?: MonteCarloResult | null };
+                                    chartData = mergeHistograms({
+                                      current: returnScenarioVisibility.current ? tripleMonteCarlo.current?.histogram_data : undefined,
+                                      weights: returnScenarioVisibility.weights ? tripleMonteCarlo.weights?.histogram_data : undefined,
+                                      market: returnScenarioVisibility.market ? tripleMonteCarlo.market?.histogram_data : undefined,
+                                    });
+                                  }
                                   
                                   return (
                                     <AreaChart
+                                      data={chartData}
                                       margin={{ top: 10, right: 20, bottom: 30, left: 10 }}
                                     >
                                       <defs>
@@ -4750,7 +4805,7 @@ export const PortfolioOptimization = ({
                                         label={{ value: 'Probability Density', angle: -90, position: 'insideLeft', offset: 5, fontSize: 11 }}
                                       />
                                       <RechartsTooltip
-                                        formatter={(value: number, name: string) => [`${value.toFixed(1)}%`, name]}
+                                        formatter={(value: number | null, name: string) => [typeof value === 'number' ? `${value.toFixed(1)}%` : '—', name]}
                                         labelFormatter={(label) => `Return: ${Number(label).toFixed(1)}%`}
                                       />
                                       <Legend 
@@ -4764,8 +4819,8 @@ export const PortfolioOptimization = ({
                                         return (
                                           <Area
                                             type="monotone"
-                                            data={tripleMonteCarlo.current.histogram_data}
-                                            dataKey="frequency"
+                                            dataKey="current"
+                                            connectNulls={false}
                                             name="Current Portfolio"
                                             stroke="#ef4444"
                                             strokeWidth={2}
@@ -4780,8 +4835,8 @@ export const PortfolioOptimization = ({
                                         return (
                                           <Area
                                             type="monotone"
-                                            data={tripleMonteCarlo.weights.histogram_data}
-                                            dataKey="frequency"
+                                            dataKey="weights"
+                                            connectNulls={false}
                                             name="Weights-Optimized"
                                             stroke="#3b82f6"
                                             strokeWidth={2}
@@ -4797,8 +4852,8 @@ export const PortfolioOptimization = ({
                                         return (
                                           <Area
                                             type="monotone"
-                                            data={tripleMonteCarlo.market.histogram_data}
-                                            dataKey="frequency"
+                                            dataKey="market"
+                                            connectNulls={false}
                                             name="Market-Optimized"
                                             stroke="#22c55e"
                                             strokeWidth={2}
@@ -4811,7 +4866,6 @@ export const PortfolioOptimization = ({
                                       {!tripleOptimizationResults && (
                                         <Area
                                           type="monotone"
-                                          data={selectedMonteCarlo.histogram_data}
                                           dataKey="frequency"
                                           name={selectedLabel}
                                           stroke={selectedStroke}
