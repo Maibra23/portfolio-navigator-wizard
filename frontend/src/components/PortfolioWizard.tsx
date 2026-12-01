@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,10 +16,8 @@ import { Link } from 'react-router-dom';
 import { WelcomeStep } from './wizard/WelcomeStep';
 import { RiskProfiler } from './wizard/RiskProfiler';
 import { CapitalInput } from './wizard/CapitalInput';
-import { StockSelection } from './wizard/StockSelection';
-import { PortfolioOptimization } from './wizard/PortfolioOptimization';
-import { StressTest } from './wizard/StressTest';
 import { AppShell } from './app/AppShell';
+import { LoadingState } from './app/LoadingState';
 import { WizardStepper } from './app/WizardStepper';
 
 export type RiskProfile = 'very-conservative' | 'conservative' | 'moderate' | 'aggressive' | 'very-aggressive' | null;
@@ -69,6 +67,11 @@ const STEPS = [
 
 // Data-heavy steps get the wide content container; forms stay narrow
 const WIDE_STEPS = new Set(['welcome', 'stocks', 'optimization', 'stress-test']);
+
+// Heavy data steps load on demand so the first paint doesn't parse their code
+const StockSelection = lazy(() => import('./wizard/StockSelection').then(m => ({ default: m.StockSelection })));
+const PortfolioOptimization = lazy(() => import('./wizard/PortfolioOptimization').then(m => ({ default: m.PortfolioOptimization })));
+const StressTest = lazy(() => import('./wizard/StressTest').then(m => ({ default: m.StressTest })));
 
 const STORAGE_KEY = 'pnw:wizard:v1';
 
@@ -281,7 +284,9 @@ export const PortfolioWizard = () => {
 
       {/* Main Wizard Content */}
       <div className={`${WIDE_STEPS.has(STEPS[currentStep].id) ? 'max-w-6xl' : 'max-w-3xl'} mx-auto px-4 sm:px-6 py-8`}>
-        {renderStep()}
+        <Suspense fallback={<LoadingState message="Loading step…" />}>
+          {renderStep()}
+        </Suspense>
       </div>
     </AppShell>
   );
