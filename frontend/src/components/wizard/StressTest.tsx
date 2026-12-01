@@ -23,6 +23,12 @@ import {
   ReferenceLine
 } from 'recharts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { StepShell, ContextChip } from '@/components/app/StepShell';
+import { StatCard } from '@/components/app/StatCard';
+import { LoadingState } from '@/components/app/LoadingState';
+import { InlineAlert } from '@/components/app/InlineAlert';
+import { ErrorPanel } from '@/components/app/ErrorPanel';
+import { formatSEK } from '@/lib/format';
 import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { 
   Shield, 
@@ -293,16 +299,24 @@ export const StressTest: React.FC<StressTestProps> = ({
     window.URL.revokeObjectURL(url);
   };
 
+  // Lets clickable cards respond to Enter/Space like buttons
+  const activateOnKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.currentTarget.click();
+    }
+  };
+
   const getResilienceColor = (score: number) => {
-    if (score >= 70) return 'text-green-600';
-    if (score >= 50) return 'text-yellow-600';
-    return 'text-red-600';
+    if (score >= 70) return 'text-gain';
+    if (score >= 50) return 'text-warning';
+    return 'text-loss';
   };
 
   const getResilienceBadgeColor = (score: number) => {
-    if (score >= 70) return 'bg-green-500';
-    if (score >= 50) return 'bg-yellow-500';
-    return 'bg-red-500';
+    if (score >= 70) return 'bg-gain';
+    if (score >= 50) return 'bg-warning';
+    return 'bg-loss';
   };
 
   const getResilienceLabel = (score: number) => {
@@ -312,58 +326,82 @@ export const StressTest: React.FC<StressTestProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-6">
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl flex items-center justify-center gap-2">
-            <Shield className="h-6 w-6 text-blue-600" />
-            Portfolio Stress Test
-          </CardTitle>
-          <p className="text-muted-foreground mt-2">
-            Test your portfolio's resilience during historical market crises
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Error Display */}
-          {error && (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+    <StepShell
+      width="wide"
+      icon={<Shield />}
+      title="Portfolio Stress Test"
+      description="Test your portfolio's resilience during historical market crises"
+      chips={
+        <>
+          <ContextChip label="Risk profile" value={riskProfile} />
+          <ContextChip label="Capital" value={formatSEK(capital)} />
+          {selectedPortfolio && (
+            <ContextChip
+              label="Portfolio"
+              value={selectedPortfolio.source === 'current' ? 'Current' : selectedPortfolio.source === 'weights' ? 'Weights-Optimized' : 'Market-Optimized'}
+            />
           )}
+        </>
+      }
+      footer={
+        <>
+            <Button variant="outline" onClick={onPrev}>
+              <ArrowLeft className="h-4 w-4" />
+              Previous
+            </Button>
+            <div className="flex gap-2">
+              {stressTestResults && (
+                <Button variant="outline" onClick={() => {
+                  setStressTestResults(null);
+                  setSelectedScenario('covid19');
+                  setError(null);
+                }}>
+                  Run Again
+                </Button>
+              )}
+              <Button 
+                onClick={onNext}
+              >
+                {stressTestResults ? 'Complete & Proceed' : 'Skip Stress Test'}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
+        </>
+      }
+    >
+          {/* Error Display */}
+          {error && <ErrorPanel message={error} />}
 
           {/* Step Indicator - Progressive Disclosure */}
-          <div className="flex items-center justify-center gap-4 mb-6 pb-6 border-b">
-            <div className="flex items-center gap-2">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                selectedScenario ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-600'
-              }`}>
-                {selectedScenario ? <Check className="h-5 w-5" /> : '1'}
-              </div>
-              <span className="text-sm font-medium">Select Scenario</span>
-            </div>
-            <ArrowRight className="h-5 w-5 text-gray-400" />
-            <div className="flex items-center gap-2">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                isLoading ? 'bg-blue-500 text-white animate-pulse' : 
-                stressTestResults ? 'bg-green-500 text-white' : 
-                'bg-gray-200 text-gray-600'
-              }`}>
-                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 
-                 stressTestResults ? <Check className="h-5 w-5" /> : '2'}
-              </div>
-              <span className="text-sm font-medium">Run Test</span>
-            </div>
-            <ArrowRight className="h-5 w-5 text-gray-400" />
-            <div className="flex items-center gap-2">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                stressTestResults ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-600'
-              }`}>
-                {stressTestResults ? <Check className="h-5 w-5" /> : '3'}
-              </div>
-              <span className="text-sm font-medium">Review Results</span>
-            </div>
-          </div>
+          <ol className="flex flex-wrap items-center justify-center gap-3 pb-6 border-b" aria-label="Stress test progress">
+            {[
+              { label: 'Select Scenario', done: !!selectedScenario, active: !selectedScenario },
+              { label: 'Run Test', done: !!stressTestResults, active: isLoading },
+              { label: 'Review Results', done: !!stressTestResults, active: false },
+            ].map((stepItem, idx, all) => (
+              <li key={stepItem.label} className="flex items-center gap-3">
+                <span className="flex items-center gap-2">
+                  <span
+                    className={`tabular flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${
+                      stepItem.done
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : stepItem.active
+                          ? 'border-primary bg-surface text-primary ring-4 ring-primary/15'
+                          : 'border-border bg-surface text-muted-foreground'
+                    }`}
+                  >
+                    {stepItem.active && isLoading && idx === 1
+                      ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      : stepItem.done ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                  </span>
+                  <span className={`text-sm ${stepItem.done || stepItem.active ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+                    {stepItem.label}
+                  </span>
+                </span>
+                {idx < all.length - 1 && <span aria-hidden="true" className="h-px w-8 bg-border" />}
+              </li>
+            ))}
+          </ol>
 
           {/* Scenario Selection */}
           {!stressTestResults && (
@@ -380,25 +418,29 @@ export const StressTest: React.FC<StressTestProps> = ({
                 <Card 
                   className={`cursor-pointer transition-all ${
                     selectedScenario === 'covid19' 
-                      ? 'border-2 border-blue-500 bg-blue-50 shadow-md' 
-                      : 'border border-gray-200 hover:border-gray-300 hover:shadow-sm'
-                  }`}
+                      ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+                      : 'hover:border-primary/40'
+                  } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                   onClick={() => setSelectedScenario('covid19')}
+                  role="radio"
+                  aria-checked={selectedScenario === 'covid19'}
+                  tabIndex={0}
+                  onKeyDown={activateOnKey}
                 >
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-2">
                           {selectedScenario === 'covid19' && (
-                            <CheckCircle className="h-5 w-5 text-blue-600" />
+                            <CheckCircle className="h-5 w-5 text-primary" />
                           )}
-                          <AlertCircle className="h-5 w-5 text-blue-600" />
+                          <AlertCircle className="h-5 w-5 text-primary" />
                           <h3 className="font-semibold text-lg">2020 COVID-19 Crash</h3>
                         </div>
-                        <p className="text-xs text-gray-600 mb-3">
+                        <p className="text-xs text-muted-foreground mb-3">
                           Fastest market crash in modern history (Feb-Apr 2020). Tests rapid volatility and recovery capability.
                         </p>
-                        <div className="space-y-1 text-xs text-gray-500">
+                        <div className="space-y-1 text-xs text-muted-foreground">
                           <div>• Crisis Duration: 3 months</div>
                           <div>• Recovery Pattern: V-shaped</div>
                           <div>• Volatility: High</div>
@@ -412,25 +454,29 @@ export const StressTest: React.FC<StressTestProps> = ({
                 <Card 
                   className={`cursor-pointer transition-all ${
                     selectedScenario === '2008_crisis' 
-                      ? 'border-2 border-blue-500 bg-blue-50 shadow-md' 
-                      : 'border border-gray-200 hover:border-gray-300 hover:shadow-sm'
-                  }`}
+                      ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+                      : 'hover:border-primary/40'
+                  } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                   onClick={() => setSelectedScenario('2008_crisis')}
+                  role="radio"
+                  aria-checked={selectedScenario === '2008_crisis'}
+                  tabIndex={0}
+                  onKeyDown={activateOnKey}
                 >
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-2">
                           {selectedScenario === '2008_crisis' && (
-                            <CheckCircle className="h-5 w-5 text-blue-600" />
+                            <CheckCircle className="h-5 w-5 text-primary" />
                           )}
-                          <Building2 className="h-5 w-5 text-amber-600" />
+                          <Building2 className="h-5 w-5 text-warning" />
                           <h3 className="font-semibold text-lg">2008 Financial Crisis</h3>
                         </div>
-                        <p className="text-xs text-gray-600 mb-3">
+                        <p className="text-xs text-muted-foreground mb-3">
                           Most severe crisis since Great Depression (Sep 2008 - Mar 2010). Tests prolonged drawdown and correlation breakdown.
                         </p>
-                        <div className="space-y-1 text-xs text-gray-500">
+                        <div className="space-y-1 text-xs text-muted-foreground">
                           <div>• Crisis Duration: 18 months</div>
                           <div>• Recovery Pattern: Prolonged</div>
                           <div>• Correlation Breakdown: Yes</div>
@@ -445,12 +491,12 @@ export const StressTest: React.FC<StressTestProps> = ({
               <div className="flex flex-col gap-3 pt-4">
                 {/* Progress Indicator */}
                 {isLoading && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">{loadingStep}</span>
-                      <span className="text-gray-600">{loadingProgress}%</span>
+                  <div className="space-y-2 rounded-lg border bg-muted/40 p-3" aria-live="polite">
+                    <LoadingState variant="inline" message={loadingStep || 'Running stress test…'} />
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-full w-1/3 animate-pulse rounded-full bg-primary/60" />
                     </div>
-                    <Progress value={loadingProgress} className="h-2" />
+                    <p className="text-xs text-muted-foreground">Steps shown are estimates; the analysis usually finishes within a few seconds.</p>
                   </div>
                 )}
                 
@@ -459,7 +505,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                   <Button
                     onClick={handleRunStressTest}
                     disabled={!selectedScenario || isLoading || !selectedPortfolio}
-                    className="bg-primary hover:bg-primary/90 min-w-[200px]"
+                    className="min-w-[200px]"
                     size="lg"
                   >
                     {isLoading ? (
@@ -478,12 +524,7 @@ export const StressTest: React.FC<StressTestProps> = ({
               </div>
 
               {!selectedPortfolio && (
-                <Alert>
-                  <Info className="h-4 w-4" />
-                  <AlertDescription>
-                    Please select a portfolio in the Optimization step before running stress tests.
-                  </AlertDescription>
-                </Alert>
+                <InlineAlert tone="info" title="Please select a portfolio in the Optimization step before running stress tests." />
               )}
             </div>
           )}
@@ -519,30 +560,30 @@ export const StressTest: React.FC<StressTestProps> = ({
               
               {/* View Tabs */}
               <Tabs value={activeView} onValueChange={(v) => setActiveView(v as any)}>
-                <TabsList className="grid w-full grid-cols-7">
-                  <TabsTrigger value="overview" className="flex items-center gap-1 text-xs">
-                    <FileText className="h-3 w-3" />
-                    Overview
+                <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto sm:grid sm:grid-cols-6">
+                  <TabsTrigger value="overview" className="flex shrink-0 items-center gap-1.5 text-xs" aria-label="Overview" title="Overview">
+                    <FileText className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Overview</span>
                   </TabsTrigger>
-                  <TabsTrigger value="timeline" className="flex items-center gap-1 text-xs">
-                    <Calendar className="h-3 w-3" />
-                    Timeline
+                  <TabsTrigger value="timeline" className="flex shrink-0 items-center gap-1.5 text-xs" aria-label="Timeline" title="Timeline">
+                    <Calendar className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Timeline</span>
                   </TabsTrigger>
-                  <TabsTrigger value="comparison" className="flex items-center gap-1 text-xs" disabled={!showComparison || Object.keys(stressTestResults.scenarios).length < 2}>
-                    <GitCompare className="h-3 w-3" />
-                    Compare
+                  <TabsTrigger value="comparison" className="flex shrink-0 items-center gap-1.5 text-xs" aria-label="Compare" title="Compare" disabled={!showComparison || Object.keys(stressTestResults.scenarios).length < 2}>
+                    <GitCompare className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Compare</span>
                   </TabsTrigger>
-                  <TabsTrigger value="monte-carlo" className="flex items-center gap-1 text-xs">
-                    <BarChart3 className="h-3 w-3" />
-                    Monte Carlo
+                  <TabsTrigger value="monte-carlo" className="flex shrink-0 items-center gap-1.5 text-xs" aria-label="Monte Carlo" title="Monte Carlo">
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Monte Carlo</span>
                   </TabsTrigger>
-                  <TabsTrigger value="what-if" className="flex items-center gap-1 text-xs">
-                    <Zap className="h-3 w-3" />
-                    What-If
+                  <TabsTrigger value="what-if" className="flex shrink-0 items-center gap-1.5 text-xs" aria-label="What-If" title="What-If">
+                    <Zap className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">What-If</span>
                   </TabsTrigger>
-                  <TabsTrigger value="hypothetical" className="flex items-center gap-1 text-xs">
-                    <AlertTriangle className="h-3 w-3" />
-                    Scenarios
+                  <TabsTrigger value="hypothetical" className="flex shrink-0 items-center gap-1.5 text-xs" aria-label="Scenarios" title="Scenarios">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Scenarios</span>
                   </TabsTrigger>
                 </TabsList>
                 
@@ -562,41 +603,36 @@ export const StressTest: React.FC<StressTestProps> = ({
                 </CardHeader>
                 <CardContent>
                   <div className="mb-4">
-                    <div className="text-sm text-gray-600 mb-2">
-                      <strong>Tickers:</strong> {selectedPortfolio!.tickers.join(', ')}
+                    <div className="text-sm text-muted-foreground mb-2">
+                      <strong className="text-foreground">Tickers:</strong> {selectedPortfolio!.tickers.join(', ')}
                     </div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-muted-foreground">
                       Portfolio forwarded from Recommendations tab ({selectedPortfolio!.tickers.length} holdings)
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="text-center p-3 bg-blue-50 rounded-lg border border-blue-200">
-                      <div className="text-xs text-gray-600 mb-1">Expected Return</div>
-                      <div className="text-xl font-bold text-blue-700">
-                        {(selectedPortfolio!.metrics.expected_return * 100).toFixed(1)}%
-                      </div>
-                    </div>
-                    <div className="text-center p-3 bg-amber-50 rounded-lg border border-amber-200">
-                      <div className="text-xs text-gray-600 mb-1">Risk Level</div>
-                      <div className="text-xl font-bold text-amber-700">
-                        {(selectedPortfolio!.metrics.risk * 100).toFixed(1)}%
-                      </div>
-                    </div>
-                    <div className="text-center p-3 bg-purple-50 rounded-lg border border-purple-200">
-                      <div className="text-xs text-gray-600 mb-1">Sharpe Ratio</div>
-                      <div className="text-xl font-bold text-purple-700">
-                        {selectedPortfolio!.metrics.sharpe_ratio.toFixed(2)}
-                      </div>
-                    </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <StatCard
+                      label="Expected Return"
+                      value={`${(selectedPortfolio!.metrics.expected_return * 100).toFixed(1)}%`}
+                      tone={selectedPortfolio!.metrics.expected_return < 0 ? 'loss' : 'gain'}
+                    />
+                    <StatCard
+                      label="Risk Level"
+                      value={`${(selectedPortfolio!.metrics.risk * 100).toFixed(1)}%`}
+                    />
+                    <StatCard
+                      label="Sharpe Ratio"
+                      value={selectedPortfolio!.metrics.sharpe_ratio.toFixed(2)}
+                    />
                   </div>
                 </CardContent>
               </Card>
 
                   {/* Resilience Score Card */}
-                  <Card className="border-2 border-green-200">
+                  <Card className="border-2 border-gain/30">
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center gap-2">
-                    <Shield className="h-5 w-5 text-green-600" />
+                    <Shield className="h-5 w-5 text-gain" />
                     Portfolio Resilience Score
                   </CardTitle>
                 </CardHeader>
@@ -628,12 +664,12 @@ export const StressTest: React.FC<StressTestProps> = ({
                           <div className={`text-2xl font-bold ${getResilienceColor(Math.min(100, stressTestResults.resilience_score))}`}>
                             {Math.min(100, Math.max(0, stressTestResults.resilience_score)).toFixed(0)}
                           </div>
-                          <div className="text-xs text-gray-500">out of 100</div>
+                          <div className="text-xs text-muted-foreground">out of 100</div>
                         </div>
                       </div>
                     </div>
                     <div className="flex-1">
-                      <p className="text-sm text-gray-700 mb-3">
+                      <p className="text-sm text-foreground mb-3">
                         {stressTestResults.overall_assessment}
                       </p>
                       <Badge className={`${getResilienceBadgeColor(stressTestResults.resilience_score)} text-white`}>
@@ -646,10 +682,10 @@ export const StressTest: React.FC<StressTestProps> = ({
                   
                   {/* Scenario Results - Show based on selected scenario */}
                   {selectedScenario === 'covid19' && stressTestResults.scenarios.covid19 && (
-                    <Card className="border-2 border-blue-200">
+                    <Card className="border-2 border-primary/30">
                       <CardHeader>
                         <CardTitle className="text-lg flex items-center gap-2">
-                          <Activity className="h-5 w-5 text-blue-600" />
+                          <Activity className="h-5 w-5 text-primary" />
                           2020 COVID-19 Crash Analysis
                         </CardTitle>
                         <p className="text-sm text-muted-foreground">
@@ -659,57 +695,57 @@ export const StressTest: React.FC<StressTestProps> = ({
                       <CardContent className="space-y-6">
                         {/* Key Metrics - Compact Horizontal Layout */}
                         <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-red-50 border border-red-200">
-                            <span className="text-xs text-red-700 font-medium">Total Return</span>
+                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-loss/5 border border-loss/30">
+                            <span className="text-xs text-loss font-medium">Total Return</span>
                             <UITooltip>
                               <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-red-500 cursor-help" />
+                                <Info className="h-3 w-3 text-loss cursor-help" />
                               </TooltipTrigger>
-                              <TooltipContent className="w-48 p-2 bg-gray-900 text-white text-xs border-0">
+                              <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
                                 Total return over the entire crisis period (from start to end date). Positive values indicate portfolio growth despite the crisis.
                               </TooltipContent>
                             </UITooltip>
-                            <span className="text-sm font-bold text-red-800">
+                            <span className="text-sm font-bold text-loss">
                               {(stressTestResults.scenarios.covid19.metrics.total_return * 100).toFixed(1)}%
                             </span>
                           </div>
                           
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-orange-50 border border-orange-200">
-                            <span className="text-xs text-orange-700 font-medium">Max Drawdown</span>
+                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-warning/5 border border-warning/30">
+                            <span className="text-xs text-warning font-medium">Max Drawdown</span>
                             <UITooltip>
                               <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-orange-500 cursor-help" />
+                                <Info className="h-3 w-3 text-warning cursor-help" />
                               </TooltipTrigger>
-                              <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                              <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                 <div className="font-semibold mb-1">Maximum Drawdown</div>
                                 <div className="mb-2">Maximum decline from pre-crisis peak to crisis trough.</div>
                                 <div className="mb-1"><strong>Calculation:</strong> (Trough Value - Peak Value) / Peak Value</div>
                                 <div className="mb-1"><strong>Peak:</strong> Portfolio value at crisis start (or max before crisis)</div>
                                 <div className="mb-1"><strong>Trough:</strong> Minimum value during crisis period</div>
-                                <div className="text-yellow-300 mt-2">Only shown if drawdown exceeds 3% threshold</div>
+                                <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
                               </TooltipContent>
                             </UITooltip>
-                            <span className="text-sm font-bold text-orange-800">
+                            <span className="text-sm font-bold text-warning">
                               {(stressTestResults.scenarios.covid19.metrics.max_drawdown * 100).toFixed(1)}%
                             </span>
                           </div>
                           
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-blue-50 border border-blue-200">
-                            <span className="text-xs text-blue-700 font-medium">Recovery Time</span>
+                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary/5 border border-primary/30">
+                            <span className="text-xs text-primary font-medium">Recovery Time</span>
                             <UITooltip>
                               <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-blue-500 cursor-help" />
+                                <Info className="h-3 w-3 text-primary cursor-help" />
                               </TooltipTrigger>
-                              <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                              <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                 <div className="font-semibold mb-1">Recovery Time to Peak</div>
                                 <div className="mb-2">Time to recover to 100% of pre-crisis peak value (full recovery).</div>
                                 <div className="mb-1"><strong>If Recovered:</strong> Actual months from trough to peak</div>
                                 <div className="mb-1"><strong>If Not Recovered:</strong> Projected months based on current trajectory (realistic scenario)</div>
                                 <div className="mb-1"><strong>Target:</strong> 100% of peak (full recovery)</div>
-                                <div className="text-yellow-300 mt-2">Only calculated if drawdown exceeds 3% threshold</div>
+                                <div className="text-warning mt-2">Only calculated if drawdown exceeds 3% threshold</div>
                               </TooltipContent>
                             </UITooltip>
-                            <span className="text-sm font-bold text-blue-800">
+                            <span className="text-sm font-bold text-primary">
                               {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant 
                                 ? (stressTestResults.scenarios.covid19.metrics.recovered
                                     ? `${stressTestResults.scenarios.covid19.metrics.recovery_months} mo`
@@ -720,17 +756,17 @@ export const StressTest: React.FC<StressTestProps> = ({
                             </span>
                           </div>
                           
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-purple-50 border border-purple-200">
-                            <span className="text-xs text-purple-700 font-medium">Pattern</span>
+                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary/5 border border-primary/30">
+                            <span className="text-xs text-primary font-medium">Pattern</span>
                             <UITooltip>
                               <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-purple-500 cursor-help" />
+                                <Info className="h-3 w-3 text-primary cursor-help" />
                               </TooltipTrigger>
-                              <TooltipContent className="w-48 p-2 bg-gray-900 text-white text-xs border-0">
+                              <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
                                 V-shaped: Quick recovery (&lt;6 months). U-shaped: Moderate recovery (6-12 months). L-shaped: Slow or no recovery (&gt;12 months).
                               </TooltipContent>
                             </UITooltip>
-                            <span className="text-sm font-bold text-purple-800">
+                            <span className="text-sm font-bold text-primary">
                               {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant
                                 ? stressTestResults.scenarios.covid19.metrics.recovery_pattern.replace(' (projected)', '')
                                 : 'N/A'}
@@ -739,22 +775,22 @@ export const StressTest: React.FC<StressTestProps> = ({
                           
                           {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios.covid19.metrics.recovery_needed_pct !== undefined && (
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200">
-                              <span className="text-xs text-amber-700 font-medium">Recovery Needed</span>
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-warning/5 border border-warning/30">
+                              <span className="text-xs text-warning font-medium">Recovery Needed</span>
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-amber-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-warning cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                   <div className="font-semibold mb-1">Recovery Needed</div>
                                   <div className="mb-2">Percentage increase needed to restore portfolio to pre-crisis peak value.</div>
                                   <div className="mb-1"><strong>Calculation:</strong> ((Peak Value - Current Value) / Peak Value) × 100</div>
                                   <div className="mb-1"><strong>Peak:</strong> Portfolio value at crisis start</div>
                                   <div className="mb-1"><strong>Current:</strong> Latest portfolio value</div>
-                                  <div className="text-yellow-300 mt-2">Only shown if drawdown exceeds 3% threshold</div>
+                                  <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
                                 </TooltipContent>
                               </UITooltip>
-                              <span className="text-sm font-bold text-amber-800">
+                              <span className="text-sm font-bold text-warning">
                                 {stressTestResults.scenarios.covid19.metrics.recovery_needed_pct.toFixed(1)}%
                               </span>
                             </div>
@@ -764,32 +800,32 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios.covid19.metrics.recovery_needed_pct > 0 &&
                            stressTestResults.scenarios.covid19.metrics.trajectory_projections && (
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-indigo-50 border border-indigo-200">
-                              <span className="text-xs text-indigo-700 font-medium">Projections</span>
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary/5 border border-primary/30">
+                              <span className="text-xs text-primary font-medium">Projections</span>
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-indigo-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-primary cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                   <div className="font-semibold mb-1">Trajectory Projections</div>
                                   <div className="mb-2">Estimated months to reach peak value based on current trend analysis.</div>
                                   <div className="mb-1"><strong>Realistic:</strong> Mean projection based on linear regression</div>
                                   <div className="mb-1"><strong>Optimistic:</strong> Upper bound (faster recovery)</div>
                                   <div className="mb-1"><strong>Pessimistic:</strong> Lower bound (slower recovery)</div>
-                                  <div className="text-yellow-300 mt-2">Based on last 6 months trend</div>
+                                  <div className="text-warning mt-2">Based on last 6 months trend</div>
                                 </TooltipContent>
                               </UITooltip>
-                              <span className="text-xs text-indigo-600 font-medium">
+                              <span className="text-xs text-primary font-medium">
                                 {stressTestResults.scenarios.covid19.metrics.trajectory_projections.optimistic_months 
                                   ? `O:${stressTestResults.scenarios.covid19.metrics.trajectory_projections.optimistic_months.toFixed(1)}`
                                   : 'O:N/A'}
                               </span>
-                              <span className="text-xs text-indigo-700 font-bold">
+                              <span className="text-xs text-primary font-bold">
                                 {stressTestResults.scenarios.covid19.metrics.trajectory_projections.realistic_months 
                                   ? `R:${stressTestResults.scenarios.covid19.metrics.trajectory_projections.realistic_months.toFixed(1)}`
                                   : 'R:N/A'}
                               </span>
-                              <span className="text-xs text-indigo-600 font-medium">
+                              <span className="text-xs text-primary font-medium">
                                 {stressTestResults.scenarios.covid19.metrics.trajectory_projections.pessimistic_months 
                                   ? `P:${stressTestResults.scenarios.covid19.metrics.trajectory_projections.pessimistic_months.toFixed(1)}`
                                   : 'P:N/A'}
@@ -799,9 +835,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {/* Show message when portfolio already recovered above peak */}
                           {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios.covid19.metrics.recovery_needed_pct <= 0 && (
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-green-50 border border-green-200">
-                              <CheckCircle className="h-4 w-4 text-green-600" />
-                              <span className="text-xs text-green-700 font-medium">Already above peak - projections N/A</span>
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-gain/5 border border-gain/30">
+                              <CheckCircle className="h-4 w-4 text-gain" />
+                              <span className="text-xs text-gain font-medium">Already above peak - projections N/A</span>
                             </div>
                           )}
                         </div>
@@ -1056,13 +1092,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <div className="flex items-center justify-center gap-4 text-xs">
                                 {stressTestResults.scenarios.covid19.peaks_troughs.peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-green-500"></div>
+                                    <div className="w-3 h-3 rounded-full bg-gain"></div>
                                     <span>Peak ({stressTestResults.scenarios.covid19.peaks_troughs.peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios.covid19.peaks_troughs.trough && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-red-500"></div>
+                                    <div className="w-3 h-3 rounded-full bg-loss"></div>
                                     <span>Trough ({stressTestResults.scenarios.covid19.peaks_troughs.trough.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
@@ -1119,10 +1155,10 @@ export const StressTest: React.FC<StressTestProps> = ({
 
                   {/* 2008 Crisis Scenario Results */}
                   {selectedScenario === '2008_crisis' && stressTestResults.scenarios['2008_crisis'] && (
-                <Card className="border-2 border-amber-200">
+                <Card className="border-2 border-warning/30">
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
-                      <Building2 className="h-5 w-5 text-amber-600" />
+                      <Building2 className="h-5 w-5 text-warning" />
                       2008 Financial Crisis Analysis
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
@@ -1132,51 +1168,51 @@ export const StressTest: React.FC<StressTestProps> = ({
                       <CardContent className="space-y-6">
                         {/* Key Metrics Grid */}
                         <div className="grid grid-cols-4 gap-4">
-                          <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                            <div className="text-xs text-red-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
+                            <div className="text-xs text-loss mb-1 flex items-center gap-1">
                               Total Return
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-red-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-loss cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
                                   Total return over the entire crisis period (from start to end date). Positive values indicate portfolio growth despite the crisis.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-xl font-bold text-red-800">
+                            <div className="text-xl font-bold text-loss">
                               {(stressTestResults.scenarios['2008_crisis'].metrics.total_return * 100).toFixed(1)}%
                             </div>
                           </div>
-                          <div className="p-3 rounded-lg bg-orange-50 border border-orange-200">
-                            <div className="text-xs text-orange-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
+                            <div className="text-xs text-warning mb-1 flex items-center gap-1">
                               Max Drawdown
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-orange-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-warning cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
                                   Maximum decline from peak to trough during the crisis. Negative value indicates loss from the highest point.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-xl font-bold text-orange-800">
+                            <div className="text-xl font-bold text-warning">
                               {(stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown * 100).toFixed(1)}%
                             </div>
                           </div>
-                          <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
-                            <div className="text-xs text-blue-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
                               Recovery Time
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-blue-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-primary cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
                                   Time to recover to 95% of peak value after the trough. N/A means portfolio did not recover within the analyzed period.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-xl font-bold text-blue-800">
+                            <div className="text-xl font-bold text-primary">
                               {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant 
                                 ? (stressTestResults.scenarios['2008_crisis'].metrics.recovered
                                     ? `${stressTestResults.scenarios['2008_crisis'].metrics.recovery_months} months`
@@ -1187,30 +1223,30 @@ export const StressTest: React.FC<StressTestProps> = ({
                               {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                                !stressTestResults.scenarios['2008_crisis'].metrics.recovered && 
                                !stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections?.realistic_months && (
-                                <div className="text-xs text-blue-600 mt-1 font-normal">
+                                <div className="text-xs text-primary mt-1 font-normal">
                                   (Cannot project recovery)
                                 </div>
                               )}
                               {!stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && (
-                                <div className="text-xs text-blue-600 mt-1 font-normal">
+                                <div className="text-xs text-primary mt-1 font-normal">
                                   (Drawdown &lt; 3% threshold)
                                 </div>
                               )}
                             </div>
                           </div>
-                          <div className="p-3 rounded-lg bg-purple-50 border border-purple-200">
-                            <div className="text-xs text-purple-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
                               Recovery Pattern
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-purple-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-primary cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
                                   V-shaped: Quick recovery (&lt;6 months). U-shaped: Moderate recovery (6-12 months). L-shaped: Slow or no recovery (&gt;12 months).
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-sm font-bold text-purple-800">
+                            <div className="text-sm font-bold text-primary">
                               {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant
                                 ? stressTestResults.scenarios['2008_crisis'].metrics.recovery_pattern
                                 : 'No Significant Drawdown'}
@@ -1219,24 +1255,24 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {/* Recovery Needed Metric */}
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct !== undefined && (
-                            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
-                              <div className="text-xs text-amber-700 mb-1 flex items-center gap-1">
+                            <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
+                              <div className="text-xs text-warning mb-1 flex items-center gap-1">
                                 Recovery Needed
                                 <UITooltip>
                                   <TooltipTrigger asChild>
-                                    <Info className="h-3 w-3 text-amber-500 cursor-help" />
+                                    <Info className="h-3 w-3 text-warning cursor-help" />
                                   </TooltipTrigger>
-                                  <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                                  <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                     <div className="font-semibold mb-1">Recovery Needed</div>
                                     <div className="mb-2">Percentage increase needed to restore portfolio to pre-crisis peak value.</div>
                                     <div className="mb-1"><strong>Calculation:</strong> ((Peak Value - Current Value) / Peak Value) × 100</div>
                                     <div className="mb-1"><strong>Peak:</strong> Portfolio value at crisis start</div>
                                     <div className="mb-1"><strong>Current:</strong> Latest portfolio value</div>
-                                    <div className="text-yellow-300 mt-2">Only shown if drawdown exceeds 3% threshold</div>
+                                    <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
                                   </TooltipContent>
                                 </UITooltip>
                               </div>
-                              <div className="text-xl font-bold text-amber-800">
+                              <div className="text-xl font-bold text-warning">
                                 {stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct.toFixed(1)}%
                               </div>
                             </div>
@@ -1245,43 +1281,43 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct > 0 &&
                            stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections && (
-                            <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200">
-                              <div className="text-xs text-indigo-700 mb-2 flex items-center gap-1">
+                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                              <div className="text-xs text-primary mb-2 flex items-center gap-1">
                                 Recovery Projections to Peak
                                 <UITooltip>
                                   <TooltipTrigger asChild>
-                                    <Info className="h-3 w-3 text-indigo-500 cursor-help" />
+                                    <Info className="h-3 w-3 text-primary cursor-help" />
                                   </TooltipTrigger>
-                                  <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                                  <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                     <div className="font-semibold mb-1">Trajectory Projections</div>
                                     <div className="mb-2">Estimated months to reach peak value based on current trend analysis.</div>
                                     <div className="mb-1"><strong>Realistic:</strong> Mean projection based on linear regression</div>
                                     <div className="mb-1"><strong>Optimistic:</strong> Upper bound (faster recovery)</div>
                                     <div className="mb-1"><strong>Pessimistic:</strong> Lower bound (slower recovery)</div>
-                                    <div className="text-yellow-300 mt-2">Based on last 6 months trend</div>
+                                    <div className="text-warning mt-2">Based on last 6 months trend</div>
                                   </TooltipContent>
                                 </UITooltip>
                               </div>
                               <div className="grid grid-cols-3 gap-2 text-xs">
                                 <div className="text-center">
-                                  <div className="text-indigo-600 font-medium">Optimistic</div>
-                                  <div className="text-lg font-bold text-indigo-800">
+                                  <div className="text-primary font-medium">Optimistic</div>
+                                  <div className="text-lg font-bold text-primary">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.optimistic_months 
                                       ? `${stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.optimistic_months.toFixed(1)} mo`
                                       : 'N/A'}
                                   </div>
                                 </div>
                                 <div className="text-center">
-                                  <div className="text-indigo-600 font-medium">Realistic</div>
-                                  <div className="text-lg font-bold text-indigo-800">
+                                  <div className="text-primary font-medium">Realistic</div>
+                                  <div className="text-lg font-bold text-primary">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.realistic_months 
                                       ? `${stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.realistic_months.toFixed(1)} mo`
                                       : 'N/A'}
                                   </div>
                                 </div>
                                 <div className="text-center">
-                                  <div className="text-indigo-600 font-medium">Pessimistic</div>
-                                  <div className="text-lg font-bold text-indigo-800">
+                                  <div className="text-primary font-medium">Pessimistic</div>
+                                  <div className="text-lg font-bold text-primary">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.pessimistic_months 
                                       ? `${stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.pessimistic_months.toFixed(1)} mo`
                                       : 'N/A'}
@@ -1293,8 +1329,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {/* Show message when portfolio already recovered above peak */}
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct <= 0 && (
-                            <div className="p-3 rounded-lg bg-green-50 border border-green-200">
-                              <div className="text-xs text-green-700 flex items-center gap-2">
+                            <div className="p-3 rounded-lg bg-gain/5 border border-gain/30">
+                              <div className="text-xs text-gain flex items-center gap-2">
                                 <CheckCircle className="h-4 w-4" />
                                 <span>Portfolio has already recovered above pre-crisis peak. Recovery projections are not applicable.</span>
                               </div>
@@ -1307,26 +1343,26 @@ export const StressTest: React.FC<StressTestProps> = ({
                           <div className="space-y-2">
                             <div className="text-sm font-medium">Correlation Breakdown</div>
                             <div className="grid grid-cols-3 gap-4">
-                              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
-                                <div className="text-xs text-blue-700 mb-1">Crisis Correlation</div>
-                                <div className="text-lg font-bold text-blue-800">
+                              <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                                <div className="text-xs text-primary mb-1">Crisis Correlation</div>
+                                <div className="text-lg font-bold text-primary">
                                   {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.crisis_correlation.toFixed(2)}
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
-                                <div className="text-xs text-gray-700 mb-1">Normal Correlation</div>
-                                <div className="text-lg font-bold text-gray-800">
+                              <div className="p-3 rounded-lg bg-muted/50 border border-border">
+                                <div className="text-xs text-foreground mb-1">Normal Correlation</div>
+                                <div className="text-lg font-bold text-foreground">
                                   {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.normal_correlation.toFixed(2)}
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                                <div className="text-xs text-red-700 mb-1">Diversification Effectiveness</div>
-                                <div className="text-lg font-bold text-red-800">
+                              <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
+                                <div className="text-xs text-loss mb-1">Diversification Effectiveness</div>
+                                <div className="text-lg font-bold text-loss">
                                   {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.diversification_effectiveness.toFixed(0)}/100
                                 </div>
                               </div>
                             </div>
-                            <p className="text-xs text-gray-600">
+                            <p className="text-xs text-muted-foreground">
                               Higher correlation during crisis ({stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.correlation_increase.toFixed(2)} increase) 
                               indicates diversification breakdown - assets moved together during crisis.
                             </p>
@@ -1569,19 +1605,19 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <div className="flex items-center gap-4 text-xs">
                                 {stressTestResults.scenarios['2008_crisis'].peaks_troughs.peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-green-500"></div>
+                                    <div className="w-3 h-3 rounded-full bg-gain"></div>
                                     <span>Peak ({stressTestResults.scenarios['2008_crisis'].peaks_troughs.peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios['2008_crisis'].peaks_troughs.trough && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-red-500"></div>
+                                    <div className="w-3 h-3 rounded-full bg-loss"></div>
                                     <span>Trough ({stressTestResults.scenarios['2008_crisis'].peaks_troughs.trough.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios['2008_crisis'].peaks_troughs.recovery_peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
+                                    <div className="w-3 h-3 rounded-full bg-gain"></div>
                                     <span>Recovery Peak ({stressTestResults.scenarios['2008_crisis'].peaks_troughs.recovery_peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
@@ -1641,7 +1677,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <tbody>
                                 <tr className="border-b">
                                   <td className="py-2 px-2">Worst Month Return</td>
-                                  <td className="text-right py-2 px-2 text-red-700 font-medium">
+                                  <td className="text-right py-2 px-2 text-loss font-medium">
                                     {((stressTestResults.scenarios['2008_crisis'].metrics.worst_month_return || 0) * 100).toFixed(1)}%
                                   </td>
                                 </tr>
@@ -1676,96 +1712,96 @@ export const StressTest: React.FC<StressTestProps> = ({
                     <Card>
                       <CardHeader>
                         <CardTitle className="text-lg flex items-center gap-2">
-                          <Activity className="h-5 w-5 text-purple-600" />
+                          <Activity className="h-5 w-5 text-primary" />
                           Advanced Risk Metrics
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
                         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                          <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                            <div className="text-xs text-red-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
+                            <div className="text-xs text-loss mb-1 flex items-center gap-1">
                               VaR (95%)
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-red-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-loss cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
                                   Value at Risk: The maximum expected loss at 95% confidence level. Represents the 5% worst-case scenario return.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-lg font-bold text-red-800">
+                            <div className="text-lg font-bold text-loss">
                               {(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.var_95 * 100).toFixed(1)}%
                             </div>
-                            <div className="text-xs text-red-600 mt-1">5% worst case</div>
+                            <div className="text-xs text-loss mt-1">5% worst case</div>
                           </div>
-                          <div className="p-3 rounded-lg bg-orange-50 border border-orange-200">
-                            <div className="text-xs text-orange-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
+                            <div className="text-xs text-warning mb-1 flex items-center gap-1">
                               CVaR (95%)
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-orange-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-warning cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
                                   Conditional Value at Risk: Expected loss beyond VaR threshold. Average of losses in the worst 5% of scenarios.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-lg font-bold text-orange-800">
+                            <div className="text-lg font-bold text-warning">
                               {(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.cvar_95 * 100).toFixed(1)}%
                             </div>
-                            <div className="text-xs text-orange-600 mt-1">Expected tail loss</div>
+                            <div className="text-xs text-warning mt-1">Expected tail loss</div>
                           </div>
-                          <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
-                            <div className="text-xs text-blue-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
                               Beta
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-blue-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-primary cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
                                   Beta measures portfolio sensitivity to market movements. 1.0 = moves with market, &gt;1.0 = more volatile, &lt;1.0 = less volatile.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-lg font-bold text-blue-800">
+                            <div className="text-lg font-bold text-primary">
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.beta.toFixed(2)}
                             </div>
-                            <div className="text-xs text-blue-600 mt-1">Market correlation</div>
+                            <div className="text-xs text-primary mt-1">Market correlation</div>
                           </div>
-                          <div className="p-3 rounded-lg bg-purple-50 border border-purple-200">
-                            <div className="text-xs text-purple-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
                               Tail Risk
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-purple-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-primary cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
                                   Probability of extreme losses beyond 2 standard deviations. Higher percentage indicates greater risk of severe losses.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-lg font-bold text-purple-800">
+                            <div className="text-lg font-bold text-primary">
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.tail_risk.toFixed(1)}%
                             </div>
-                            <div className="text-xs text-purple-600 mt-1">Extreme loss prob</div>
+                            <div className="text-xs text-primary mt-1">Extreme loss prob</div>
                           </div>
-                          <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200">
-                            <div className="text-xs text-indigo-700 mb-1 flex items-center gap-1">
+                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
                               Downside Dev
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-indigo-500 cursor-help" />
+                                  <Info className="h-3 w-3 text-primary cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-gray-900 text-white text-xs border-0">
+                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
                                   Downside Deviation: Standard deviation of negative returns only. Measures volatility of losses, ignoring gains.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
-                            <div className="text-lg font-bold text-indigo-800">
+                            <div className="text-lg font-bold text-primary">
                               {(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.downside_deviation * 100).toFixed(1)}%
                             </div>
-                            <div className="text-xs text-indigo-600 mt-1">Negative volatility</div>
+                            <div className="text-xs text-primary mt-1">Negative volatility</div>
                           </div>
                         </div>
                       </CardContent>
@@ -1781,7 +1817,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                       <Card>
                         <CardHeader>
                           <CardTitle className="text-lg flex items-center gap-2">
-                            <GitCompare className="h-5 w-5 text-blue-600" />
+                            <GitCompare className="h-5 w-5 text-primary" />
                             Scenario Comparison
                           </CardTitle>
                         </CardHeader>
@@ -1792,10 +1828,10 @@ export const StressTest: React.FC<StressTestProps> = ({
                                 <tr className="border-b">
                                   <th className="text-left py-3 px-4">Metric</th>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <th className="text-center py-3 px-4 bg-blue-50">COVID-19</th>
+                                    <th className="text-center py-3 px-4 bg-primary/5">COVID-19</th>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <th className="text-center py-3 px-4 bg-amber-50">2008 Crisis</th>
+                                    <th className="text-center py-3 px-4 bg-warning/5">2008 Crisis</th>
                                   )}
                                 </tr>
                               </thead>
@@ -1804,14 +1840,14 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   <td className="py-3 px-4 font-medium">Total Return</td>
                                   {stressTestResults.scenarios.covid19 && (
                                     <td className="text-center py-3 px-4">
-                                      <span className={`font-bold ${stressTestResults.scenarios.covid19.metrics.total_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                      <span className={`font-bold ${stressTestResults.scenarios.covid19.metrics.total_return >= 0 ? 'text-gain' : 'text-loss'}`}>
                                         {(stressTestResults.scenarios.covid19.metrics.total_return * 100).toFixed(1)}%
                                       </span>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
                                     <td className="text-center py-3 px-4">
-                                      <span className={`font-bold ${stressTestResults.scenarios['2008_crisis'].metrics.total_return >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                      <span className={`font-bold ${stressTestResults.scenarios['2008_crisis'].metrics.total_return >= 0 ? 'text-gain' : 'text-loss'}`}>
                                         {(stressTestResults.scenarios['2008_crisis'].metrics.total_return * 100).toFixed(1)}%
                                       </span>
                                     </td>
@@ -1821,14 +1857,14 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   <td className="py-3 px-4 font-medium">Max Drawdown</td>
                                   {stressTestResults.scenarios.covid19 && (
                                     <td className="text-center py-3 px-4">
-                                      <span className="font-bold text-red-600">
+                                      <span className="font-bold text-loss">
                                         {(stressTestResults.scenarios.covid19.metrics.max_drawdown * 100).toFixed(1)}%
                                       </span>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
                                     <td className="text-center py-3 px-4">
-                                      <span className="font-bold text-red-600">
+                                      <span className="font-bold text-loss">
                                         {(stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown * 100).toFixed(1)}%
                                       </span>
                                     </td>
@@ -1954,7 +1990,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                     <Card>
                       <CardHeader>
                         <CardTitle className="text-lg flex items-center gap-2">
-                          <BarChart3 className="h-5 w-5 text-blue-600" />
+                          <BarChart3 className="h-5 w-5 text-primary" />
                           Monte Carlo Simulation Results
                         </CardTitle>
                         <p className="text-sm text-muted-foreground">
@@ -1998,33 +2034,33 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {/* Percentiles */}
                         {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles && (
                           <div className="grid grid-cols-5 gap-3">
-                            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-center">
-                              <div className="text-xs text-red-700 mb-1">5th Percentile</div>
-                              <div className="text-lg font-bold text-red-800">
+                            <div className="p-3 rounded-lg bg-loss/5 border border-loss/30 text-center">
+                              <div className="text-xs text-loss mb-1">5th Percentile</div>
+                              <div className="text-lg font-bold text-loss">
                                 {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p5 * 100).toFixed(1)}%
                               </div>
                             </div>
-                            <div className="p-3 rounded-lg bg-orange-50 border border-orange-200 text-center">
-                              <div className="text-xs text-orange-700 mb-1">25th Percentile</div>
-                              <div className="text-lg font-bold text-orange-800">
+                            <div className="p-3 rounded-lg bg-warning/5 border border-warning/30 text-center">
+                              <div className="text-xs text-warning mb-1">25th Percentile</div>
+                              <div className="text-lg font-bold text-warning">
                                 {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p25 * 100).toFixed(1)}%
                               </div>
                             </div>
-                            <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-center">
-                              <div className="text-xs text-blue-700 mb-1">Median (50th)</div>
-                              <div className="text-lg font-bold text-blue-800">
+                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
+                              <div className="text-xs text-primary mb-1">Median (50th)</div>
+                              <div className="text-lg font-bold text-primary">
                                 {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p50 * 100).toFixed(1)}%
                               </div>
                             </div>
-                            <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-center">
-                              <div className="text-xs text-green-700 mb-1">75th Percentile</div>
-                              <div className="text-lg font-bold text-green-800">
+                            <div className="p-3 rounded-lg bg-gain/5 border border-gain/30 text-center">
+                              <div className="text-xs text-gain mb-1">75th Percentile</div>
+                              <div className="text-lg font-bold text-gain">
                                 {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p75 * 100).toFixed(1)}%
                               </div>
                             </div>
-                            <div className="p-3 rounded-lg bg-purple-50 border border-purple-200 text-center">
-                              <div className="text-xs text-purple-700 mb-1">95th Percentile</div>
-                              <div className="text-lg font-bold text-purple-800">
+                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
+                              <div className="text-xs text-primary mb-1">95th Percentile</div>
+                              <div className="text-lg font-bold text-primary">
                                 {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p95 * 100).toFixed(1)}%
                               </div>
                             </div>
@@ -2033,12 +2069,12 @@ export const StressTest: React.FC<StressTestProps> = ({
                         
                         {/* Probability Statements */}
                         {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.probability_statements && (
-                          <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                          <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
                             <div className="text-sm font-semibold mb-2">Key Insights</div>
                             <ul className="space-y-1 text-sm">
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.probability_statements.map((stmt: string, idx: number) => (
                                 <li key={idx} className="flex items-start gap-2">
-                                  <CheckCircle className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                                  <CheckCircle className="h-4 w-4 text-primary mt-0.5 flex-shrink-0" />
                                   <span>{stmt}</span>
                                 </li>
                               ))}
@@ -2062,7 +2098,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-lg flex items-center gap-2">
-                        <Zap className="h-5 w-5 text-yellow-600" />
+                        <Zap className="h-5 w-5 text-warning" />
                         What-If Scenario Simulator
                       </CardTitle>
                       <p className="text-sm text-muted-foreground">
@@ -2172,21 +2208,21 @@ export const StressTest: React.FC<StressTestProps> = ({
                       {whatIfResults && (
                         <div className="space-y-6 mt-6 pt-6 border-t">
                           <div className="grid grid-cols-2 gap-4">
-                            <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
-                              <div className="text-sm text-blue-700 mb-1">Adjusted Expected Return</div>
-                              <div className="text-2xl font-bold text-blue-800">
+                            <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
+                              <div className="text-sm text-primary mb-1">Adjusted Expected Return</div>
+                              <div className="text-2xl font-bold text-primary">
                                 {(whatIfResults.metrics.expected_return * 100).toFixed(1)}%
                               </div>
-                              <div className="text-xs text-blue-600 mt-1">
+                              <div className="text-xs text-primary mt-1">
                                 Baseline: {(whatIfResults.metrics.baseline_expected_return * 100).toFixed(1)}%
                               </div>
                             </div>
-                            <div className="p-4 rounded-lg bg-red-50 border border-red-200">
-                              <div className="text-sm text-red-700 mb-1">Adjusted Volatility</div>
-                              <div className="text-2xl font-bold text-red-800">
+                            <div className="p-4 rounded-lg bg-loss/5 border border-loss/30">
+                              <div className="text-sm text-loss mb-1">Adjusted Volatility</div>
+                              <div className="text-2xl font-bold text-loss">
                                 {(whatIfResults.metrics.volatility * 100).toFixed(1)}%
                               </div>
-                              <div className="text-xs text-red-600 mt-1">
+                              <div className="text-xs text-loss mt-1">
                                 Baseline: {(whatIfResults.metrics.baseline_volatility * 100).toFixed(1)}%
                               </div>
                             </div>
@@ -2227,33 +2263,33 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {/* Percentiles */}
                           {whatIfResults.monte_carlo && whatIfResults.monte_carlo.percentiles && (
                             <div className="grid grid-cols-5 gap-3">
-                              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-center">
-                                <div className="text-xs text-red-700 mb-1">5th Percentile</div>
-                                <div className="text-lg font-bold text-red-800">
+                              <div className="p-3 rounded-lg bg-loss/5 border border-loss/30 text-center">
+                                <div className="text-xs text-loss mb-1">5th Percentile</div>
+                                <div className="text-lg font-bold text-loss">
                                   {(whatIfResults.monte_carlo.percentiles.p5 * 100).toFixed(1)}%
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-orange-50 border border-orange-200 text-center">
-                                <div className="text-xs text-orange-700 mb-1">25th Percentile</div>
-                                <div className="text-lg font-bold text-orange-800">
+                              <div className="p-3 rounded-lg bg-warning/5 border border-warning/30 text-center">
+                                <div className="text-xs text-warning mb-1">25th Percentile</div>
+                                <div className="text-lg font-bold text-warning">
                                   {(whatIfResults.monte_carlo.percentiles.p25 * 100).toFixed(1)}%
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-center">
-                                <div className="text-xs text-blue-700 mb-1">Median (50th)</div>
-                                <div className="text-lg font-bold text-blue-800">
+                              <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
+                                <div className="text-xs text-primary mb-1">Median (50th)</div>
+                                <div className="text-lg font-bold text-primary">
                                   {(whatIfResults.monte_carlo.percentiles.p50 * 100).toFixed(1)}%
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-center">
-                                <div className="text-xs text-green-700 mb-1">75th Percentile</div>
-                                <div className="text-lg font-bold text-green-800">
+                              <div className="p-3 rounded-lg bg-gain/5 border border-gain/30 text-center">
+                                <div className="text-xs text-gain mb-1">75th Percentile</div>
+                                <div className="text-lg font-bold text-gain">
                                   {(whatIfResults.monte_carlo.percentiles.p75 * 100).toFixed(1)}%
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-purple-50 border border-purple-200 text-center">
-                                <div className="text-xs text-purple-700 mb-1">95th Percentile</div>
-                                <div className="text-lg font-bold text-purple-800">
+                              <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
+                                <div className="text-xs text-primary mb-1">95th Percentile</div>
+                                <div className="text-lg font-bold text-primary">
                                   {(whatIfResults.monte_carlo.percentiles.p95 * 100).toFixed(1)}%
                                 </div>
                               </div>
@@ -2265,9 +2301,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                             <div className="space-y-3">
                               <div className="text-sm font-medium">Probability Analysis</div>
                               <div className="grid grid-cols-3 gap-3">
-                                <div className="p-3 rounded-lg bg-green-50 border border-green-200">
-                                  <div className="text-xs text-green-700 mb-1">Probability of Positive Return</div>
-                                  <div className="text-xl font-bold text-green-800">
+                                <div className="p-3 rounded-lg bg-gain/5 border border-gain/30">
+                                  <div className="text-xs text-gain mb-1">Probability of Positive Return</div>
+                                  <div className="text-xl font-bold text-gain">
                                     {typeof whatIfResults.metrics.probability_positive === 'number' 
                                       ? (whatIfResults.metrics.probability_positive > 1 
                                           ? whatIfResults.metrics.probability_positive.toFixed(1) 
@@ -2277,15 +2313,15 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   </div>
                                   {/* Note: probability_positive is already a percentage (0-100) from backend */}
                                 </div>
-                                <div className="p-3 rounded-lg bg-orange-50 border border-orange-200">
-                                  <div className="text-xs text-orange-700 mb-1">Probability of &gt;10% Loss</div>
-                                  <div className="text-xl font-bold text-orange-800">
+                                <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
+                                  <div className="text-xs text-warning mb-1">Probability of &gt;10% Loss</div>
+                                  <div className="text-xl font-bold text-warning">
                                     {(whatIfResults.metrics.probability_loss_10pct * 100).toFixed(1)}%
                                   </div>
                                 </div>
-                                <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                                  <div className="text-xs text-red-700 mb-1">Probability of &gt;20% Loss</div>
-                                  <div className="text-xl font-bold text-red-800">
+                                <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
+                                  <div className="text-xs text-loss mb-1">Probability of &gt;20% Loss</div>
+                                  <div className="text-xl font-bold text-loss">
                                     {(whatIfResults.metrics.probability_loss_20pct * 100).toFixed(1)}%
                                   </div>
                                 </div>
@@ -2303,7 +2339,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-lg flex items-center gap-2">
-                        <Calendar className="h-5 w-5 text-indigo-600" />
+                        <Calendar className="h-5 w-5 text-primary" />
                         Interactive Crisis Timeline
                       </CardTitle>
                       <p className="text-sm text-muted-foreground">
@@ -2435,21 +2471,21 @@ export const StressTest: React.FC<StressTestProps> = ({
                             {/* Recovery Thresholds Legend - Only show if significant drawdown */}
                             {stressTestResults.scenarios[selectedScenario || 'covid19']?.metrics?.max_drawdown_data?.is_significant && 
                              stressTestResults.scenarios[selectedScenario || 'covid19']?.metrics?.recovery_thresholds && (
-                              <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
-                                <div className="text-xs font-medium text-gray-700 mb-2 flex items-center justify-between">
+                              <div className="p-3 rounded-lg bg-muted/50 border border-border">
+                                <div className="text-xs font-medium text-foreground mb-2 flex items-center justify-between">
                                   <div className="flex items-center gap-1">
                                     Recovery Thresholds
                                     <UITooltip>
                                       <TooltipTrigger asChild>
-                                        <Info className="h-3 w-3 text-gray-500 cursor-help" />
+                                        <Info className="h-3 w-3 text-muted-foreground cursor-help" />
                                       </TooltipTrigger>
-                                      <TooltipContent className="w-64 p-3 bg-gray-900 text-white text-xs border-0">
+                                      <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
                                         <div className="font-semibold mb-1">Recovery Thresholds</div>
                                         <div className="mb-2">Horizontal lines showing where portfolio needs to reach for different recovery levels.</div>
                                         <div className="mb-1"><strong>90%:</strong> 10% below peak (partial recovery)</div>
                                         <div className="mb-1"><strong>95%:</strong> 5% below peak (standard recovery)</div>
                                         <div className="mb-1"><strong>98%:</strong> 2% below peak (near full recovery)</div>
-                                        <div className="text-yellow-300 mt-2">Only shown if drawdown exceeds 3% threshold</div>
+                                        <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
                                       </TooltipContent>
                                     </UITooltip>
                                   </div>
@@ -2457,8 +2493,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     onClick={() => setShowRecoveryThresholds(!showRecoveryThresholds)}
                                     className={`px-2 py-1 text-xs rounded border transition-colors ${
                                       showRecoveryThresholds 
-                                        ? 'bg-green-100 border-green-300 text-green-700 hover:bg-green-200' 
-                                        : 'bg-gray-100 border-gray-300 text-gray-600 hover:bg-gray-200'
+                                        ? 'bg-gain/10 border-gain/30 text-gain hover:bg-gain/20' 
+                                        : 'bg-muted border-border text-muted-foreground hover:bg-muted'
                                     }`}
                                   >
                                     {showRecoveryThresholds ? 'Hide' : 'Show'}
@@ -2483,7 +2519,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           <div className="font-medium" style={{ color }}>
                                             {threshold}% Recovery
                                           </div>
-                                          <div className="text-gray-600 text-xs">
+                                          <div className="text-muted-foreground text-xs">
                                             {thresholdData?.recovered 
                                               ? `${thresholdData.months} months`
                                               : thresholdData?.progress_pct 
@@ -2499,80 +2535,80 @@ export const StressTest: React.FC<StressTestProps> = ({
                             )}
                             
                             {/* Event Type Legend */}
-                            <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
-                              <div className="text-xs font-medium text-blue-700 mb-2">Key Events Timeline</div>
+                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
+                              <div className="text-xs font-medium text-primary mb-2">Key Events Timeline</div>
                               <div className="flex items-center justify-center gap-6 text-xs flex-wrap mb-3">
                                 <button
                                   onClick={() => setVisibleEventTypes({...visibleEventTypes, crisis: !visibleEventTypes.crisis})}
                                   className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
                                     visibleEventTypes.crisis 
-                                      ? 'bg-red-100 border border-red-300 text-red-700 hover:bg-red-200' 
-                                      : 'bg-gray-100 border border-gray-300 text-gray-500 hover:bg-gray-200 opacity-50'
+                                      ? 'bg-loss/10 border border-loss/30 text-loss hover:bg-loss/20' 
+                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
                                   }`}
                                 >
-                                  <div className="w-4 h-1 bg-red-500"></div>
+                                  <div className="w-4 h-1 bg-loss"></div>
                                   <span>Crisis Event</span>
                                 </button>
                                 <button
                                   onClick={() => setVisibleEventTypes({...visibleEventTypes, policy: !visibleEventTypes.policy})}
                                   className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
                                     visibleEventTypes.policy 
-                                      ? 'bg-blue-100 border border-blue-300 text-blue-700 hover:bg-blue-200' 
-                                      : 'bg-gray-100 border border-gray-300 text-gray-500 hover:bg-gray-200 opacity-50'
+                                      ? 'bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20' 
+                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
                                   }`}
                                 >
-                                  <div className="w-4 h-1 bg-blue-500"></div>
+                                  <div className="w-4 h-1 bg-primary"></div>
                                   <span>Policy Action</span>
                                 </button>
                                 <button
                                   onClick={() => setVisibleEventTypes({...visibleEventTypes, recovery: !visibleEventTypes.recovery})}
                                   className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
                                     visibleEventTypes.recovery 
-                                      ? 'bg-green-100 border border-green-300 text-green-700 hover:bg-green-200' 
-                                      : 'bg-gray-100 border border-gray-300 text-gray-500 hover:bg-gray-200 opacity-50'
+                                      ? 'bg-gain/10 border border-gain/30 text-gain hover:bg-gain/20' 
+                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
                                   }`}
                                 >
-                                  <div className="w-4 h-1 bg-green-500"></div>
+                                  <div className="w-4 h-1 bg-gain"></div>
                                   <span>Recovery</span>
                                 </button>
                                 <button
                                   onClick={() => setVisibleEventTypes({...visibleEventTypes, warning: !visibleEventTypes.warning})}
                                   className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
                                     visibleEventTypes.warning 
-                                      ? 'bg-yellow-100 border border-yellow-300 text-yellow-700 hover:bg-yellow-200' 
-                                      : 'bg-gray-100 border border-gray-300 text-gray-500 hover:bg-gray-200 opacity-50'
+                                      ? 'bg-warning/10 border border-warning/30 text-warning hover:bg-warning/20' 
+                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
                                   }`}
                                 >
-                                  <div className="w-4 h-1 bg-yellow-500"></div>
+                                  <div className="w-4 h-1 bg-warning"></div>
                                   <span>Warning</span>
                                 </button>
                               </div>
                               <div className="space-y-2">
                                 {crisisEvents[selectedScenario as keyof typeof crisisEvents]?.map((event, idx) => (
                                   <div 
-                                    key={idx}
+                                    key={idx} role="button" tabIndex={0} onKeyDown={activateOnKey}
                                     className={`p-3 rounded-lg border cursor-pointer transition-all hover:shadow-md ${
-                                      event.type === 'crisis' ? 'bg-red-50 border-red-200 hover:bg-red-100' : 
-                                      event.type === 'policy' ? 'bg-blue-50 border-blue-200 hover:bg-blue-100' : 
-                                      event.type === 'recovery' ? 'bg-green-50 border-green-200 hover:bg-green-100' : 
-                                      'bg-yellow-50 border-yellow-200 hover:bg-yellow-100'
+                                      event.type === 'crisis' ? 'bg-loss/5 border-loss/30 hover:bg-loss/10' : 
+                                      event.type === 'policy' ? 'bg-primary/5 border-primary/30 hover:bg-primary/10' : 
+                                      event.type === 'recovery' ? 'bg-gain/5 border-gain/30 hover:bg-gain/10' : 
+                                      'bg-warning/5 border-warning/30 hover:bg-warning/10'
                                     }`}
                                     onClick={() => setSelectedTimelineEvent(event)}
                                   >
                                     <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-3">
                                         <div className={`w-2 h-2 rounded-full ${
-                                          event.type === 'crisis' ? 'bg-red-500' : 
-                                          event.type === 'policy' ? 'bg-blue-500' : 
-                                          event.type === 'recovery' ? 'bg-green-500' : 
-                                          'bg-yellow-500'
+                                          event.type === 'crisis' ? 'bg-loss' : 
+                                          event.type === 'policy' ? 'bg-primary' : 
+                                          event.type === 'recovery' ? 'bg-gain' : 
+                                          'bg-warning'
                                         }`}></div>
                                         <span className="text-sm font-medium">{event.event}</span>
                                       </div>
                                       <span className="text-xs text-muted-foreground">{event.date}</span>
                                     </div>
                                     {selectedTimelineEvent === event && (
-                                      <div className="mt-2 pt-2 border-t border-gray-300 text-xs text-gray-600">
+                                      <div className="mt-2 pt-2 border-t border-border text-xs text-muted-foreground">
                                         Click to view details on chart
                                       </div>
                                     )}
@@ -2586,23 +2622,23 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {stressTestResults.scenarios[selectedScenario || 'covid19']?.peaks_troughs && (
                             <div className="grid grid-cols-3 gap-4 pt-4 border-t">
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak && (
-                                <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-center">
-                                  <div className="text-xs text-green-700 mb-1">Peak</div>
-                                  <div className="text-lg font-bold text-green-800">
+                                <div className="p-3 rounded-lg bg-gain/5 border border-gain/30 text-center">
+                                  <div className="text-xs text-gain mb-1">Peak</div>
+                                  <div className="text-lg font-bold text-gain">
                                     {(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak.value * 100).toFixed(1)}%
                                   </div>
-                                  <div className="text-xs text-green-600">
+                                  <div className="text-xs text-gain">
                                     {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak.date?.substring(0, 7)}
                                   </div>
                                 </div>
                               )}
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough && (
-                                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-center">
-                                  <div className="text-xs text-red-700 mb-1">Trough</div>
-                                  <div className="text-lg font-bold text-red-800">
+                                <div className="p-3 rounded-lg bg-loss/5 border border-loss/30 text-center">
+                                  <div className="text-xs text-loss mb-1">Trough</div>
+                                  <div className="text-lg font-bold text-loss">
                                     {(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough.value * 100).toFixed(1)}%
                                   </div>
-                                  <div className="text-xs text-red-600">
+                                  <div className="text-xs text-loss">
                                     {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough.date?.substring(0, 7)}
                                   </div>
                                 </div>
@@ -2631,7 +2667,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-lg flex items-center gap-2">
-                        <AlertTriangle className="h-5 w-5 text-amber-600" />
+                        <AlertTriangle className="h-5 w-5 text-warning" />
                         Forward-Looking Stress Scenarios
                       </CardTitle>
                       <p className="text-sm text-muted-foreground">
@@ -2643,61 +2679,61 @@ export const StressTest: React.FC<StressTestProps> = ({
                       <div className="space-y-4">
                         <div className="text-sm font-medium">Select Hypothetical Scenario</div>
                         <div className="grid grid-cols-2 gap-4">
-                          <div 
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
                             className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
                               hypotheticalParams.scenario_type === 'tech_crash' 
-                                ? 'border-purple-500 bg-purple-50' 
-                                : 'border-gray-200 hover:border-purple-300'
+                                ? 'border-primary bg-primary/5' 
+                                : 'border-border hover:border-primary/30'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'tech_crash', market_decline: -40, sector_impact: 'technology'})}
                           >
                             <div className="flex items-center gap-2 mb-2">
-                              <AlertCircle className="h-4 w-4 text-purple-600" />
+                              <AlertCircle className="h-4 w-4 text-primary" />
                               <span className="font-medium">Tech Bubble Burst</span>
                             </div>
                             <p className="text-xs text-muted-foreground">40% tech sector crash with spillover to broader market</p>
                           </div>
                           
-                          <div 
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
                             className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
                               hypotheticalParams.scenario_type === 'inflation' 
-                                ? 'border-orange-500 bg-orange-50' 
-                                : 'border-gray-200 hover:border-orange-300'
+                                ? 'border-warning bg-warning/5' 
+                                : 'border-border hover:border-warning/30'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'inflation', market_decline: -25, sector_impact: 'bonds'})}
                           >
                             <div className="flex items-center gap-2 mb-2">
-                              <TrendingUp className="h-4 w-4 text-orange-600" />
+                              <TrendingUp className="h-4 w-4 text-warning" />
                               <span className="font-medium">Inflation Shock</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Sharp rate hikes causing bond crash and equity correction</p>
                           </div>
                           
-                          <div 
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
                             className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
                               hypotheticalParams.scenario_type === 'geopolitical' 
-                                ? 'border-red-500 bg-red-50' 
-                                : 'border-gray-200 hover:border-red-300'
+                                ? 'border-loss bg-loss/5' 
+                                : 'border-border hover:border-loss/30'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'geopolitical', market_decline: -35, sector_impact: 'energy'})}
                           >
                             <div className="flex items-center gap-2 mb-2">
-                              <Shield className="h-4 w-4 text-red-600" />
+                              <Shield className="h-4 w-4 text-loss" />
                               <span className="font-medium">Geopolitical Crisis</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Major conflict causing oil spike and global market selloff</p>
                           </div>
                           
-                          <div 
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
                             className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
                               hypotheticalParams.scenario_type === 'recession' 
-                                ? 'border-gray-500 bg-gray-50' 
-                                : 'border-gray-200 hover:border-gray-300'
+                                ? 'border-input bg-muted/50' 
+                                : 'border-border hover:border-border'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'recession', market_decline: -30, sector_impact: 'cyclical'})}
                           >
                             <div className="flex items-center gap-2 mb-2">
-                              <TrendingDown className="h-4 w-4 text-gray-600" />
+                              <TrendingDown className="h-4 w-4 text-muted-foreground" />
                               <span className="font-medium">Deep Recession</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Prolonged economic contraction with high unemployment</p>
@@ -2802,21 +2838,21 @@ export const StressTest: React.FC<StressTestProps> = ({
                       {hypotheticalResults && (
                         <div className="space-y-6 mt-6 pt-6 border-t">
                           <div className="grid grid-cols-3 gap-4">
-                            <div className="p-4 rounded-lg bg-red-50 border border-red-200">
-                              <div className="text-sm text-red-700 mb-1">Estimated Loss</div>
-                              <div className="text-2xl font-bold text-red-800">
+                            <div className="p-4 rounded-lg bg-loss/5 border border-loss/30">
+                              <div className="text-sm text-loss mb-1">Estimated Loss</div>
+                              <div className="text-2xl font-bold text-loss">
                                 {(hypotheticalResults.estimated_loss * 100).toFixed(1)}%
                               </div>
                             </div>
-                            <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
-                              <div className="text-sm text-blue-700 mb-1">Portfolio Impact</div>
-                              <div className="text-2xl font-bold text-blue-800">
+                            <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
+                              <div className="text-sm text-primary mb-1">Portfolio Impact</div>
+                              <div className="text-2xl font-bold text-primary">
                                 {hypotheticalResults.capital_at_risk ? hypotheticalResults.capital_at_risk.toLocaleString() : 'N/A'} SEK
                               </div>
                             </div>
-                            <div className="p-4 rounded-lg bg-amber-50 border border-amber-200">
-                              <div className="text-sm text-amber-700 mb-1">Recovery Estimate</div>
-                              <div className="text-2xl font-bold text-amber-800">
+                            <div className="p-4 rounded-lg bg-warning/5 border border-warning/30">
+                              <div className="text-sm text-warning mb-1">Recovery Estimate</div>
+                              <div className="text-2xl font-bold text-warning">
                                 {hypotheticalResults.estimated_recovery_months || 'N/A'} months
                               </div>
                             </div>
@@ -2849,10 +2885,10 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <div className="text-sm font-medium">Sector Impact Analysis</div>
                               <div className="grid grid-cols-2 gap-4">
                                 {Object.entries(hypotheticalResults.sector_impact).map(([sector, impact]: [string, any]) => (
-                                  <div key={sector} className="p-3 rounded-lg bg-gray-50 border">
+                                  <div key={sector} className="p-3 rounded-lg bg-muted/50 border">
                                     <div className="flex items-center justify-between">
                                       <span className="text-sm font-medium">{sector}</span>
-                                      <span className={`text-sm font-bold ${impact < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                      <span className={`text-sm font-bold ${impact < 0 ? 'text-loss' : 'text-gain'}`}>
                                         {(impact * 100).toFixed(1)}%
                                       </span>
                                     </div>
@@ -2869,34 +2905,6 @@ export const StressTest: React.FC<StressTestProps> = ({
               </Tabs>
             </div>
           )}
-
-          {/* Navigation Buttons */}
-          <div className="flex justify-between pt-6 border-t">
-            <Button variant="outline" onClick={onPrev}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Previous
-            </Button>
-            <div className="flex gap-2">
-              {stressTestResults && (
-                <Button variant="outline" onClick={() => {
-                  setStressTestResults(null);
-                  setSelectedScenario('covid19');
-                  setError(null);
-                }}>
-                  Run Again
-                </Button>
-              )}
-              <Button 
-                onClick={onNext}
-                className="bg-primary hover:bg-primary/90"
-              >
-                {stressTestResults ? 'Complete & Proceed' : 'Skip Stress Test'}
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    </StepShell>
   );
 };
