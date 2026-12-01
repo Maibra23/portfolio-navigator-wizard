@@ -10,6 +10,7 @@ import { CapitalInput } from './wizard/CapitalInput';
 import { StockSelection } from './wizard/StockSelection';
 import { PortfolioOptimization } from './wizard/PortfolioOptimization';
 import { StressTest } from './wizard/StressTest';
+import { AppShell } from './app/AppShell';
 
 export type RiskProfile = 'very-conservative' | 'conservative' | 'moderate' | 'aggressive' | 'very-aggressive' | null;
 
@@ -188,28 +189,18 @@ export const PortfolioWizard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      {/* Navigation Header */}
-      <div className="bg-white border-b border-gray-200 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex justify-center items-center">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="h-8 w-8 text-blue-600" />
-            <h1 className="text-2xl font-bold text-gray-900">Portfolio Navigator Wizard</h1>
-          </div>
-          <nav className="absolute right-6 flex items-center gap-4">
-            <Link
-              to="/ticker-info"
-              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
-            >
-              <Info className="h-4 w-4" />
-              Ticker Info
-            </Link>
-          </nav>
-        </div>
-      </div>
-
+    <AppShell
+      nav={
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/ticker-info">
+            <Info className="h-4 w-4" />
+            Ticker Info
+          </Link>
+        </Button>
+      }
+    >
       {/* Main Wizard Content */}
-      <div className="max-w-4xl mx-auto px-6 py-8">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-3">
@@ -235,6 +226,6 @@ export const PortfolioWizard = () => {
 
         {renderStep()}
       </div>
-    </div>
+    </AppShell>
   );
 };
