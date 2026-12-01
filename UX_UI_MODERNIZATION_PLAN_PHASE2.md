@@ -1,6 +1,6 @@
 # UX/UI Modernization — Phase 2 Plan (remaining pages, tabs and aspects)
 
-**Branch:** `ux-modernization-impl` (continues from `877e22e5`) · **Date:** 2026-12-01 · **Status:** AWAITING APPROVAL. No source changes until approved.
+**Branch:** `ux-modernization-impl` (continues from `877e22e5`) · **Date:** 2026-12-01 · **Status:** APPROVED 2026-12-01. Decisions: D1 = (b), D2 = (b), D3 = (b) "Learn more" expanders, D4 = skipped (carry-overs out of scope).
 
 **Goal:** Bring every screen that Phase 1 only recolored or left untouched up to the standard of the redesigned screens (header, stepper, Welcome, Risk, Capital, Ticker Info, recommendation cards). It must be a **positive modernization**: nothing the user can see, read, toggle or compute today is lost, hidden or made harder to reach.
 
@@ -204,4 +204,4 @@ One commit per task on `ux-modernization-impl`; `git revert <sha>` undoes any ta
 
 ---
 
-**STOP:** implementation starts at P0 only after this plan is approved and decisions D1–D4 are answered.
+**Approved.** Implementation proceeds P0 → P9, then P11. P10 (carry-overs) is dropped per D4.
