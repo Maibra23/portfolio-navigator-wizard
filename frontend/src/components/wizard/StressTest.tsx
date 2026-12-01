@@ -25,6 +25,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StepShell, ContextChip } from '@/components/app/StepShell';
 import { StatCard } from '@/components/app/StatCard';
+import { MetricChip } from '@/components/app/MetricChip';
 import { LoadingState } from '@/components/app/LoadingState';
 import { InlineAlert } from '@/components/app/InlineAlert';
 import { ErrorPanel } from '@/components/app/ErrorPanel';
@@ -695,57 +696,45 @@ export const StressTest: React.FC<StressTestProps> = ({
                       <CardContent className="space-y-6">
                         {/* Key Metrics - Compact Horizontal Layout */}
                         <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-loss/5 border border-loss/30">
-                            <span className="text-xs text-loss font-medium">Total Return</span>
-                            <UITooltip>
-                              <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-loss cursor-help" />
-                              </TooltipTrigger>
-                              <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
-                                Total return over the entire crisis period (from start to end date). Positive values indicate portfolio growth despite the crisis.
-                              </TooltipContent>
-                            </UITooltip>
-                            <span className="text-sm font-bold text-loss">
+                          <MetricChip
+                            label="Total Return"
+                            tone={stressTestResults.scenarios.covid19.metrics.total_return < 0 ? "loss" : "gain"}
+                            tooltip={<>
+                              Total return over the entire crisis period (from start to end date). Positive values indicate portfolio growth despite the crisis.
+                            </>}
+                            value={<>
                               {(stressTestResults.scenarios.covid19.metrics.total_return * 100).toFixed(1)}%
-                            </span>
-                          </div>
+                            </>}
+                          />
                           
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-warning/5 border border-warning/30">
-                            <span className="text-xs text-warning font-medium">Max Drawdown</span>
-                            <UITooltip>
-                              <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-warning cursor-help" />
-                              </TooltipTrigger>
-                              <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
-                                <div className="font-semibold mb-1">Maximum Drawdown</div>
+                          <MetricChip
+                            label="Max Drawdown"
+                            tone="loss"
+                            tooltip={<>
+                              <div className="font-semibold mb-1">Maximum Drawdown</div>
                                 <div className="mb-2">Maximum decline from pre-crisis peak to crisis trough.</div>
                                 <div className="mb-1"><strong>Calculation:</strong> (Trough Value - Peak Value) / Peak Value</div>
                                 <div className="mb-1"><strong>Peak:</strong> Portfolio value at crisis start (or max before crisis)</div>
                                 <div className="mb-1"><strong>Trough:</strong> Minimum value during crisis period</div>
                                 <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
-                              </TooltipContent>
-                            </UITooltip>
-                            <span className="text-sm font-bold text-warning">
+                            </>}
+                            value={<>
                               {(stressTestResults.scenarios.covid19.metrics.max_drawdown * 100).toFixed(1)}%
-                            </span>
-                          </div>
+                            </>}
+                          />
                           
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary/5 border border-primary/30">
-                            <span className="text-xs text-primary font-medium">Recovery Time</span>
-                            <UITooltip>
-                              <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-primary cursor-help" />
-                              </TooltipTrigger>
-                              <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
-                                <div className="font-semibold mb-1">Recovery Time to Peak</div>
+                          <MetricChip
+                            label="Recovery Time"
+                            tone="default"
+                            tooltip={<>
+                              <div className="font-semibold mb-1">Recovery Time to Peak</div>
                                 <div className="mb-2">Time to recover to 100% of pre-crisis peak value (full recovery).</div>
                                 <div className="mb-1"><strong>If Recovered:</strong> Actual months from trough to peak</div>
                                 <div className="mb-1"><strong>If Not Recovered:</strong> Projected months based on current trajectory (realistic scenario)</div>
                                 <div className="mb-1"><strong>Target:</strong> 100% of peak (full recovery)</div>
                                 <div className="text-warning mt-2">Only calculated if drawdown exceeds 3% threshold</div>
-                              </TooltipContent>
-                            </UITooltip>
-                            <span className="text-sm font-bold text-primary">
+                            </>}
+                            value={<>
                               {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant 
                                 ? (stressTestResults.scenarios.covid19.metrics.recovered
                                     ? `${stressTestResults.scenarios.covid19.metrics.recovery_months} mo`
@@ -753,47 +742,39 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       ? `${stressTestResults.scenarios.covid19.metrics.trajectory_projections.realistic_months.toFixed(1)} mo (proj)`
                                       : 'N/A')
                                 : 'N/A'}
-                            </span>
-                          </div>
+                            </>}
+                          />
                           
-                          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary/5 border border-primary/30">
-                            <span className="text-xs text-primary font-medium">Pattern</span>
-                            <UITooltip>
-                              <TooltipTrigger asChild>
-                                <Info className="h-3 w-3 text-primary cursor-help" />
-                              </TooltipTrigger>
-                              <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
-                                V-shaped: Quick recovery (&lt;6 months). U-shaped: Moderate recovery (6-12 months). L-shaped: Slow or no recovery (&gt;12 months).
-                              </TooltipContent>
-                            </UITooltip>
-                            <span className="text-sm font-bold text-primary">
+                          <MetricChip
+                            label="Pattern"
+                            tone="default"
+                            tooltip={<>
+                              V-shaped: Quick recovery (&lt;6 months). U-shaped: Moderate recovery (6-12 months). L-shaped: Slow or no recovery (&gt;12 months).
+                            </>}
+                            value={<>
                               {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant
                                 ? stressTestResults.scenarios.covid19.metrics.recovery_pattern.replace(' (projected)', '')
                                 : 'N/A'}
-                            </span>
-                          </div>
+                            </>}
+                          />
                           
                           {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios.covid19.metrics.recovery_needed_pct !== undefined && (
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-warning/5 border border-warning/30">
-                              <span className="text-xs text-warning font-medium">Recovery Needed</span>
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-warning cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
-                                  <div className="font-semibold mb-1">Recovery Needed</div>
+                            <MetricChip
+                              label="Recovery Needed"
+                              tone="warning"
+                              tooltip={<>
+                                <div className="font-semibold mb-1">Recovery Needed</div>
                                   <div className="mb-2">Percentage increase needed to restore portfolio to pre-crisis peak value.</div>
                                   <div className="mb-1"><strong>Calculation:</strong> ((Peak Value - Current Value) / Peak Value) × 100</div>
                                   <div className="mb-1"><strong>Peak:</strong> Portfolio value at crisis start</div>
                                   <div className="mb-1"><strong>Current:</strong> Latest portfolio value</div>
                                   <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
-                                </TooltipContent>
-                              </UITooltip>
-                              <span className="text-sm font-bold text-warning">
+                              </>}
+                              value={<>
                                 {stressTestResults.scenarios.covid19.metrics.recovery_needed_pct.toFixed(1)}%
-                              </span>
-                            </div>
+                              </>}
+                            />
                           )}
                           
                           {/* Projections - Only show if recovery is needed (recovery_needed_pct > 0) */}
@@ -1167,52 +1148,34 @@ export const StressTest: React.FC<StressTestProps> = ({
                       </CardHeader>
                       <CardContent className="space-y-6">
                         {/* Key Metrics Grid */}
-                        <div className="grid grid-cols-4 gap-4">
-                          <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
-                            <div className="text-xs text-loss mb-1 flex items-center gap-1">
-                              Total Return
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-loss cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
-                                  Total return over the entire crisis period (from start to end date). Positive values indicate portfolio growth despite the crisis.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-xl font-bold text-loss">
+                        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                          <MetricChip
+                            label="Total Return"
+                            tone={stressTestResults.scenarios['2008_crisis'].metrics.total_return < 0 ? "loss" : "gain"}
+                            tooltip={<>
+                              Total return over the entire crisis period (from start to end date). Positive values indicate portfolio growth despite the crisis.
+                            </>}
+                            value={<>
                               {(stressTestResults.scenarios['2008_crisis'].metrics.total_return * 100).toFixed(1)}%
-                            </div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
-                            <div className="text-xs text-warning mb-1 flex items-center gap-1">
-                              Max Drawdown
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-warning cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
-                                  Maximum decline from peak to trough during the crisis. Negative value indicates loss from the highest point.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-xl font-bold text-warning">
+                            </>}
+                          />
+                          <MetricChip
+                            label="Max Drawdown"
+                            tone="loss"
+                            tooltip={<>
+                              Maximum decline from peak to trough during the crisis. Negative value indicates loss from the highest point.
+                            </>}
+                            value={<>
                               {(stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown * 100).toFixed(1)}%
-                            </div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
-                              Recovery Time
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-primary cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
-                                  Time to recover to 95% of peak value after the trough. N/A means portfolio did not recover within the analyzed period.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-xl font-bold text-primary">
+                            </>}
+                          />
+                          <MetricChip
+                            label="Recovery Time"
+                            tone="default"
+                            tooltip={<>
+                              Time to recover to 95% of peak value after the trough. N/A means portfolio did not recover within the analyzed period.
+                            </>}
+                            value={<>
                               {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant 
                                 ? (stressTestResults.scenarios['2008_crisis'].metrics.recovered
                                     ? `${stressTestResults.scenarios['2008_crisis'].metrics.recovery_months} months`
@@ -1223,59 +1186,47 @@ export const StressTest: React.FC<StressTestProps> = ({
                               {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                                !stressTestResults.scenarios['2008_crisis'].metrics.recovered && 
                                !stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections?.realistic_months && (
-                                <div className="text-xs text-primary mt-1 font-normal">
+                                <span className="block text-xs font-normal text-muted-foreground">
                                   (Cannot project recovery)
-                                </div>
+                                </span>
                               )}
                               {!stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && (
-                                <div className="text-xs text-primary mt-1 font-normal">
+                                <span className="block text-xs font-normal text-muted-foreground">
                                   (Drawdown &lt; 3% threshold)
-                                </div>
+                                </span>
                               )}
-                            </div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
-                              Recovery Pattern
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-primary cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-48 p-2 bg-foreground text-white text-xs border-0">
-                                  V-shaped: Quick recovery (&lt;6 months). U-shaped: Moderate recovery (6-12 months). L-shaped: Slow or no recovery (&gt;12 months).
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-sm font-bold text-primary">
+                            </>}
+                          />
+                          <MetricChip
+                            label="Recovery Pattern"
+                            tone="default"
+                            tooltip={<>
+                              V-shaped: Quick recovery (&lt;6 months). U-shaped: Moderate recovery (6-12 months). L-shaped: Slow or no recovery (&gt;12 months).
+                            </>}
+                            value={<>
                               {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant
                                 ? stressTestResults.scenarios['2008_crisis'].metrics.recovery_pattern
                                 : 'No Significant Drawdown'}
-                            </div>
-                          </div>
+                            </>}
+                          />
                           {/* Recovery Needed Metric */}
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct !== undefined && (
-                            <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
-                              <div className="text-xs text-warning mb-1 flex items-center gap-1">
-                                Recovery Needed
-                                <UITooltip>
-                                  <TooltipTrigger asChild>
-                                    <Info className="h-3 w-3 text-warning cursor-help" />
-                                  </TooltipTrigger>
-                                  <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
-                                    <div className="font-semibold mb-1">Recovery Needed</div>
+                            <MetricChip
+                              label="Recovery Needed"
+                              tone="warning"
+                              tooltip={<>
+                                <div className="font-semibold mb-1">Recovery Needed</div>
                                     <div className="mb-2">Percentage increase needed to restore portfolio to pre-crisis peak value.</div>
                                     <div className="mb-1"><strong>Calculation:</strong> ((Peak Value - Current Value) / Peak Value) × 100</div>
                                     <div className="mb-1"><strong>Peak:</strong> Portfolio value at crisis start</div>
                                     <div className="mb-1"><strong>Current:</strong> Latest portfolio value</div>
                                     <div className="text-warning mt-2">Only shown if drawdown exceeds 3% threshold</div>
-                                  </TooltipContent>
-                                </UITooltip>
-                              </div>
-                              <div className="text-xl font-bold text-warning">
+                              </>}
+                              value={<>
                                 {stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct.toFixed(1)}%
-                              </div>
-                            </div>
+                              </>}
+                            />
                           )}
                           {/* Trajectory Projections - Only show if recovery is needed and projections are available */}
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 

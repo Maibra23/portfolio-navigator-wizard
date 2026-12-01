@@ -26,6 +26,8 @@ Executed in one day with a reduced test budget (see "Testing performed"). One co
 | T16 | 3-part visualization uses chartTheme; 53 debug console.logs removed | `ad71f956` |
 | T18 | Steps 4–6 lazy-loaded (separate ~124/115/91 KB chunks) | `6bfa4d11` |
 | T17/T19 | Footer/toolbar wrapping (no horizontal scroll at 390 px), aria-labels on icon-only zoom buttons | `a0d76cae` |
+| Fix | Monte Carlo return distribution: hover dots/tooltip now line up at the same return for all three portfolios (shared, interpolated return axis) | `664f3873` |
+| B2 | Stress-test metric chips use the shared MetricChip in both scenarios (each keeps its own labels, tooltips and values); Total Return tone follows its sign | see log |
 
 ## Behavior changes (all intentional, all flagged)
 
@@ -56,8 +58,7 @@ Request payloads, timeouts, scoring, question pools, add/remove/restore/normaliz
 
 ## Deferred items
 
-- **ScenarioResultPanel extraction (T13).** The COVID and 2008 blocks are not near-duplicates. They differ in logic: Jan-2020 normalization only for COVID, different projection-line joining, threshold reference lines and correlation breakdown only for 2008, and conflicting tooltip definitions (recovery to 100% vs 95% of peak). Merging them requires a product decision on which version is correct. Both blocks are restyled in place.
-- **MetricChip adoption** in the stress-test chip rows (the chips are tokenized but still hand-built).
+- **ScenarioResultPanel extraction (T13): closed by decision.** The owner chose to keep the two scenarios different. The COVID and 2008 blocks are not near-duplicates. They differ in logic: Jan-2020 normalization only for COVID, different projection-line joining, threshold reference lines and correlation breakdown only for 2008, and conflicting tooltip definitions (recovery to 100% vs 95% of peak). Merging them requires a product decision on which version is correct. Both blocks are restyled in place.
 - Axe audit, tablet pass, and a dark-mode toggle (tokens exist but nothing activates them).
 
 ## Known issues observed (pre-existing, not addressed)
