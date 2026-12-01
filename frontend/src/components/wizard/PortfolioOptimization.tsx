@@ -2996,8 +2996,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('randomPortfolios')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.randomPortfolios
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.randomPortfolios ? 'Hide Random Portfolios' : 'Show Random Portfolios'}
                       >
@@ -3010,8 +3010,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('efficientFrontier')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.efficientFrontier
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.efficientFrontier ? 'Hide Efficient Frontier' : 'Show Efficient Frontier'}
                       >
@@ -3024,8 +3024,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('inefficientFrontier')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.inefficientFrontier
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.inefficientFrontier ? 'Hide Inefficient Frontier' : 'Show Inefficient Frontier'}
                       >
@@ -3041,8 +3041,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('cml')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.cml
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.cml ? 'Hide Capital Market Line' : 'Show Capital Market Line'}
                       >
@@ -3058,8 +3058,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('currentPortfolio')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.currentPortfolio
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.currentPortfolio ? 'Hide Current Portfolio' : 'Show Current Portfolio'}
                       >
@@ -3072,8 +3072,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('weightsOptimized')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.weightsOptimized
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.weightsOptimized ? 'Hide Weights-Optimized' : 'Show Weights-Optimized'}
                       >
@@ -3086,8 +3086,8 @@ export const PortfolioOptimization = ({
                         onClick={() => toggleSeriesVisibility('marketOptimized')}
                         className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                           visibleSeries.marketOptimized
-                            ? 'border-gray-300 bg-white hover:bg-gray-50'
-                            : 'border-gray-200 bg-gray-100 opacity-50'
+                            ? 'border-border bg-white hover:bg-muted/50'
+                            : 'border-border bg-muted opacity-50'
                         }`}
                         title={visibleSeries.marketOptimized ? 'Hide Market-Optimized' : 'Show Market-Optimized'}
                       >
@@ -3407,13 +3407,13 @@ export const PortfolioOptimization = ({
                                         <div className="space-y-1 text-xs">
                                           <div className="flex justify-between">
                                             <span style={{ color: chartTheme.text.secondary }}>Δ Return:</span>
-                                            <span className={`font-semibold ${data.return > currentPortfolioMetrics.expected_return ? 'text-green-600' : 'text-red-600'}`}>
+                                            <span className={`font-semibold ${data.return > currentPortfolioMetrics.expected_return ? 'text-gain' : 'text-loss'}`}>
                                               {data.return > currentPortfolioMetrics.expected_return ? '+' : ''}{formatPercent(data.return - currentPortfolioMetrics.expected_return)}
                                             </span>
                                           </div>
                                           <div className="flex justify-between">
                                             <span style={{ color: chartTheme.text.secondary }}>Δ Risk:</span>
-                                            <span className={`font-semibold ${data.risk < currentPortfolioMetrics.risk ? 'text-green-600' : 'text-red-600'}`}>
+                                            <span className={`font-semibold ${data.risk < currentPortfolioMetrics.risk ? 'text-gain' : 'text-loss'}`}>
                                               {data.risk < currentPortfolioMetrics.risk ? '' : '+'}{formatPercent(data.risk - currentPortfolioMetrics.risk)}
                                             </span>
                                           </div>
@@ -3757,7 +3757,7 @@ export const PortfolioOptimization = ({
                         )}
                         {efficientFrontier.length > 0 && (
                           <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded-full bg-slate-500"></div>
+                            <div className="w-3 h-3 rounded-full bg-muted-foreground"></div>
                             <span style={{ color: chartTheme.text.secondary }}>
                               Efficient Frontier
                             </span>
@@ -3766,7 +3766,7 @@ export const PortfolioOptimization = ({
                         {tripleOptimizationResults ? (
                           <>
                             <div className="flex items-center gap-2">
-                              <div className="w-4 h-4 rounded-full bg-red-500 border-2 border-white shadow"></div>
+                              <div className="w-4 h-4 rounded-full bg-loss border-2 border-white shadow"></div>
                               <span style={{ color: chartTheme.text.secondary }}>Current Portfolio</span>
                             </div>
                             <div className="flex items-center gap-2">
@@ -3786,13 +3786,13 @@ export const PortfolioOptimization = ({
                           <>
                             {mvoResults.current_portfolio && (
                               <div className="flex items-center gap-2">
-                                <div className="w-4 h-4 rounded-full bg-red-500 border-2 border-white shadow"></div>
+                                <div className="w-4 h-4 rounded-full bg-loss border-2 border-white shadow"></div>
                                 <span style={{ color: chartTheme.text.secondary }}>Current Portfolio</span>
                               </div>
                             )}
                             {mvoResults.optimized_portfolio && (
                               <div className="flex items-center gap-2">
-                                <div className="w-4 h-4 rotate-45 bg-amber-500 border-2 border-white shadow"></div>
+                                <div className="w-4 h-4 rotate-45 bg-warning border-2 border-white shadow"></div>
                                 <span style={{ color: chartTheme.text.secondary }}>Optimized Portfolio</span>
                               </div>
                             )}
@@ -3807,16 +3807,16 @@ export const PortfolioOptimization = ({
                             Portfolio Comparison
                           </h5>
                           
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm border-collapse">
+                          <div className="overflow-x-auto rounded-md">
+                            <table className="w-full min-w-[640px] text-sm border-collapse">
                               <thead>
                                 <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <th className="text-left py-3 px-2 font-medium" style={{ color: chartTheme.text.secondary }}>Metric</th>
+                                  <th className="sticky left-0 z-10 bg-card text-left py-3 px-2 font-medium" style={{ color: chartTheme.text.secondary }}>Metric</th>
                                   <th className="text-center py-3 px-2" style={{ 
                                     borderLeft: tripleOptimizationResults.optimization_metadata?.recommendation === 'current' ? '3px solid #ef4444' : '1px solid ' + chartTheme.border
                                   }}>
                                     <div className="flex flex-col items-center gap-1">
-                                      <div className="w-3 h-3 rounded-full bg-red-500 border border-white shadow-sm"></div>
+                                      <div className="w-3 h-3 rounded-full bg-loss border border-white shadow-sm"></div>
                                       <span className="font-medium text-sm" style={{ color: chartTheme.text.primary }}>Current</span>
                                       {tripleOptimizationResults.optimization_metadata?.recommendation === 'current' && (
                                         <span className="text-xs font-medium" style={{ color: '#ef4444' }}>Recommended</span>
@@ -3864,21 +3864,21 @@ export const PortfolioOptimization = ({
                               <tbody>
                                 {/* Expected Return Row */}
                                 <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
                                     Expected Return
                                   </td>
                                   <td className="text-center py-3 px-2">
-                                    <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                    <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                       {(tripleOptimizationResults.current_portfolio.metrics.expected_return * 100).toFixed(1)}%
                                     </span>
                                   </td>
                                   <td className="text-center py-3 px-2">
                                     <div>
-                                      <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                      <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                         {(tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.expected_return * 100).toFixed(1)}%
                                       </span>
                                       {tripleOptimizationResults.comparison?.weights_vs_current && (
-                                        <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                        <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? 'text-gain' : 'text-loss'}`}>
                                           ({tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? '+' : ''}{(tripleOptimizationResults.comparison.weights_vs_current.return_difference * 100).toFixed(1)}%)
                                         </span>
                                       )}
@@ -3888,11 +3888,11 @@ export const PortfolioOptimization = ({
                                   {tripleOptimizationResults.market_optimized_portfolio && (
                                     <td className="text-center py-3 px-2">
                                       <div>
-                                        <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                        <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                           {(tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.expected_return * 100).toFixed(1)}%
                                         </span>
                                         {tripleOptimizationResults.comparison?.market_vs_current && (
-                                          <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                          <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? 'text-gain' : 'text-loss'}`}>
                                             ({tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? '+' : ''}{(tripleOptimizationResults.comparison.market_vs_current.return_difference * 100).toFixed(1)}%)
                                           </span>
                                         )}
@@ -3902,21 +3902,21 @@ export const PortfolioOptimization = ({
                                 </tr>
                                 {/* Risk Row */}
                                 <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
                                     Risk (Volatility)
                                   </td>
                                   <td className="text-center py-3 px-2">
-                                    <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                    <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                       {(tripleOptimizationResults.current_portfolio.metrics.risk * 100).toFixed(1)}%
                                     </span>
                                   </td>
                                   <td className="text-center py-3 px-2">
                                     <div>
-                                      <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                      <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                         {(tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.risk * 100).toFixed(1)}%
                                       </span>
                                       {tripleOptimizationResults.comparison?.weights_vs_current && (
-                                        <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.risk_difference <= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                        <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.risk_difference <= 0 ? 'text-gain' : 'text-loss'}`}>
                                           ({tripleOptimizationResults.comparison.weights_vs_current.risk_difference <= 0 ? '' : '+'}{(tripleOptimizationResults.comparison.weights_vs_current.risk_difference * 100).toFixed(1)}%)
                                         </span>
                                       )}
@@ -3926,11 +3926,11 @@ export const PortfolioOptimization = ({
                                   {tripleOptimizationResults.market_optimized_portfolio && (
                                     <td className="text-center py-3 px-2">
                                       <div>
-                                        <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                        <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                           {(tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.risk * 100).toFixed(1)}%
                                         </span>
                                         {tripleOptimizationResults.comparison?.market_vs_current && (
-                                          <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.risk_difference <= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                          <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.risk_difference <= 0 ? 'text-gain' : 'text-loss'}`}>
                                             ({tripleOptimizationResults.comparison.market_vs_current.risk_difference <= 0 ? '' : '+'}{(tripleOptimizationResults.comparison.market_vs_current.risk_difference * 100).toFixed(1)}%)
                                           </span>
                                         )}
@@ -3940,21 +3940,21 @@ export const PortfolioOptimization = ({
                                 </tr>
                                 {/* Sharpe Ratio Row */}
                                 <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
                                     Sharpe Ratio
                                   </td>
                                   <td className="text-center py-3 px-2">
-                                    <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                    <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                       {tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio.toFixed(2)}
                                     </span>
                                   </td>
                                   <td className="text-center py-3 px-2">
                                     <div>
-                                      <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                      <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                         {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(2)}
                                       </span>
                                       {tripleOptimizationResults.comparison?.weights_vs_current && (
-                                        <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                        <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? 'text-gain' : 'text-loss'}`}>
                                           ({tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? '+' : ''}{tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference.toFixed(2)})
                                         </span>
                                       )}
@@ -3964,11 +3964,11 @@ export const PortfolioOptimization = ({
                                   {tripleOptimizationResults.market_optimized_portfolio && (
                                     <td className="text-center py-3 px-2">
                                       <div>
-                                        <span className="font-semibold" style={{ color: chartTheme.text.primary }}>
+                                        <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
                                           {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(2)}
                                         </span>
                                         {tripleOptimizationResults.comparison?.market_vs_current && (
-                                          <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                          <span className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? 'text-gain' : 'text-loss'}`}>
                                             ({tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? '+' : ''}{tripleOptimizationResults.comparison.market_vs_current.sharpe_difference.toFixed(2)})
                                           </span>
                                         )}
@@ -3978,7 +3978,7 @@ export const PortfolioOptimization = ({
                                 </tr>
                                 {/* Tickers Row */}
                                 <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
                                     Tickers
                                   </td>
                                   <td className="text-center py-3 px-2">
@@ -4003,7 +4003,7 @@ export const PortfolioOptimization = ({
                                 </tr>
                                 {/* Top 3 Weights Row */}
                                 <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
                                     Top 3 Weights
                                   </td>
                                   <td className="text-center py-3 px-2">
@@ -4039,7 +4039,7 @@ export const PortfolioOptimization = ({
                                 </tr>
                                 {/* Key Strengths Row */}
                                 <tr>
-                                  <td className="py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
                                     Key Strengths
                                   </td>
                                   <td className="text-center py-3 px-2">
@@ -4076,39 +4076,53 @@ export const PortfolioOptimization = ({
                                     </td>
                                   )}
                                 </tr>
-                                {/* Selection Buttons Row - Dynamic based on market_optimized_portfolio */}
-                                <tr>
-                                  <td colSpan={tripleOptimizationResults.market_optimized_portfolio ? 4 : 3} className="py-4 px-2">
-                                    <div className={`grid gap-3 ${tripleOptimizationResults.market_optimized_portfolio ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                                      <Button
-                                        variant={selectedPortfolio === 'current' ? 'default' : 'outline'}
-                                        onClick={() => setSelectedPortfolio('current')}
-                                        className={`w-full text-sm ${selectedPortfolio === 'current' ? 'bg-red-600 hover:bg-red-700 text-white border-red-600' : 'border-gray-300'}`}
-                                      >
-                                        {selectedPortfolio === 'current' ? 'Selected' : 'Select Current'}
-                                      </Button>
-                                      <Button
-                                        variant={selectedPortfolio === 'weights' ? 'default' : 'outline'}
-                                        onClick={() => setSelectedPortfolio('weights')}
-                                        className={`w-full text-sm ${selectedPortfolio === 'weights' ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600' : 'border-gray-300'}`}
-                                      >
-                                        {selectedPortfolio === 'weights' ? 'Selected' : 'Select Weights-Opt'}
-                                      </Button>
-                                      {/* Market-Opt button - only show if market_optimized_portfolio exists */}
-                                      {tripleOptimizationResults.market_optimized_portfolio && (
-                                        <Button
-                                          variant={selectedPortfolio === 'market' ? 'default' : 'outline'}
-                                          onClick={() => setSelectedPortfolio('market')}
-                                          className={`w-full text-sm ${selectedPortfolio === 'market' ? 'bg-green-600 hover:bg-green-700 text-white border-green-600' : 'border-gray-300'}`}
-                                        >
-                                          {selectedPortfolio === 'market' ? 'Selected' : 'Select Market-Opt'}
-                                        </Button>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
                               </tbody>
                             </table>
+                          </div>
+
+                          {/* Choose your portfolio - same three options and handlers as before */}
+                          <div className="mt-6 rounded-lg border bg-card p-4">
+                            <SectionHeader
+                              title="Choose your portfolio"
+                              description="Your choice unlocks the Recommendations tab and is carried into the stress test."
+                              className="mb-3"
+                            />
+                            <div className={`grid gap-3 ${tripleOptimizationResults.market_optimized_portfolio ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} role="radiogroup" aria-label="Choose your portfolio">
+                              {([
+                                { key: 'current', label: 'Current', marker: <span className="h-3 w-3 rounded-full bg-[#ef4444]" /> },
+                                { key: 'weights', label: 'Weights-Opt', marker: <span className="h-3 w-3 rotate-45 bg-[#3b82f6]" /> },
+                                ...(tripleOptimizationResults.market_optimized_portfolio
+                                  ? [{ key: 'market', label: 'Market-Opt', marker: (
+                                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                                        <polygon points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6" fill="#22c55e" />
+                                      </svg>
+                                    ) }]
+                                  : []),
+                              ] as { key: 'current' | 'weights' | 'market'; label: string; marker: React.ReactNode }[]).map(option => {
+                                const isSelected = selectedPortfolio === option.key;
+                                const isRecommended = tripleOptimizationResults.optimization_metadata?.recommendation === option.key;
+                                return (
+                                  <button
+                                    key={option.key}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={isSelected}
+                                    onClick={() => setSelectedPortfolio(option.key as any)}
+                                    className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                      isSelected ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : 'bg-card hover:border-primary/40 hover:bg-muted/50'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-2.5">
+                                      <span className="flex h-4 w-4 items-center justify-center" aria-hidden="true">{option.marker}</span>
+                                      <span className="text-sm font-medium text-foreground">{isSelected ? 'Selected' : `Select ${option.label}`}</span>
+                                    </span>
+                                    {isRecommended && (
+                                      <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">Recommended</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
                       ) : mvoResults?.optimized_portfolio ? (
@@ -4120,14 +4134,14 @@ export const PortfolioOptimization = ({
                           
                           {/* Data Quality Warning */}
                           {dualOptimizationResults?.comparison?.current_metrics_unreliable && (
-                            <div className="mb-4 p-3 rounded-lg bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300">
+                            <div className="mb-4 p-3 rounded-lg bg-muted/40 border border-warning/30">
                               <div className="flex items-start gap-2">
-                                <svg className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                <svg className="w-5 h-5 text-warning mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                                   <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                                 </svg>
                                 <div className="flex-1">
-                                  <div className="font-semibold text-amber-800 mb-1">Data Quality Notice</div>
-                                  <div className="text-sm text-amber-700 space-y-1">
+                                  <div className="font-semibold text-warning mb-1">Data Quality Notice</div>
+                                  <div className="text-sm text-warning space-y-1">
                                     {dualOptimizationResults.comparison.reliability_reasons?.map((reason: string, idx: number) => (
                                       <div key={idx}>• {reason}</div>
                                     ))}
@@ -4142,15 +4156,15 @@ export const PortfolioOptimization = ({
                           
                           {/* Interpretation Guide */}
                           {dualOptimizationResults?.comparison && (
-                            <div className="mt-4 p-3 rounded-lg bg-gradient-to-r from-slate-50 to-gray-50 border border-slate-200">
+                            <div className="mt-4 p-3 rounded-lg bg-muted/40 border border-border">
                               <div className="text-xs space-y-2" style={{ color: chartTheme.text.secondary }}>
                                 <div className="font-semibold mb-2" style={{ color: chartTheme.text.primary }}>Understanding This Comparison:</div>
                                 <div>• <strong>Expected Return:</strong> Annualized return based on historical data. Higher is generally better, but unrealistic values (&gt;50%) may indicate data quality issues.</div>
                                 <div>• <strong>Risk (Volatility):</strong> Standard deviation of returns. Lower is generally better for the same return level.</div>
                                 <div>• <strong>Sharpe Ratio:</strong> Risk-adjusted return. Values &gt;1 are good, &gt;2 are excellent, &gt;3 are rare. If current portfolio shows &gt;3, metrics may be unreliable.</div>
                                 {dualOptimizationResults.comparison.current_metrics_unreliable && (
-                                  <div className="mt-2 pt-2 border-t border-slate-300">
-                                    <div className="font-semibold text-amber-700">⚠️ Current portfolio metrics appear unreliable.</div>
+                                  <div className="mt-2 pt-2 border-t border-border">
+                                    <div className="font-semibold text-warning">⚠️ Current portfolio metrics appear unreliable.</div>
                                     <div className="mt-1">The optimized portfolio uses validated tickers with sufficient historical data and provides a more realistic risk-return profile.</div>
                                   </div>
                                 )}
@@ -4160,18 +4174,18 @@ export const PortfolioOptimization = ({
                           
                           {/* Sharpe Ratio Insight Box */}
                           {dualOptimizationResults?.comparison && (
-                            <div className="mt-4 p-3 rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200">
+                            <div className="mt-4 p-3 rounded-lg bg-muted/40 border border-primary/30">
                               {(() => {
                                 const currentSharpe = dualOptimizationResults.current_portfolio?.metrics?.sharpe_ratio ?? 0;
                                 const optimizedSharpe = mvoResults.optimized_portfolio.metrics?.sharpe_ratio ?? 0;
                                 const sharpeDiff = optimizedSharpe - currentSharpe;
                                 
                                 const getSharpeLevel = (s: number) => {
-                                  if (s < 0) return { label: 'Poor', color: 'text-red-600', bg: 'bg-red-100' };
-                                  if (s < 0.5) return { label: 'Below Avg', color: 'text-orange-600', bg: 'bg-orange-100' };
-                                  if (s < 1.0) return { label: 'Good', color: 'text-blue-600', bg: 'bg-blue-100' };
-                                  if (s < 2.0) return { label: 'Very Good', color: 'text-green-600', bg: 'bg-green-100' };
-                                  return { label: 'Excellent', color: 'text-purple-600', bg: 'bg-purple-100' };
+                                  if (s < 0) return { label: 'Poor', color: 'text-loss', bg: 'bg-loss/10' };
+                                  if (s < 0.5) return { label: 'Below Avg', color: 'text-warning', bg: 'bg-warning/10' };
+                                  if (s < 1.0) return { label: 'Good', color: 'text-primary', bg: 'bg-primary/10' };
+                                  if (s < 2.0) return { label: 'Very Good', color: 'text-gain', bg: 'bg-gain/10' };
+                                  return { label: 'Excellent', color: 'text-primary', bg: 'bg-primary/10' };
                                 };
                                 
                                 const currentLevel = getSharpeLevel(currentSharpe);
@@ -4180,26 +4194,26 @@ export const PortfolioOptimization = ({
                                 return (
                                   <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                      <span className="text-xs font-medium text-gray-600">Sharpe Ratio (Risk-Adjusted Return)</span>
-                                      <span className="text-xs text-gray-500">Higher = Better</span>
+                                      <span className="text-xs font-medium text-muted-foreground">Sharpe Ratio (Risk-Adjusted Return)</span>
+                                      <span className="text-xs text-muted-foreground">Higher = Better</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-red-200 bg-red-50">
-                                        <span className="text-xs text-red-700">Current</span>
+                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-loss/30 bg-loss/5">
+                                        <span className="text-xs text-loss">Current</span>
                                         <div className="flex items-center gap-1.5">
-                                          <span className="font-bold text-red-800">{currentSharpe.toFixed(2)}</span>
+                                          <span className="font-bold text-loss">{currentSharpe.toFixed(2)}</span>
                                           <span className={`text-xs px-1.5 py-0.5 rounded ${currentLevel.bg} ${currentLevel.color}`}>{currentLevel.label}</span>
                                         </div>
                                       </div>
-                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-green-200 bg-green-50">
-                                        <span className="text-xs text-green-700">Optimized</span>
+                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-gain/30 bg-gain/5">
+                                        <span className="text-xs text-gain">Optimized</span>
                                         <div className="flex items-center gap-1.5">
-                                          <span className="font-bold text-green-800">{optimizedSharpe.toFixed(2)}</span>
+                                          <span className="font-bold text-gain">{optimizedSharpe.toFixed(2)}</span>
                                           <span className={`text-xs px-1.5 py-0.5 rounded ${optimizedLevel.bg} ${optimizedLevel.color}`}>{optimizedLevel.label}</span>
                                         </div>
                                       </div>
                                     </div>
-                                    <p className="text-xs text-gray-600">
+                                    <p className="text-xs text-muted-foreground">
                                       {sharpeDiff > 0.2 
                                         ? `Optimized portfolio offers +${sharpeDiff.toFixed(2)} better risk-adjusted returns.`
                                         : sharpeDiff > 0.05
@@ -4208,26 +4222,26 @@ export const PortfolioOptimization = ({
                                         ? `Optimized portfolio shows +${sharpeDiff.toFixed(2)} improvement.`
                                         : `Your current portfolio performs well.`}
                                     </p>
-                                    <div className="grid grid-cols-5 gap-1 text-xs text-gray-500">
-                                      <div className="text-center px-1 py-0.5 rounded bg-red-50 border border-red-100">
-                                        <div className="font-medium text-red-700">&lt; 0</div>
-                                        <div className="text-red-600">Poor</div>
+                                    <div className="grid grid-cols-5 gap-1 text-xs text-muted-foreground">
+                                      <div className="text-center px-1 py-0.5 rounded bg-loss/5 border border-loss/30">
+                                        <div className="font-medium text-loss">&lt; 0</div>
+                                        <div className="text-loss">Poor</div>
                                       </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-orange-50 border border-orange-100">
-                                        <div className="font-medium text-orange-700">0-0.5</div>
-                                        <div className="text-orange-600">Below Avg</div>
+                                      <div className="text-center px-1 py-0.5 rounded bg-warning/5 border border-warning/30">
+                                        <div className="font-medium text-warning">0-0.5</div>
+                                        <div className="text-warning">Below Avg</div>
                                       </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-blue-50 border border-blue-100">
-                                        <div className="font-medium text-blue-700">0.5-1.0</div>
-                                        <div className="text-blue-600">Good</div>
+                                      <div className="text-center px-1 py-0.5 rounded bg-primary/5 border border-primary/30">
+                                        <div className="font-medium text-primary">0.5-1.0</div>
+                                        <div className="text-primary">Good</div>
                                       </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-green-50 border border-green-100">
-                                        <div className="font-medium text-green-700">1.0-2.0</div>
-                                        <div className="text-green-600">Very Good</div>
+                                      <div className="text-center px-1 py-0.5 rounded bg-gain/5 border border-gain/30">
+                                        <div className="font-medium text-gain">1.0-2.0</div>
+                                        <div className="text-gain">Very Good</div>
                                       </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-purple-50 border border-purple-100">
-                                        <div className="font-medium text-purple-700">&gt; 2.0</div>
-                                        <div className="text-purple-600">Exceptional</div>
+                                      <div className="text-center px-1 py-0.5 rounded bg-primary/5 border border-primary/30">
+                                        <div className="font-medium text-primary">&gt; 2.0</div>
+                                        <div className="text-primary">Exceptional</div>
                                       </div>
                                     </div>
                                   </div>
@@ -4252,19 +4266,19 @@ export const PortfolioOptimization = ({
                               .sort(([,a], [,b]) => (b as number) - (a as number))
                               .slice(0, 6)
                               .map(([ticker, weight], index) => (
-                                <div key={ticker} className="flex items-center justify-between p-3 border rounded-lg bg-gradient-to-r from-green-50/50 to-emerald-50/50 border-green-200">
+                                <div key={ticker} className="flex items-center justify-between p-3 border rounded-lg bg-muted/40 border-gain/30">
                               <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                                  <span className="text-sm font-medium text-green-600">{index + 1}</span>
+                                <div className="w-8 h-8 bg-gain/10 rounded-full flex items-center justify-center">
+                                  <span className="text-sm font-medium text-gain">{index + 1}</span>
                                 </div>
                                 <div>
-                                      <div className="font-medium text-green-900">{ticker}</div>
-                                      <div className="text-xs text-green-700">Market Selection</div>
+                                      <div className="font-medium text-gain">{ticker}</div>
+                                      <div className="text-xs text-gain">Market Selection</div>
                                 </div>
                               </div>
                               <div className="text-right">
-                                    <div className="font-semibold text-green-700">{((weight as number) * 100).toFixed(1)}%</div>
-                                    <div className="text-xs text-green-600">
+                                    <div className="font-semibold text-gain">{((weight as number) * 100).toFixed(1)}%</div>
+                                    <div className="text-xs text-gain">
                                       {((weight as number) * capital).toLocaleString()} SEK
                                 </div>
                               </div>
@@ -4300,8 +4314,8 @@ export const PortfolioOptimization = ({
                     <CardContent>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Current vs Optimized - Uses Triple or Dual Results */}
-                        <div className="p-6 rounded-lg bg-gradient-to-br from-red-50 to-green-50 border">
-                          <div className="text-base font-semibold text-gray-700 mb-4">
+                        <div className="p-6 rounded-lg bg-muted/40 border">
+                          <div className="text-base font-semibold text-foreground mb-4">
                             {tripleOptimizationResults ? 'Current → Recommended' : 'Current → Optimized'}
                           </div>
                           <div className="space-y-3">
@@ -4337,40 +4351,40 @@ export const PortfolioOptimization = ({
                                 <>
                                   <div className="flex justify-between items-center py-1 group relative">
                                     <div className="flex items-center gap-1">
-                                      <span className="text-sm font-medium text-gray-700">Expected Return</span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg">
+                                      <span className="text-sm font-medium text-foreground">Expected Return</span>
+                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-foreground text-white text-xs rounded shadow-lg">
                                         <div className="font-semibold mb-1">Expected Return</div>
                                         <div>The annualized return you can expect from this portfolio based on historical data. Positive values indicate potential gains, negative values indicate potential losses.</div>
                                       </div>
-                                      <Info className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                                     </div>
-                                    <span className={`text-lg font-bold ${returnDiff >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    <span className={`text-lg font-bold ${returnDiff >= 0 ? 'text-gain' : 'text-loss'}`}>
                                       {returnDiff >= 0 ? '+' : ''}{(returnDiff * 100).toFixed(1)}%
                                     </span>
                                           </div>
                                   <div className="flex justify-between items-center py-1 group relative">
                                     <div className="flex items-center gap-1">
-                                      <span className="text-sm font-medium text-gray-700">Risk (Volatility)</span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg">
+                                      <span className="text-sm font-medium text-foreground">Risk (Volatility)</span>
+                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-foreground text-white text-xs rounded shadow-lg">
                                         <div className="font-semibold mb-1">Risk (Volatility)</div>
                                         <div>Measures the annual volatility (standard deviation) of returns. Higher risk means more price fluctuations. Lower risk is generally better, as it indicates more stable returns.</div>
                                       </div>
-                                      <Info className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                                     </div>
-                                    <span className={`text-lg font-bold ${riskDiff <= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    <span className={`text-lg font-bold ${riskDiff <= 0 ? 'text-gain' : 'text-loss'}`}>
                                       {riskDiff <= 0 ? '' : '+'}{(riskDiff * 100).toFixed(1)}%
                                     </span>
                                         </div>
-                                  <div className="flex justify-between items-center py-1 group relative border-t border-gray-200 pt-2 mt-2">
+                                  <div className="flex justify-between items-center py-1 group relative border-t border-border pt-2 mt-2">
                                     <div className="flex items-center gap-1">
-                                      <span className="text-sm font-medium text-gray-700">Sharpe Ratio</span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg">
+                                      <span className="text-sm font-medium text-foreground">Sharpe Ratio</span>
+                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-foreground text-white text-xs rounded shadow-lg">
                                         <div className="font-semibold mb-1">Sharpe Ratio</div>
                                         <div>Measures risk-adjusted returns. Higher values indicate better returns per unit of risk. Values above 1 are considered good, above 2 are excellent. Negative values indicate the portfolio underperforms the risk-free rate.</div>
                                       </div>
-                                      <Info className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                                     </div>
-                                    <span className={`text-lg font-bold ${sharpeDiff >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    <span className={`text-lg font-bold ${sharpeDiff >= 0 ? 'text-gain' : 'text-loss'}`}>
                                       {sharpeDiff >= 0 ? '+' : ''}{sharpeDiff.toFixed(2)}
                                     </span>
                                     </div>
@@ -4381,14 +4395,14 @@ export const PortfolioOptimization = ({
                                   </div>
                                   
                         {/* Risk Profile Compliance */}
-                        <div className="p-6 rounded-lg bg-gradient-to-br from-indigo-50 to-purple-50 border">
-                          <div className="text-base font-semibold text-gray-700 mb-4 flex items-center gap-1 group relative">
+                        <div className="p-6 rounded-lg bg-muted/40 border">
+                          <div className="text-base font-semibold text-foreground mb-4 flex items-center gap-1 group relative">
                             Risk Profile Compliance
-                            <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg">
+                            <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-foreground text-white text-xs rounded shadow-lg">
                               <div className="font-semibold mb-1">Risk Profile Compliance</div>
                               <div>Checks if the portfolio's volatility (risk) stays within the maximum allowed for your selected risk profile. Each profile has a risk limit: Very-Conservative (18%), Conservative (25%), Moderate (32%), Aggressive (35%), Very-Aggressive (47%).</div>
                             </div>
-                            <Info className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
                           <div className="space-y-3">
                             {(() => {
@@ -4422,22 +4436,22 @@ export const PortfolioOptimization = ({
                               return (
                                 <>
                                   <div className="flex justify-between items-center py-1">
-                                    <span className="text-sm font-medium text-gray-700">Max Allowed</span>
-                                    <span className="text-lg font-bold text-indigo-600">{(maxRisk * 100).toFixed(0)}%</span>
+                                    <span className="text-sm font-medium text-foreground">Max Allowed</span>
+                                    <span className="text-lg font-bold text-primary">{(maxRisk * 100).toFixed(0)}%</span>
                                           </div>
                                   <div className="flex justify-between items-center py-1">
-                                    <span className="text-sm font-medium text-gray-700">Portfolio Risk</span>
-                                    <span className={`text-lg font-bold ${isCompliant ? 'text-green-600' : 'text-red-600'}`}>
+                                    <span className="text-sm font-medium text-foreground">Portfolio Risk</span>
+                                    <span className={`text-lg font-bold ${isCompliant ? 'text-gain' : 'text-loss'}`}>
                                       {(optimizedRisk * 100).toFixed(1)}%
                                     </span>
                                 </div>
-                                  <div className="flex items-center gap-2 mt-3 pt-3 border-t border-gray-200">
+                                  <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
                                     {isCompliant ? (
-                                      <CheckCircle className="h-5 w-5 text-green-600" />
+                                      <CheckCircle className="h-5 w-5 text-gain" />
                                     ) : (
-                                      <AlertTriangle className="h-5 w-5 text-red-600" />
+                                      <AlertTriangle className="h-5 w-5 text-loss" />
                                     )}
-                                    <span className={`text-sm font-semibold ${isCompliant ? 'text-green-600' : 'text-red-600'}`}>
+                                    <span className={`text-sm font-semibold ${isCompliant ? 'text-gain' : 'text-loss'}`}>
                                       {isCompliant ? '✓ Compliant' : '⚠ Over Limit'}
                                     </span>
                                         </div>
@@ -4505,10 +4519,10 @@ export const PortfolioOptimization = ({
                     ];
 
                     const getScoreColor = (score: number) => {
-                      if (score >= 80) return 'text-green-600';
-                      if (score >= 60) return 'text-blue-600';
-                      if (score >= 40) return 'text-amber-600';
-                      return 'text-red-600';
+                      if (score >= 80) return 'text-gain';
+                      if (score >= 60) return 'text-primary';
+                      if (score >= 40) return 'text-warning';
+                      return 'text-loss';
                     };
 
                     const getScoreBarColor = (score: number) => {
@@ -4521,13 +4535,13 @@ export const PortfolioOptimization = ({
                     const selectedColor = selected === 'current' ? 'red' : selected === 'weights' ? 'blue' : 'green';
 
                           return (
-                      <Card className="border-2 border-purple-200">
+                      <Card className="border-2 border-primary/30">
                     <CardHeader>
                           <CardTitle className="text-lg flex items-center gap-2">
-                            <Award className="h-5 w-5 text-purple-600" />
+                            <Award className="h-5 w-5 text-primary" />
                             Multi-Factor Quality Analysis
                           </CardTitle>
-                          <p className="text-sm text-gray-500">Comprehensive portfolio quality assessment</p>
+                          <p className="text-sm text-muted-foreground">Comprehensive portfolio quality assessment</p>
                     </CardHeader>
                         <CardContent className="space-y-6">
                           {/* Composite Score Gauge */}
@@ -4558,7 +4572,7 @@ export const PortfolioOptimization = ({
                                   <div className={`text-3xl font-bold ${getScoreColor(score)}`}>
                                     {score.toFixed(0)}
                             </div>
-                                  <div className="text-xs text-gray-500">out of 100</div>
+                                  <div className="text-xs text-muted-foreground">out of 100</div>
                           </div>
                         </div>
                             </div>
@@ -4570,7 +4584,7 @@ export const PortfolioOptimization = ({
                                 </Badge>
                             </div>
                               <h3 className="text-xl font-bold mb-1">Composite Quality Score</h3>
-                              <p className="text-sm text-gray-600">
+                              <p className="text-sm text-muted-foreground">
                                 Your portfolio scores {score.toFixed(0)}/100 across all quality factors
                               </p>
                           </div>
@@ -4578,7 +4592,7 @@ export const PortfolioOptimization = ({
                                   
                           {/* Factor Breakdown */}
                           <div className="space-y-4">
-                            <h4 className="font-semibold text-sm text-gray-700 flex items-center gap-2">
+                            <h4 className="font-semibold text-sm text-foreground flex items-center gap-2">
                               <Info className="h-4 w-4" />
                               Factor Breakdown
                             </h4>
@@ -4589,19 +4603,19 @@ export const PortfolioOptimization = ({
                                 <div key={factor.name} className="space-y-2">
                                   <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2 group relative">
-                                      <Icon className="h-4 w-4 text-gray-500" />
-                                      <span className="text-sm font-medium text-gray-700">{factor.name}</span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg">
+                                      <Icon className="h-4 w-4 text-muted-foreground" />
+                                      <span className="text-sm font-medium text-foreground">{factor.name}</span>
+                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block w-64 p-2 bg-foreground text-white text-xs rounded shadow-lg">
                                         <div className="font-semibold mb-1">{factor.name}</div>
                                         <div>{factor.tooltip || factor.description}</div>
                                       </div>
-                                      <Info className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                                   </div>
                                     <span className={`text-sm font-bold ${getScoreColor(factor.score)}`}>
                                       {factor.score.toFixed(0)}/100
                                     </span>
                                 </div>
-                                  <div className="relative h-2 bg-gray-100 rounded-full overflow-hidden">
+                                  <div className="relative h-2 bg-muted rounded-full overflow-hidden">
                                     <div
                                       className="absolute top-0 left-0 h-full rounded-full transition-all duration-500"
                                       style={{
@@ -4610,7 +4624,7 @@ export const PortfolioOptimization = ({
                                       }}
                                     />
                               </div>
-                                  <p className="text-xs text-gray-500 italic">{factor.description}</p>
+                                  <p className="text-xs text-muted-foreground italic">{factor.description}</p>
                             </div>
                           );
                             })}
@@ -4620,21 +4634,21 @@ export const PortfolioOptimization = ({
                           {tripleOptimizationResults?.comparison?.quality_scores && (() => {
                             const tripleQuality = qualityData as { current: QualityScoreResult; weights: QualityScoreResult; market?: QualityScoreResult | null };
                           return (
-                              <div className="pt-4 border-t border-gray-200">
-                                <h4 className="font-semibold text-sm text-gray-700 mb-3">Quality Score Comparison</h4>
+                              <div className="pt-4 border-t border-border">
+                                <h4 className="font-semibold text-sm text-foreground mb-3">Quality Score Comparison</h4>
                                 <div className="grid grid-cols-3 gap-3">
-                                  <div className={`p-3 rounded-lg border-2 ${selected === 'current' ? 'border-red-500 bg-red-50' : 'border-gray-200'}`}>
-                                    <div className="text-xs text-gray-600 mb-1">Current</div>
-                                    <div className="text-lg font-bold text-red-600">{tripleQuality.current.composite_score.toFixed(0)}</div>
+                                  <div className={`p-3 rounded-lg border-2 ${selected === 'current' ? 'border-loss bg-loss/5' : 'border-border'}`}>
+                                    <div className="text-xs text-muted-foreground mb-1">Current</div>
+                                    <div className="text-lg font-bold text-loss">{tripleQuality.current.composite_score.toFixed(0)}</div>
                                 </div>
-                                  <div className={`p-3 rounded-lg border-2 ${selected === 'weights' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
-                                    <div className="text-xs text-gray-600 mb-1">Weights-Opt</div>
-                                    <div className="text-lg font-bold text-blue-600">{tripleQuality.weights.composite_score.toFixed(0)}</div>
+                                  <div className={`p-3 rounded-lg border-2 ${selected === 'weights' ? 'border-primary bg-primary/5' : 'border-border'}`}>
+                                    <div className="text-xs text-muted-foreground mb-1">Weights-Opt</div>
+                                    <div className="text-lg font-bold text-primary">{tripleQuality.weights.composite_score.toFixed(0)}</div>
                           </div>
                                   {tripleQuality.market && (
-                                    <div className={`p-3 rounded-lg border-2 ${selected === 'market' ? 'border-green-500 bg-green-50' : 'border-gray-200'}`}>
-                                      <div className="text-xs text-gray-600 mb-1">Market-Opt</div>
-                                      <div className="text-lg font-bold text-green-600">{tripleQuality.market.composite_score.toFixed(0)}</div>
+                                    <div className={`p-3 rounded-lg border-2 ${selected === 'market' ? 'border-gain bg-gain/5' : 'border-border'}`}>
+                                      <div className="text-xs text-muted-foreground mb-1">Market-Opt</div>
+                                      <div className="text-lg font-bold text-gain">{tripleQuality.market.composite_score.toFixed(0)}</div>
                         </div>
                                   )}
                               </div>
@@ -4673,56 +4687,56 @@ export const PortfolioOptimization = ({
                     const bestCase = selectedMonteCarlo.percentiles?.p95 || 0;
 
                     return (
-                      <Card className="border-2 border-blue-200">
+                      <Card className="border-2 border-primary/30">
                     <CardHeader>
                           <CardTitle className="text-lg flex items-center gap-2">
-                            <BarChart3 className="h-5 w-5 text-blue-600" />
+                            <BarChart3 className="h-5 w-5 text-primary" />
                             Monte Carlo Risk Analysis
                           </CardTitle>
-                          <p className="text-sm text-gray-500">
+                          <p className="text-sm text-muted-foreground">
                             {selectedMonteCarlo.parameters?.num_simulations?.toLocaleString() || '10,000'} simulations projecting 1-year return distribution
                           </p>
                     </CardHeader>
                         <CardContent className="space-y-6">
                           {/* Key Statistics Grid */}
                           <div className="grid grid-cols-3 gap-4">
-                            <div className="p-4 rounded-lg bg-red-50 border border-red-200">
+                            <div className="p-4 rounded-lg bg-loss/5 border border-loss/30">
                               <div className="flex items-center gap-2 mb-2">
-                                <AlertCircle className="h-4 w-4 text-red-600" />
-                                <span className="text-xs font-medium text-red-700">Value at Risk (95%)</span>
+                                <AlertCircle className="h-4 w-4 text-loss" />
+                                <span className="text-xs font-medium text-loss">Value at Risk (95%)</span>
                             </div>
-                              <div className="text-2xl font-bold text-red-800">
+                              <div className="text-2xl font-bold text-loss">
                                 {(var95 * 100).toFixed(1)}%
                           </div>
-                              <div className="text-xs text-red-600 mt-1">Worst case scenario</div>
+                              <div className="text-xs text-loss mt-1">Worst case scenario</div>
                         </div>
                             
-                            <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                            <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
                               <div className="flex items-center gap-2 mb-2">
-                                <TrendingUp className="h-4 w-4 text-blue-600" />
-                                <span className="text-xs font-medium text-blue-700">Expected Return</span>
+                                <TrendingUp className="h-4 w-4 text-primary" />
+                                <span className="text-xs font-medium text-primary">Expected Return</span>
                             </div>
-                              <div className="text-2xl font-bold text-blue-800">
+                              <div className="text-2xl font-bold text-primary">
                                 {(expectedReturn * 100).toFixed(1)}%
                           </div>
-                              <div className="text-xs text-blue-600 mt-1">Median (50th percentile)</div>
+                              <div className="text-xs text-primary mt-1">Median (50th percentile)</div>
                         </div>
                         
-                            <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+                            <div className="p-4 rounded-lg bg-gain/5 border border-gain/30">
                               <div className="flex items-center gap-2 mb-2">
-                                <Activity className="h-4 w-4 text-green-600" />
-                                <span className="text-xs font-medium text-green-700">Best Case (95%)</span>
+                                <Activity className="h-4 w-4 text-gain" />
+                                <span className="text-xs font-medium text-gain">Best Case (95%)</span>
                       </div>
-                              <div className="text-2xl font-bold text-green-800">
+                              <div className="text-2xl font-bold text-gain">
                                 {(bestCase * 100).toFixed(1)}%
                     </div>
-                              <div className="text-xs text-green-600 mt-1">Optimistic scenario</div>
+                              <div className="text-xs text-gain mt-1">Optimistic scenario</div>
                           </div>
                           </div>
 
                           {/* Return Distribution Area Chart with Multiple Portfolios */}
                           <div className="space-y-2">
-                            <div className="text-sm font-medium text-gray-700">Return Distribution</div>
+                            <div className="text-sm font-medium text-foreground">Return Distribution</div>
                             <div className="h-64 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                         {(() => {
@@ -4944,18 +4958,18 @@ export const PortfolioOptimization = ({
                                     onClick={() => toggleVisibility('current')}
                                     className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                                       returnScenarioVisibility.current
-                                        ? 'border-red-300 bg-red-50 hover:bg-red-100'
-                                        : 'border-gray-200 bg-gray-100 opacity-50'
+                                        ? 'border-loss/30 bg-loss/5 hover:bg-loss/10'
+                                        : 'border-border bg-muted opacity-50'
                                     }`}
                                     title={returnScenarioVisibility.current ? 'Hide Current Portfolio' : 'Show Current Portfolio'}
                                   >
                                     {returnScenarioVisibility.current ? (
-                                      <Eye className="h-4 w-4 text-red-600" />
+                                      <Eye className="h-4 w-4 text-loss" />
                                     ) : (
-                                      <EyeOff className="h-4 w-4 text-gray-500" />
+                                      <EyeOff className="h-4 w-4 text-muted-foreground" />
                                     )}
-                                    <div className="w-3 h-3 rounded-full bg-red-600" />
-                                    <span className="font-medium text-red-700">Current</span>
+                                    <div className="w-3 h-3 rounded-full bg-loss" />
+                                    <span className="font-medium text-loss">Current</span>
                                   </button>
                                   
                                   {/* Weights-Optimized Legend */}
@@ -4963,18 +4977,18 @@ export const PortfolioOptimization = ({
                                     onClick={() => toggleVisibility('weights')}
                                     className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                                       returnScenarioVisibility.weights
-                                        ? 'border-blue-300 bg-blue-50 hover:bg-blue-100'
-                                        : 'border-gray-200 bg-gray-100 opacity-50'
+                                        ? 'border-primary/30 bg-primary/5 hover:bg-primary/10'
+                                        : 'border-border bg-muted opacity-50'
                                     }`}
                                     title={returnScenarioVisibility.weights ? 'Hide Weights-Optimized' : 'Show Weights-Optimized'}
                                   >
                                     {returnScenarioVisibility.weights ? (
-                                      <Eye className="h-4 w-4 text-blue-600" />
+                                      <Eye className="h-4 w-4 text-primary" />
                                     ) : (
-                                      <EyeOff className="h-4 w-4 text-gray-500" />
+                                      <EyeOff className="h-4 w-4 text-muted-foreground" />
                                     )}
-                                    <div className="w-3 h-3 rounded-full bg-blue-600" />
-                                    <span className="font-medium text-blue-700">Weights-Opt</span>
+                                    <div className="w-3 h-3 rounded-full bg-primary" />
+                                    <span className="font-medium text-primary">Weights-Opt</span>
                                   </button>
                                   
                                   {/* Market-Optimized Legend */}
@@ -4983,18 +4997,18 @@ export const PortfolioOptimization = ({
                                       onClick={() => toggleVisibility('market')}
                                       className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                                         returnScenarioVisibility.market
-                                          ? 'border-green-300 bg-green-50 hover:bg-green-100'
-                                          : 'border-gray-200 bg-gray-100 opacity-50'
+                                          ? 'border-gain/30 bg-gain/5 hover:bg-gain/10'
+                                          : 'border-border bg-muted opacity-50'
                                       }`}
                                       title={returnScenarioVisibility.market ? 'Hide Market-Optimized' : 'Show Market-Optimized'}
                                     >
                                       {returnScenarioVisibility.market ? (
-                                        <Eye className="h-4 w-4 text-green-600" />
+                                        <Eye className="h-4 w-4 text-gain" />
                                       ) : (
-                                        <EyeOff className="h-4 w-4 text-gray-500" />
+                                        <EyeOff className="h-4 w-4 text-muted-foreground" />
                                       )}
-                                      <div className="w-3 h-3 rounded-full bg-green-600" />
-                                      <span className="font-medium text-green-700">Market-Opt</span>
+                                      <div className="w-3 h-3 rounded-full bg-gain" />
+                                      <span className="font-medium text-gain">Market-Opt</span>
                                     </button>
                                   )}
                         </div>
@@ -5002,8 +5016,8 @@ export const PortfolioOptimization = ({
                         })()}
                             
                             {/* Return Scenarios - Show for each visible portfolio */}
-                            <div className="text-sm font-medium text-gray-700">Return Scenarios</div>
-                            <div className="text-xs text-gray-500 mb-2">Click a scenario to highlight it in the distribution chart</div>
+                            <div className="text-sm font-medium text-foreground">Return Scenarios</div>
+                            <div className="text-xs text-muted-foreground mb-2">Click a scenario to highlight it in the distribution chart</div>
                             <div className="space-y-3">
                               {tripleOptimizationResults ? (() => {
                                 const tripleMonteCarlo = monteCarloData as { current: MonteCarloResult; weights: MonteCarloResult; market?: MonteCarloResult | null };
@@ -5054,8 +5068,8 @@ export const PortfolioOptimization = ({
                                       onClick={() => setSelectedReturnScenario(isSelected ? null : scenario.key)}
                                       className={`w-full p-3 rounded-lg border-2 transition-all text-left ${
                                         isSelected
-                                          ? 'bg-blue-50 border-blue-400 shadow-md'
-                                          : 'bg-gray-50 border-gray-200 hover:border-gray-300 hover:bg-gray-100'
+                                          ? 'bg-primary/5 border-primary shadow-md'
+                                          : 'bg-muted/50 border-border hover:border-border hover:bg-muted'
                                       }`}
                                     >
                                       <div className="flex items-center justify-between mb-2">
@@ -5063,14 +5077,14 @@ export const PortfolioOptimization = ({
                                           {scenario.label}
                           </div>
                                         {isSelected && (
-                                          <div className="text-xs text-blue-600 font-semibold">Selected</div>
+                                          <div className="text-xs text-primary font-semibold">Selected</div>
                                         )}
                         </div>
                                       <div className="flex flex-wrap gap-3">
                                         {portfolioData.map((portfolio) => (
                                           <div key={portfolio.label} className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full" style={{ backgroundColor: portfolio.color }} />
-                                            <span className="text-xs text-gray-600">{portfolio.label}:</span>
+                                            <span className="text-xs text-muted-foreground">{portfolio.label}:</span>
                                             <span className="text-sm font-bold" style={{ color: portfolio.color }}>
                                               {(portfolio.value * 100).toFixed(1)}%
                               </span>
@@ -5104,17 +5118,17 @@ export const PortfolioOptimization = ({
                                       onClick={() => setSelectedReturnScenario(isSelected ? null : scenarioKey)}
                                       className={`w-full flex items-center gap-3 p-2 rounded-lg border-2 transition-all ${
                                         isSelected
-                                          ? 'bg-blue-50 border-blue-400 shadow-md'
-                                          : 'bg-gray-50 border-gray-200 hover:border-gray-300 hover:bg-gray-100'
+                                          ? 'bg-primary/5 border-primary shadow-md'
+                                          : 'bg-muted/50 border-border hover:border-border hover:bg-muted'
                                       }`}
                                     >
                                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: dotColor }} />
-                                      <div className="flex-1 text-sm text-gray-700">{scenario.label}</div>
-                                      <div className={`text-sm font-bold ${selectedColor === 'red' ? 'text-red-600' : selectedColor === 'blue' ? 'text-blue-600' : 'text-green-600'}`}>
+                                      <div className="flex-1 text-sm text-foreground">{scenario.label}</div>
+                                      <div className={`text-sm font-bold ${selectedColor === 'red' ? 'text-loss' : selectedColor === 'blue' ? 'text-primary' : 'text-gain'}`}>
                                         {(scenario.value * 100).toFixed(1)}%
                                       </div>
                                       {isSelected && (
-                                        <div className="text-xs text-blue-600 font-semibold">Selected</div>
+                                        <div className="text-xs text-primary font-semibold">Selected</div>
                                       )}
                                     </button>
                                   );
@@ -5125,12 +5139,12 @@ export const PortfolioOptimization = ({
                         
                           {/* Loss Probability Scenarios */}
                           <div className="space-y-3">
-                            <div className="text-sm font-medium text-gray-700 flex items-center gap-1">
+                            <div className="text-sm font-medium text-foreground flex items-center gap-1">
                               Loss Probability Scenarios
                               <TooltipProvider>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <Info className="h-3 w-3 text-gray-400 cursor-help" />
+                                    <Info className="h-3 w-3 text-muted-foreground cursor-help" />
                                   </TooltipTrigger>
                                   <TooltipContent side="bottom" className="max-w-xs">
                                     <div className="font-semibold mb-1">Loss Probability Scenarios</div>
@@ -5140,13 +5154,13 @@ export const PortfolioOptimization = ({
                               </TooltipProvider>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
-                              <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                                <div className="text-xs font-medium text-red-700 mb-2 flex items-center gap-1">
+                              <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
+                                <div className="text-xs font-medium text-loss mb-2 flex items-center gap-1">
                                   10% Loss Threshold
                                   <TooltipProvider>
                                     <Tooltip>
                                       <TooltipTrigger asChild>
-                                        <Info className="h-3 w-3 text-red-500 cursor-help" />
+                                        <Info className="h-3 w-3 text-loss cursor-help" />
                                       </TooltipTrigger>
                                       <TooltipContent side="right" className="max-w-xs">
                                         <div className="font-semibold mb-1">10% Loss Threshold</div>
@@ -5155,18 +5169,18 @@ export const PortfolioOptimization = ({
                                     </Tooltip>
                                   </TooltipProvider>
                                 </div>
-                                <div className="text-2xl font-bold text-red-800">
+                                <div className="text-2xl font-bold text-loss">
                                   {selectedMonteCarlo.probability_loss_thresholds?.loss_10pct?.toFixed(1) || 0}%
                                   </div>
-                                <div className="text-xs text-red-600 mt-1">Probability of 10%+ loss</div>
+                                <div className="text-xs text-loss mt-1">Probability of 10%+ loss</div>
                               </div>
-                              <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                                <div className="text-xs font-medium text-red-700 mb-2 flex items-center gap-1">
+                              <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
+                                <div className="text-xs font-medium text-loss mb-2 flex items-center gap-1">
                                   20% Loss Threshold
                                   <TooltipProvider>
                                     <Tooltip>
                                       <TooltipTrigger asChild>
-                                        <Info className="h-3 w-3 text-red-500 cursor-help" />
+                                        <Info className="h-3 w-3 text-loss cursor-help" />
                                       </TooltipTrigger>
                                       <TooltipContent side="right" className="max-w-xs">
                                         <div className="font-semibold mb-1">20% Loss Threshold</div>
@@ -5175,21 +5189,21 @@ export const PortfolioOptimization = ({
                                     </Tooltip>
                                   </TooltipProvider>
                                 </div>
-                                <div className="text-2xl font-bold text-red-800">
+                                <div className="text-2xl font-bold text-loss">
                                   {selectedMonteCarlo.probability_loss_thresholds?.loss_20pct?.toFixed(1) || 0}%
                                   </div>
-                                <div className="text-xs text-red-600 mt-1">Probability of 20%+ loss</div>
+                                <div className="text-xs text-loss mt-1">Probability of 20%+ loss</div>
                               </div>
                             </div>
                           </div>
 
                           {/* Risk Assessment Summary */}
-                          <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                          <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
                             <div className="flex items-start gap-3">
-                              <Info className="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" />
+                              <Info className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
                               <div className="flex-1">
-                                <div className="font-medium text-blue-900 mb-2">Risk Assessment</div>
-                                <div className="text-sm text-blue-800 space-y-1">
+                                <div className="font-medium text-primary mb-2">Risk Assessment</div>
+                                <div className="text-sm text-primary space-y-1">
                                   <p>• Probability of positive returns: <span className="font-semibold">{selectedMonteCarlo.probability_positive?.toFixed(1)}%</span></p>
                                   <p>• Expected return range: <span className="font-semibold">{(selectedMonteCarlo.percentiles?.p25 * 100)?.toFixed(1)}%</span> to <span className="font-semibold">{(selectedMonteCarlo.percentiles?.p75 * 100)?.toFixed(1)}%</span></p>
                                   <p>• Value at Risk (95% confidence): <span className="font-semibold">{(var95 * 100).toFixed(1)}%</span> maximum expected loss</p>
@@ -5212,22 +5226,22 @@ export const PortfolioOptimization = ({
                     </p>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    <div className="flex items-start gap-3 p-4 bg-blue-50 rounded-lg border border-blue-200">
-                      <Info className="h-5 w-5 text-blue-600 mt-0.5" />
+                    <div className="flex items-start gap-3 p-4 bg-primary/5 rounded-lg border border-primary/30">
+                      <Info className="h-5 w-5 text-primary mt-0.5" />
                       <div>
-                        <div className="font-medium text-blue-800">Step 1: Run Optimization</div>
-                        <div className="text-sm text-blue-700">
+                        <div className="font-medium text-primary">Step 1: Run Optimization</div>
+                        <div className="text-sm text-primary">
                           Go to the "Optimization" tab and click "Optimize & Compare" to analyze your portfolio against the best available options.
                         </div>
                       </div>
                     </div>
                     
                     {/* Risk Profile Specific Pre-recommendations */}
-                  <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg p-6 border border-indigo-200">
-                    <h4 className="font-medium text-indigo-900 mb-3">
+                  <div className="bg-muted/40 rounded-lg p-6 border border-primary/30">
+                    <h4 className="font-medium text-primary mb-3">
                         General Tips for {getRiskProfileDisplay(riskProfile)} Investors
                     </h4>
-                    <div className="text-sm text-indigo-800 space-y-2">
+                    <div className="text-sm text-primary space-y-2">
                       {riskProfile === 'very-conservative' && (
                         <>
                           <p>• Focus on capital preservation with stable dividend stocks</p>
