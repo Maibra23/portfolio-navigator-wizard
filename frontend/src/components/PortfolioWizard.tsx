@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import { ArrowRight, TrendingUp, Shield, DollarSign, Info, BarChart3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { WelcomeStep } from './wizard/WelcomeStep';
@@ -11,6 +10,7 @@ import { StockSelection } from './wizard/StockSelection';
 import { PortfolioOptimization } from './wizard/PortfolioOptimization';
 import { StressTest } from './wizard/StressTest';
 import { AppShell } from './app/AppShell';
+import { WizardStepper } from './app/WizardStepper';
 
 export type RiskProfile = 'very-conservative' | 'conservative' | 'moderate' | 'aggressive' | 'very-aggressive' | null;
 
@@ -57,6 +57,9 @@ const STEPS = [
   { id: 'stress-test', title: 'Stress Test', icon: Shield },
 ];
 
+// Data-heavy steps get the wide content container; forms stay narrow
+const WIDE_STEPS = new Set(['stocks', 'optimization', 'stress-test']);
+
 export const PortfolioWizard = () => {
   const [currentStep, setCurrentStep] = useState(0);
   const [wizardData, setWizardData] = useState<WizardData>({
@@ -67,27 +70,22 @@ export const PortfolioWizard = () => {
     selectedPortfolio: null,
   });
 
-  const progress = ((currentStep + 1) / STEPS.length) * 100;
-
   const nextStep = () => {
-    console.log('🔄 nextStep called. Current step:', currentStep, 'Max step:', STEPS.length - 1);
     if (currentStep < STEPS.length - 1) {
-      const newStep = currentStep + 1;
-      console.log('✅ Moving to step:', newStep, 'Step ID:', STEPS[newStep].id);
-      setCurrentStep(newStep);
-    } else {
-      console.log('⚠️ Already at last step');
+      setCurrentStep(currentStep + 1);
     }
   };
 
   const prevStep = () => {
-    console.log('🔄 prevStep called. Current step:', currentStep);
     if (currentStep > 0) {
-      const newStep = currentStep - 1;
-      console.log('✅ Moving to step:', newStep, 'Step ID:', STEPS[newStep].id);
-      setCurrentStep(newStep);
-    } else {
-      console.log('⚠️ Already at first step');
+      setCurrentStep(currentStep - 1);
+    }
+  };
+
+  const goToStep = (index: number) => {
+    // Back-navigation only; forward stays gated by each step's own Continue button
+    if (index < currentStep) {
+      setCurrentStep(index);
     }
   };
 
@@ -96,14 +94,10 @@ export const PortfolioWizard = () => {
   };
 
   const renderStep = () => {
-    console.log('🔄 renderStep called. Current step:', currentStep, 'Step ID:', STEPS[currentStep].id, 'Step title:', STEPS[currentStep].title);
-    
     switch (STEPS[currentStep].id) {
       case 'welcome':
-        console.log('📱 Rendering WelcomeStep');
         return <WelcomeStep onNext={nextStep} />;
       case 'risk':
-        console.log('📱 Rendering RiskProfiler');
         return (
           <RiskProfiler
             onNext={nextStep}
@@ -113,7 +107,6 @@ export const PortfolioWizard = () => {
           />
         );
       case 'capital':
-        console.log('📱 Rendering CapitalInput');
         return (
           <CapitalInput
             onNext={nextStep}
@@ -123,11 +116,6 @@ export const PortfolioWizard = () => {
           />
         );
       case 'stocks':
-        console.log('📱 Rendering StockSelection component with data:', {
-          riskProfile: wizardData.riskProfile,
-          capital: wizardData.capital,
-          selectedStocks: wizardData.selectedStocks.length
-        });
         return (
           <StockSelection
             onNext={nextStep}
@@ -140,7 +128,6 @@ export const PortfolioWizard = () => {
           />
         );
       case 'optimization':
-        console.log('📱 Rendering PortfolioOptimization component');
         return (
           <PortfolioOptimization
             onNext={nextStep}
@@ -150,13 +137,11 @@ export const PortfolioWizard = () => {
             capital={wizardData.capital}
             portfolioMetrics={wizardData.portfolioMetrics}
             onPortfolioSelection={(portfolio) => {
-              console.log('📊 Portfolio selection received:', portfolio.source, portfolio.tickers);
               updateWizardData({ selectedPortfolio: portfolio });
             }}
           />
         );
       case 'stress-test':
-        console.log('📱 Rendering StressTest component');
         return (
           <StressTest
             onNext={nextStep}
@@ -167,7 +152,6 @@ export const PortfolioWizard = () => {
           />
         );
       default:
-        console.log('📱 Rendering default step for:', STEPS[currentStep].id);
         return (
           <div className="text-center py-12">
             <h3 className="text-xl font-semibold mb-4">Step {currentStep + 1} - Coming Soon</h3>
@@ -199,31 +183,16 @@ export const PortfolioWizard = () => {
         </Button>
       }
     >
-      {/* Main Wizard Content */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-blue-600 text-white font-semibold text-sm">
-                {currentStep + 1}
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-gray-900">
-                  {STEPS[currentStep].title}
-                </h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Step {currentStep + 1} of {STEPS.length}
-                </p>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-medium text-gray-700">{Math.round(progress)}%</div>
-              <div className="text-xs text-gray-500">Complete</div>
-            </div>
-          </div>
-          <Progress value={progress} className="h-1.5" />
-        </div>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
+        <WizardStepper
+          steps={STEPS}
+          currentIndex={currentStep}
+          onStepClick={goToStep}
+        />
+      </div>
 
+      {/* Main Wizard Content */}
+      <div className={`${WIDE_STEPS.has(STEPS[currentStep].id) ? 'max-w-6xl' : 'max-w-3xl'} mx-auto px-4 sm:px-6 py-8`}>
         {renderStep()}
       </div>
     </AppShell>
