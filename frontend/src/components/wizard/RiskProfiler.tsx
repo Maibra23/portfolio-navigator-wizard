@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider';
 import { Progress } from '@/components/ui/progress';
 import { ArrowRight, ArrowLeft, Shield, TrendingUp, AlertTriangle, Zap, Target, Brain } from 'lucide-react';
 import type { RiskProfile } from '../PortfolioWizard';
+import { StepShell } from '@/components/app/StepShell';
 
 interface RiskProfilerProps {
   onNext: () => void;
@@ -720,105 +721,102 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
     }
   };
 
+  // Risk category → design-token classes (replaces hex color_code for display; color_code stays in state)
+  const RISK_STYLES: Record<string, { text: string; bg: string; dot: string; border: string }> = {
+    'very-conservative': { text: 'text-risk-1', bg: 'bg-risk-1/10', dot: 'bg-risk-1', border: 'border-risk-1/30' },
+    'conservative': { text: 'text-risk-2', bg: 'bg-risk-2/10', dot: 'bg-risk-2', border: 'border-risk-2/30' },
+    'moderate': { text: 'text-risk-3', bg: 'bg-risk-3/10', dot: 'bg-risk-3', border: 'border-risk-3/30' },
+    'aggressive': { text: 'text-risk-4', bg: 'bg-risk-4/10', dot: 'bg-risk-4', border: 'border-risk-4/30' },
+    'very-aggressive': { text: 'text-risk-5', bg: 'bg-risk-5/10', dot: 'bg-risk-5', border: 'border-risk-5/30' },
+  };
+
+  const optionRowClass =
+    'flex items-center gap-3 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/50 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5';
+
+  const renderRadioOptions = (
+    name: string,
+    options: { value: string; text: string }[],
+    value: string,
+    onChange: (value: string) => void,
+  ) => (
+    <RadioGroup value={value} onValueChange={onChange} className="gap-2">
+      {options.map((option) => (
+        <Label key={option.value} htmlFor={`${name}-${option.value}`} className={`${optionRowClass} cursor-pointer text-sm font-normal`}>
+          <RadioGroupItem value={option.value} id={`${name}-${option.value}`} />
+          <span className="flex-1">{option.text}</span>
+        </Label>
+      ))}
+    </RadioGroup>
+  );
+
   // Render screening questions
   if (step === 'screening') {
     const isComplete = screeningData.ageGroup && screeningData.experience && screeningData.knowledge;
-    
+
     return (
-      <div className="max-w-2xl mx-auto">
-        <Card className="shadow-card">
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl mb-2">Investment Profile Screening</CardTitle>
-            <p className="text-muted-foreground">
-              Let's start with a few quick questions to personalize your experience
-            </p>
-          </CardHeader>
-          
-          <CardContent className="space-y-8">
-            {/* Age Group */}
-            <div className="space-y-4">
-              <h3 className="font-semibold text-lg">1. What is your age group?</h3>
-              <RadioGroup
-                value={screeningData.ageGroup || ""}
-                onValueChange={(value) => setScreeningData(prev => ({ ...prev, ageGroup: value as 'under-19' | 'above-19' }))}
-              >
-                <div className="flex items-center space-x-2 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                  <RadioGroupItem value="under-19" id="age-under-19" />
-                  <Label htmlFor="age-under-19" className="flex-1 cursor-pointer">
-                    Under 19 years old
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                  <RadioGroupItem value="above-19" id="age-above-19" />
-                  <Label htmlFor="age-above-19" className="flex-1 cursor-pointer">
-                    19 years old or above
-                  </Label>
-                </div>
-              </RadioGroup>
-            </div>
+      <StepShell
+        width="narrow"
+        icon={<Shield />}
+        title="Investment Profile Screening"
+        description="Let's start with a few quick questions to personalize your experience"
+        footer={
+          <>
+            <Button variant="outline" onClick={onPrev}>
+              <ArrowLeft className="h-4 w-4" />
+              Previous
+            </Button>
+            <Button onClick={handleScreeningComplete} disabled={!isComplete}>
+              Start Risk Assessment
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </>
+        }
+      >
+        {/* Age Group */}
+        <fieldset className="space-y-3">
+          <legend className="mb-3 text-[15px] font-semibold text-foreground">1. What is your age group?</legend>
+          {renderRadioOptions(
+            'age',
+            [
+              { value: 'under-19', text: 'Under 19 years old' },
+              { value: 'above-19', text: '19 years old or above' },
+            ],
+            screeningData.ageGroup || "",
+            (value) => setScreeningData(prev => ({ ...prev, ageGroup: value as 'under-19' | 'above-19' })),
+          )}
+        </fieldset>
 
-            {/* Investment Experience */}
-            <div className="space-y-4">
-              <h3 className="font-semibold text-lg">2. How many years of investing experience do you have?</h3>
-              <RadioGroup
-                value={screeningData.experience || ""}
-                onValueChange={(value) => setScreeningData(prev => ({ ...prev, experience: value as '0-2' | '3-5' | '6-10' | '10+' }))}
-              >
-                {[
-                  { value: '0-2', text: '0-2 years' },
-                  { value: '3-5', text: '3-5 years' },
-                  { value: '6-10', text: '6-10 years' },
-                  { value: '10+', text: '10+ years' }
-                ].map((option) => (
-                  <div key={option.value} className="flex items-center space-x-2 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                    <RadioGroupItem value={option.value} id={`exp-${option.value}`} />
-                    <Label htmlFor={`exp-${option.value}`} className="flex-1 cursor-pointer">
-                      {option.text}
-                    </Label>
-                  </div>
-                ))}
-              </RadioGroup>
-            </div>
+        {/* Investment Experience */}
+        <fieldset className="space-y-3">
+          <legend className="mb-3 text-[15px] font-semibold text-foreground">2. How many years of investing experience do you have?</legend>
+          {renderRadioOptions(
+            'exp',
+            [
+              { value: '0-2', text: '0-2 years' },
+              { value: '3-5', text: '3-5 years' },
+              { value: '6-10', text: '6-10 years' },
+              { value: '10+', text: '10+ years' }
+            ],
+            screeningData.experience || "",
+            (value) => setScreeningData(prev => ({ ...prev, experience: value as '0-2' | '3-5' | '6-10' | '10+' })),
+          )}
+        </fieldset>
 
-            {/* Investment Knowledge */}
-            <div className="space-y-4">
-              <h3 className="font-semibold text-lg">3. How would you rate your investment knowledge?</h3>
-              <RadioGroup
-                value={screeningData.knowledge || ""}
-                onValueChange={(value) => setScreeningData(prev => ({ ...prev, knowledge: value as 'beginner' | 'intermediate' | 'advanced' }))}
-              >
-                {[
-                  { value: 'beginner', text: 'Beginner - I\'m new to investing' },
-                  { value: 'intermediate', text: 'Intermediate - I have some experience' },
-                  { value: 'advanced', text: 'Advanced - I\'m experienced with various investments' }
-                ].map((option) => (
-                  <div key={option.value} className="flex items-center space-x-2 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                    <RadioGroupItem value={option.value} id={`knowledge-${option.value}`} />
-                    <Label htmlFor={`knowledge-${option.value}`} className="flex-1 cursor-pointer">
-                      {option.text}
-                    </Label>
-                  </div>
-                ))}
-              </RadioGroup>
-            </div>
-
-            <div className="flex gap-4 justify-center pt-6 border-t">
-              <Button variant="outline" onClick={onPrev}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Previous
-              </Button>
-              <Button 
-                onClick={handleScreeningComplete} 
-                disabled={!isComplete}
-                className="bg-primary hover:bg-primary/90 disabled:opacity-50"
-              >
-                Start Risk Assessment
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        {/* Investment Knowledge */}
+        <fieldset className="space-y-3">
+          <legend className="mb-3 text-[15px] font-semibold text-foreground">3. How would you rate your investment knowledge?</legend>
+          {renderRadioOptions(
+            'knowledge',
+            [
+              { value: 'beginner', text: 'Beginner - I\'m new to investing' },
+              { value: 'intermediate', text: 'Intermediate - I have some experience' },
+              { value: 'advanced', text: 'Advanced - I\'m experienced with various investments' }
+            ],
+            screeningData.knowledge || "",
+            (value) => setScreeningData(prev => ({ ...prev, knowledge: value as 'beginner' | 'intermediate' | 'advanced' })),
+          )}
+        </fieldset>
+      </StepShell>
     );
   }
 
@@ -827,137 +825,118 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
     const currentQuestion = selectedQuestions[currentQuestionIndex];
     const progress = ((currentQuestionIndex + 1) / selectedQuestions.length) * 100;
     const isUnder19 = screeningData.ageGroup === 'under-19';
-    
+
     // Show feedback overlay for storyline
     if (showFeedback && isUnder19) {
       return (
         <div className="max-w-2xl mx-auto">
-          <Card className="shadow-card bg-gradient-to-r from-green-50 to-blue-50 border-2 border-green-200">
-            <CardContent className="text-center py-12">
-              <div className="text-6xl mb-4">✨</div>
-              <h3 className="text-xl font-bold mb-4 text-green-700">Your Choice!</h3>
-              <p className="text-lg text-gray-700 mb-6">{currentFeedback}</p>
-              <div className="animate-pulse">
-                <p className="text-sm text-gray-500">Continuing your adventure...</p>
-              </div>
-            </CardContent>
-          </Card>
+          <div role="status" aria-live="polite" className="rounded-lg border border-gain/30 bg-gain/5 px-6 py-12 text-center shadow-card">
+            <div className="text-6xl mb-4" aria-hidden="true">✨</div>
+            <h3 className="text-xl font-semibold mb-4 text-gain">Your Choice!</h3>
+            <p className="text-lg text-foreground mb-6">{currentFeedback}</p>
+            <p className="animate-pulse text-sm text-muted-foreground">Continuing your adventure...</p>
+          </div>
         </div>
       );
     }
-    
+
     return (
-      <div className="max-w-2xl mx-auto">
-        <Card className="shadow-card">
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl mb-2">
-              {isUnder19 ? 'Your Adventure Continues!' : 'Risk Assessment'}
-            </CardTitle>
-            <p className="text-muted-foreground mb-4">
-              {isUnder19 ? `Chapter ${currentQuestionIndex + 1} of ${selectedQuestions.length}` : `Question ${currentQuestionIndex + 1} of ${selectedQuestions.length}`}
-            </p>
-            <Progress value={progress} className="w-full" />
-          </CardHeader>
-          
-          <CardContent className="space-y-6">
-            {isUnder19 && currentQuestion.storylineData ? (
-              // Gamified storyline interface
-              <div className="space-y-6">
-                <div className="text-center mb-6">
-                  <div className="text-4xl mb-4">{currentQuestion.storylineData.visual}</div>
-                  <h3 className="text-lg font-semibold text-gray-800 leading-relaxed">
-                    {currentQuestion.storylineData.scenario}
-                  </h3>
-                </div>
-                
-                <div className="space-y-3">
-                  {currentQuestion.storylineData.options.map((option, index) => (
-                    <div
-                      key={index}
-                      onClick={() => handleAnswerSubmit(option.score)}
-                      className="p-4 rounded-lg border-2 border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="text-2xl">{option.icon}</div>
-                        <div className="flex-1">
-                          <div className="font-medium text-gray-900 group-hover:text-blue-700">
-                            {option.text}
-                          </div>
-                          <div className="text-sm text-gray-600 mt-1">
-                            {option.consequence}
-                          </div>
-                        </div>
-                        <div className="text-gray-400 group-hover:text-blue-500">
-                          <ArrowRight className="h-5 w-5" />
-                        </div>
+      <StepShell
+        width="narrow"
+        icon={isUnder19 ? <Target /> : <Brain />}
+        title={isUnder19 ? 'Your Adventure Continues!' : 'Risk Assessment'}
+        description={
+          <span className="tabular">
+            {isUnder19 ? `Chapter ${currentQuestionIndex + 1} of ${selectedQuestions.length}` : `Question ${currentQuestionIndex + 1} of ${selectedQuestions.length}`}
+          </span>
+        }
+        footer={
+          !isUnder19 ? (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setCurrentQuestionIndex(prev => Math.max(0, prev - 1))}
+                disabled={currentQuestionIndex === 0}
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Previous
+              </Button>
+              <Button
+                onClick={() => handleAnswerSubmit(answers[currentQuestion.id] || 1)}
+                disabled={!answers[currentQuestion.id]}
+              >
+                {currentQuestionIndex === selectedQuestions.length - 1 ? 'Calculate Profile' : 'Next Question'}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        <Progress value={progress} className="h-1.5" aria-label="Assessment progress" />
+
+        {isUnder19 && currentQuestion.storylineData ? (
+          // Gamified storyline interface
+          <div className="space-y-6">
+            <div className="text-center">
+              <div className="text-4xl mb-4" aria-hidden="true">{currentQuestion.storylineData.visual}</div>
+              <h3 className="text-lg font-semibold text-foreground leading-relaxed">
+                {currentQuestion.storylineData.scenario}
+              </h3>
+            </div>
+
+            <div className="space-y-3">
+              {currentQuestion.storylineData.options.map((option, index) => (
+                <button
+                  type="button"
+                  key={index}
+                  onClick={() => handleAnswerSubmit(option.score)}
+                  className="group w-full rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="text-2xl" aria-hidden="true">{option.icon}</div>
+                    <div className="flex-1">
+                      <div className="font-medium text-foreground group-hover:text-primary">
+                        {option.text}
+                      </div>
+                      <div className="text-sm text-muted-foreground mt-1">
+                        {option.consequence}
                       </div>
                     </div>
-                  ))}
-                </div>
-                
-                {currentQuestion.storylineData.feedback && (
-                  <div className="mt-6 p-4 bg-yellow-50 rounded-lg border border-yellow-200">
-                    <p className="text-sm text-yellow-800 text-center">
-                      💡 {currentQuestion.storylineData.feedback}
-                    </p>
+                    <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   </div>
-                )}
-              </div>
-            ) : (
-              // Traditional multiple choice interface
-              <div className="space-y-4">
-                <h3 className="font-semibold text-lg">
-                  {currentQuestion.question}
-                </h3>
-                
-                <RadioGroup
-                  value={selectedOptionValues[currentQuestion.id] || ""}
-                  onValueChange={(value) => {
-                    const option = currentQuestion.options?.find(o => o.value === value);
-                    if (option) {
-                      setSelectedOptionValues(prev => ({ ...prev, [currentQuestion.id]: value }));
-                      setAnswers(prev => ({ ...prev, [currentQuestion.id]: option.score }));
-                    }
-                  }}
-                >
-                  {currentQuestion.options?.map((option) => (
-                    <div key={option.value} className="flex items-center space-x-2 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                      <RadioGroupItem value={option.value} id={`q${currentQuestion.id}-${option.value}`} />
-                      <Label 
-                        htmlFor={`q${currentQuestion.id}-${option.value}`} 
-                        className="flex-1 cursor-pointer text-sm"
-                      >
-                        {option.text}
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-              </div>
-            )}
+                </button>
+              ))}
+            </div>
 
-            {!isUnder19 && (
-              <div className="flex gap-4 justify-center pt-6 border-t">
-                <Button 
-                  variant="outline" 
-                  onClick={() => setCurrentQuestionIndex(prev => Math.max(0, prev - 1))}
-                  disabled={currentQuestionIndex === 0}
-                >
-                  <ArrowLeft className="mr-2 h-4 w-4" />
-                  Previous
-                </Button>
-                <Button 
-                  onClick={() => handleAnswerSubmit(answers[currentQuestion.id] || 1)}
-                  disabled={!answers[currentQuestion.id]}
-                  className="bg-primary hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {currentQuestionIndex === selectedQuestions.length - 1 ? 'Calculate Profile' : 'Next Question'}
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
+            {currentQuestion.storylineData.feedback && (
+              <div className="rounded-lg border border-warning/40 bg-warning/5 p-4">
+                <p className="text-sm text-foreground text-center">
+                  💡 {currentQuestion.storylineData.feedback}
+                </p>
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        ) : (
+          // Traditional multiple choice interface
+          <fieldset className="space-y-3">
+            <legend className="mb-3 text-[15px] font-semibold text-foreground">
+              {currentQuestion.question}
+            </legend>
+            {renderRadioOptions(
+              `q${currentQuestion.id}`,
+              (currentQuestion.options || []).map(o => ({ value: o.value, text: o.text })),
+              selectedOptionValues[currentQuestion.id] || "",
+              (value) => {
+                const option = currentQuestion.options?.find(o => o.value === value);
+                if (option) {
+                  setSelectedOptionValues(prev => ({ ...prev, [currentQuestion.id]: value }));
+                  setAnswers(prev => ({ ...prev, [currentQuestion.id]: option.score }));
+                }
+              },
+            )}
+          </fieldset>
+        )}
+      </StepShell>
     );
   }
 
@@ -967,69 +946,63 @@ export const RiskProfiler = ({ onNext, onPrev, onProfileUpdate, currentProfile }
     if (!profileInfo) return null;
 
     const ProfileIcon = profileInfo.icon;
+    const riskStyle = RISK_STYLES[result.risk_category || ''] || RISK_STYLES['moderate'];
 
     return (
-      <div className="max-w-2xl mx-auto">
-        <Card className="shadow-card">
-          <CardHeader className="text-center">
-            <div 
-              className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4"
-              style={{ backgroundColor: `${result.color_code}20` }}
-            >
-              <ProfileIcon className="h-10 w-10" style={{ color: result.color_code }} />
+      <StepShell
+        width="narrow"
+        title="Your Risk Profile"
+        description="Based on your answers, here is how you approach investment risk."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setStep('questions')}>
+              <ArrowLeft className="h-4 w-4" />
+              Retake Assessment
+            </Button>
+            <Button onClick={onNext}>
+              Continue to Capital Input
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </>
+        }
+      >
+        <div className="rounded-lg border bg-card p-6 shadow-card">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${riskStyle.bg}`}>
+              <ProfileIcon className={`h-7 w-7 ${riskStyle.text}`} aria-hidden="true" />
             </div>
-            <CardTitle className="text-2xl mb-2">Your Risk Profile</CardTitle>
-            <Badge 
-              variant="secondary" 
-              className="text-lg px-4 py-2"
-              style={{ 
-                backgroundColor: `${result.color_code}20`, 
-                color: result.color_code,
-                borderColor: `${result.color_code}40`
-              }}
-            >
-              {profileInfo.title}
-            </Badge>
-          </CardHeader>
-          
-          <CardContent className="space-y-6">
-            <div className="text-center">
-              <p className="text-muted-foreground mb-4">{profileInfo.description}</p>
-              <div className="flex justify-center items-center gap-2 text-sm text-muted-foreground">
-                <span>Raw Score: {result.raw_score}/{selectedQuestions.length * 5}</span>
-                <span>•</span>
-                <span>Normalized Score: {result.normalized_score.toFixed(1)}%</span>
-              </div>
+            <div className="min-w-0">
+              <span className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold ${riskStyle.bg} ${riskStyle.text} ${riskStyle.border}`}>
+                {profileInfo.title}
+              </span>
+              <p className="mt-2 text-sm text-muted-foreground">{profileInfo.description}</p>
             </div>
+          </div>
 
-            <div className="bg-muted/50 rounded-lg p-4">
-              <h4 className="font-semibold mb-3">Key Characteristics</h4>
-              <ul className="space-y-2">
-                {profileInfo.characteristics.map((char, index) => (
-                  <li key={index} className="flex items-center gap-2 text-sm">
-                    <div 
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: result.color_code }}
-                    />
-                    {char}
-                  </li>
-                ))}
-              </ul>
+          <dl className="mt-6 grid grid-cols-2 gap-4 border-t pt-4">
+            <div>
+              <dt className="text-xs font-medium text-muted-foreground">Raw Score</dt>
+              <dd className="tabular text-xl font-semibold text-foreground">{result.raw_score}/{selectedQuestions.length * 5}</dd>
             </div>
+            <div>
+              <dt className="text-xs font-medium text-muted-foreground">Normalized Score</dt>
+              <dd className="tabular text-xl font-semibold text-foreground">{result.normalized_score.toFixed(1)}%</dd>
+            </div>
+          </dl>
+        </div>
 
-            <div className="flex gap-4 justify-center">
-              <Button variant="outline" onClick={() => setStep('questions')}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Retake Assessment
-              </Button>
-              <Button onClick={onNext} className="bg-primary hover:bg-primary/90">
-                Continue to Capital Input
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        <div className="rounded-lg border bg-muted/40 p-4">
+          <h4 className="text-sm font-semibold text-foreground mb-3">Key Characteristics</h4>
+          <ul className="space-y-2">
+            {profileInfo.characteristics.map((char, index) => (
+              <li key={index} className="flex items-center gap-2 text-sm text-foreground">
+                <span className={`h-2 w-2 rounded-full ${riskStyle.dot}`} aria-hidden="true" />
+                {char}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </StepShell>
     );
   }
 
