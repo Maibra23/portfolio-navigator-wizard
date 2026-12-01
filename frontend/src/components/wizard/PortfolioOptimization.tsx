@@ -2332,7 +2332,6 @@ export const PortfolioOptimization = ({
                 // Call the portfolio selection callback if provided
                 if (onPortfolioSelection) {
                   onPortfolioSelection(portfolioData);
-                  console.log('📊 Selected portfolio forwarded:', portfolioData.source, portfolioData.tickers);
                 }
                 
                 // Navigate between tabs within component, then proceed to next wizard step from recommendations
