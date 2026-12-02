@@ -10,13 +10,18 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, Legend, ReferenceArea, ReferenceDot, ReferenceLine, Line, ComposedChart, Customized, Label, AreaChart, Area } from 'recharts';
 import type { TooltipProps, ValueType, NameType } from 'recharts';
 import { API_ENDPOINTS } from '@/config/api';
-import { chartTheme } from '@/lib/chartTheme';
+import { chartTheme, chartDefaults } from '@/lib/chartTheme';
+import { portfolio as portfolioColors, frontier, projection, direction } from '@/lib/seriesColors';
 import { formatSEK } from '@/lib/format';
 import { StepShell, ContextChip } from '@/components/app/StepShell';
 import { StatCard } from '@/components/app/StatCard';
 import { SectionHeader } from '@/components/app/SectionHeader';
 import { InlineAlert } from '@/components/app/InlineAlert';
 import { ErrorPanel, splitErrorMessage } from '@/components/app/ErrorPanel';
+import { ChartPanel } from '@/components/app/ChartPanel';
+import { ChartLegend } from '@/components/app/ChartLegend';
+import { ChartTooltipFrame } from '@/components/app/ChartTooltip';
+import { LoadingState } from '@/components/app/LoadingState';
 import { 
   ArrowLeft, 
   ArrowRight, 
@@ -2466,119 +2471,12 @@ export const PortfolioOptimization = ({
 
             {/* Optimization Tab */}
             <TabsContent value="optimization" className="space-y-6">
-              <div
-                className="space-y-6"
-                style={{
-                  background: chartTheme.canvas,
-                  padding: chartTheme.spacing.cardPadding,
-                  borderRadius: chartTheme.radius,
-                }}
-              >
-                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <h3
-                      className="text-lg font-semibold mb-1"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      Portfolio Optimization
-                    </h3>
-                    <p
-                      className="text-sm"
-                      style={{ color: chartTheme.text.secondary }}
-                    >
-                      View all eligible tickers and your current portfolio on the risk-return graph
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setIsLoadingEligibleTickers(true);
-                      setError(null);
-                      // Re-fetch eligible tickers
-                      const fetchEligibleTickers = async () => {
-                        try {
-                          const params = new URLSearchParams({
-                            min_data_points: '12',
-                            filter_negative_returns: 'true',
-                            per_page: '700',
-                            page: '1'
-                          });
-                          const response = await fetch(API_ENDPOINTS.ELIGIBLE_TICKERS(params.toString()));
-                          if (!response.ok) throw new Error(`Failed to fetch: ${response.statusText}`);
-                          const data = await response.json();
-                          const tickers = data.eligible_tickers || [];
-                          const formattedTickers: EligibleTicker[] = tickers
-                            .map((t: any) => {
-                              const expectedReturn = typeof t.expected_return === 'number'
-                                ? t.expected_return
-                                : typeof t.expectedReturn === 'number'
-                                ? t.expectedReturn
-                                : 0;
-                              const volatility = typeof t.volatility === 'number'
-                                ? t.volatility
-                                : typeof t.risk === 'number'
-                                ? t.risk
-                                : 0;
-                              
-                              return {
-                            ticker: t.ticker || t.symbol,
-                                expected_return: expectedReturn,
-                                volatility,
-                            sector: t.sector,
-                            company_name: t.company_name
-                              } as EligibleTicker;
-                            })
-                            .filter((t: EligibleTicker) => {
-                              // Filter: positive returns, volatility > 0 and <= 140%
-                              return typeof t.expected_return === 'number' && t.expected_return >= 0 
-                                && typeof t.volatility === 'number' && t.volatility > 0 && t.volatility <= 1.4;
-                            });
-                          setEligibleTickers(formattedTickers);
-                        } catch (err) {
-                          console.error('Error fetching eligible tickers:', err);
-                          setError('Failed to load eligible tickers. Please try again.');
-                        } finally {
-                          setIsLoadingEligibleTickers(false);
-                        }
-                      };
-                      fetchEligibleTickers();
-                    }}
-                    disabled={isLoadingEligibleTickers}
-                    style={{ borderColor: chartTheme.border, color: chartTheme.text.primary }}
-                  >
-                    {isLoadingEligibleTickers ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Refreshing
-                      </>
-                    ) : (
-                      <>
-                        <RefreshCw className="mr-2 h-4 w-4" /> Refresh
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* 2D Risk-Return Graph */}
-                <Card
-                  className="w-full"
-                  style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-                >
-                  <CardHeader className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 text-center">
-                      <CardTitle
-                          className="text-lg"
-                          style={{ color: chartTheme.text.primary, fontWeight: 600, letterSpacing: '-0.01em' }}
-                      >
-                        Stock Universe
-                      </CardTitle>
-                        <p className="text-xs mt-1" style={{ color: chartTheme.text.subtle }}>
-                          Drag to zoom • Use buttons to navigate
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
+              <ChartPanel
+                title="Stock Universe"
+                description="Every eligible ticker and your current holdings on the risk–return plane. Drag across the chart to zoom, or use the buttons."
+                ariaLabel={`Risk-return scatter of ${eligibleTickers?.length || 0} eligible tickers with ${currentPortfolio?.length || 0} portfolio holdings highlighted`}
+                actions={
+                  <>
                         <Button
                           variant="outline"
                           size="sm"
@@ -2623,25 +2521,92 @@ export const PortfolioOptimization = ({
                             Back
                           </Button>
                         )}
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent
-                    className="h-[420px]"
-                    style={{
-                      background: chartTheme.canvas,
-                      borderRadius: chartTheme.radius,
-                      padding: '12px',
-                    }}
-                  >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setIsLoadingEligibleTickers(true);
+                        setError(null);
+                        // Re-fetch eligible tickers
+                        const fetchEligibleTickers = async () => {
+                          try {
+                            const params = new URLSearchParams({
+                              min_data_points: '12',
+                              filter_negative_returns: 'true',
+                              per_page: '700',
+                              page: '1'
+                            });
+                            const response = await fetch(API_ENDPOINTS.ELIGIBLE_TICKERS(params.toString()));
+                            if (!response.ok) throw new Error(`Failed to fetch: ${response.statusText}`);
+                            const data = await response.json();
+                            const tickers = data.eligible_tickers || [];
+                            const formattedTickers: EligibleTicker[] = tickers
+                              .map((t: any) => {
+                                const expectedReturn = typeof t.expected_return === 'number'
+                                  ? t.expected_return
+                                  : typeof t.expectedReturn === 'number'
+                                  ? t.expectedReturn
+                                  : 0;
+                                const volatility = typeof t.volatility === 'number'
+                                  ? t.volatility
+                                  : typeof t.risk === 'number'
+                                  ? t.risk
+                                  : 0;
+                                
+                                return {
+                              ticker: t.ticker || t.symbol,
+                                  expected_return: expectedReturn,
+                                  volatility,
+                              sector: t.sector,
+                              company_name: t.company_name
+                                } as EligibleTicker;
+                              })
+                              .filter((t: EligibleTicker) => {
+                                // Filter: positive returns, volatility > 0 and <= 140%
+                                return typeof t.expected_return === 'number' && t.expected_return >= 0 
+                                  && typeof t.volatility === 'number' && t.volatility > 0 && t.volatility <= 1.4;
+                              });
+                            setEligibleTickers(formattedTickers);
+                          } catch (err) {
+                            console.error('Error fetching eligible tickers:', err);
+                            setError('Failed to load eligible tickers. Please try again.');
+                          } finally {
+                            setIsLoadingEligibleTickers(false);
+                          }
+                        };
+                        fetchEligibleTickers();
+                      }}
+                      disabled={isLoadingEligibleTickers}
+                    >
+                      {isLoadingEligibleTickers ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Refreshing
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="h-4 w-4" /> Refresh
+                        </>
+                      )}
+                    </Button>
+                  </>
+                }
+                footer={
+                  <ChartLegend
+                    items={[
+                      { key: 'eligible', label: `Eligible tickers${eligibleTickers?.length ? ` (${eligibleTickers.length})` : ''}`, color: frontier.universe, shape: 'circle' },
+                      { key: 'portfolio', label: 'Your portfolio (one color per holding)', color: '#2357c7', shape: 'circle' },
+                    ]}
+                  />
+                }
+              >
+                <div className="h-[420px]">
                     {isLoadingEligibleTickers ? (
-                      <div className="flex h-full items-center justify-center">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                      </div>
+                      <LoadingState message="Loading eligible tickers…" className="h-full py-0" />
                     ) : eligibleTickers && Array.isArray(eligibleTickers) && eligibleTickers.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
                           <ScatterChart
-                          margin={{ top: 24, right: 32, bottom: 64, left: 48 }}
+                          margin={{ top: 16, right: 24, bottom: 40, left: 40 }}
                           onMouseDown={handleEligibleTickersMouseDown}
                           onMouseMove={handleEligibleTickersMouseMove}
                           onMouseUp={handleEligibleTickersMouseUp}
@@ -2661,7 +2626,7 @@ export const PortfolioOptimization = ({
                             tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
                             axisLine={{ stroke: chartTheme.axes.line }}
                             tickLine={{ stroke: 'transparent' }}
-                            tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                            tick={chartDefaults.axis.tick}
                             domain={eligibleTickersCurrentDomain?.x || eligibleTickersDomain?.x || [0, 'dataMax']}
                             allowDataOverflow={true}
                             label={{
@@ -2683,7 +2648,7 @@ export const PortfolioOptimization = ({
                             }}
                             axisLine={{ stroke: chartTheme.axes.line }}
                             tickLine={{ stroke: 'transparent' }}
-                            tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                            tick={chartDefaults.axis.tick}
                             allowDecimals={true}
                             allowDataOverflow={true}
                             domain={
@@ -2715,49 +2680,23 @@ export const PortfolioOptimization = ({
                                 // Safety check for required properties
                                 if (!data.ticker) return null;
                                 return (
-                                  <div
-                                    className="rounded-xl border p-3 shadow-sm max-w-xs"
-                                    style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-                                  >
-                                    <p className="font-semibold" style={{ color: chartTheme.text.primary }}>
-                                      {data.ticker}
-                                    </p>
-                                    {data.company_name && (
-                                      <p className="text-sm mt-1" style={{ color: chartTheme.text.secondary }}>
-                                        {data.company_name}
-                                      </p>
-                                    )}
-                                    <div className="mt-2 space-y-1 text-sm" style={{ color: chartTheme.text.primary }}>
-                                      <p>
-                                        Return:{' '}
-                                        <span className="font-medium">{formatPercent(data.expected_return)}</span>
-                                      </p>
-                                      <p>
-                                        Risk:{' '}
-                                        <span className="font-medium">{formatPercent(data.volatility)}</span>
-                                      </p>
-                                      {data.sector && (
-                                        <p className="text-xs mt-1" style={{ color: chartTheme.text.secondary }}>
-                                          Sector: {data.sector}
-                                        </p>
-                                      )}
-                                      {data.isSelected && (
-                                        <p className="text-xs mt-1 font-medium" style={{ color: '#2563eb' }}>
-                                          ✓ In Your Portfolio
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
+                                  <ChartTooltipFrame
+                                    title={data.ticker}
+                                    rows={[
+                                      { label: 'Return', value: formatPercent(data.expected_return) },
+                                      { label: 'Risk', value: formatPercent(data.volatility) },
+                                    ]}
+                                    footer={(data.company_name || data.sector || data.isSelected) ? (
+                                      <>
+                                        {data.company_name && <div>{data.company_name}</div>}
+                                        {data.sector && <div>Sector: {data.sector}</div>}
+                                        {data.isSelected && <div className="font-medium text-primary">✓ In Your Portfolio</div>}
+                                      </>
+                                    ) : undefined}
+                                  />
                                 );
                               }
                               return null;
-                            }}
-                          />
-                          <Legend
-                            wrapperStyle={{
-                              paddingTop: 12,
-                              fontSize: chartTheme.legend.fontSize,
-                              color: chartTheme.legend.color,
                             }}
                           />
                           {/* All eligible tickers (gray dots) with jitter for overlapping points */}
@@ -2851,19 +2790,28 @@ export const PortfolioOptimization = ({
                         </div>
                       </div>
                     )}
-                  </CardContent>
-                  
-                  {/* Legend and Optimize Button */}
-                  <div className="px-6 pb-6 space-y-4">
-                    {/* Info: Always optimizes from market tickers */}
-                    <InlineAlert tone="info" title="Optimizes portfolio from eligible market tickers matching your risk profile" />
-                    
-                    <div className="flex justify-center pt-2">
+                </div>
+              </ChartPanel>
+
+              {/* Optimize action bar */}
+              <div className="rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-semibold text-foreground">Run the optimization</h3>
+                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                      Optimizes your portfolio from eligible market tickers matching your risk profile, then compares Current, Weights-Optimized and Market-Optimized.
+                    </p>
+                    {(!currentPortfolio || currentPortfolio.length < 2) && (
+                      <p className="text-[13px] text-muted-foreground">
+                        Select at least 2 stocks to enable optimization
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0">
                       <Button
                         onClick={runOptimization}
                         disabled={isLoading || !currentPortfolio || !Array.isArray(currentPortfolio) || currentPortfolio.length < 2}
                         size="lg"
-                        className="flex items-center gap-2"
                       >
                         {isLoading ? (
                           <>
@@ -2877,14 +2825,8 @@ export const PortfolioOptimization = ({
                           </>
                         )}
                       </Button>
-                    </div>
-                    
-                    {(!currentPortfolio || currentPortfolio.length < 2) && (
-                      <p className="text-sm text-center" style={{ color: chartTheme.text.secondary }}>
-                        Select at least 2 stocks to enable optimization
-                      </p>
-                    )}
-                    
+                  </div>
+                </div>
                     {error && (() => {
                       const parts = splitErrorMessage(error);
                       return (
@@ -2900,8 +2842,6 @@ export const PortfolioOptimization = ({
                     {successMessage && (
                       <InlineAlert tone="gain" title={successMessage} className="mt-4" />
                     )}
-                  </div>
-                </Card>
               </div>
             </TabsContent>
 
