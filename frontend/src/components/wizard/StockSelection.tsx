@@ -12,6 +12,7 @@ import { InlineAlert } from '@/components/app/InlineAlert';
 import { ProvenanceBadge } from '@/components/app/ProvenanceBadge';
 import { PortfolioCard } from '@/components/app/PortfolioCard';
 import { AllocationStatus } from '@/components/app/AllocationStatus';
+import { Expandable } from '@/components/app/Expandable';
 import { formatSEK } from '@/lib/format';
 import { Slider } from '@/components/ui/slider';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -1998,6 +1999,7 @@ export const StockSelection = ({
 
                     {/* Educational Info - Compact */}
                     <div className="bg-muted/40 rounded-lg p-3 border">
+                      <Expandable collapsedHeight={44}>
                       <div className="text-xs text-muted-foreground space-y-2">
                         <div className="flex items-start gap-2">
                           <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
@@ -2018,6 +2020,7 @@ export const StockSelection = ({
                           </div>
                         </div>
                       </div>
+                      </Expandable>
                     </div>
                   </div>
                 ) : (
@@ -2438,12 +2441,14 @@ export const StockSelection = ({
                               This limit helps ensure you have a focused set of high-quality portfolio options to choose from.
                             </p>
                             <p className="font-medium text-foreground mb-1">What to do next:</p>
+                            <Expandable collapsedHeight={40}>
                             <ul className="list-disc list-inside space-y-0.5">
                               <li>Review the {allGeneratedPortfolios[selectedStrategy]?.length || 0} portfolios displayed above</li>
                               <li>Compare their expected returns, risk levels, and diversification scores</li>
                               <li>Select the portfolio that best matches your investment goals</li>
                               <li>Or try a different investment strategy to explore more options</li>
                             </ul>
+                            </Expandable>
                           </InlineAlert>
                         )}
                         

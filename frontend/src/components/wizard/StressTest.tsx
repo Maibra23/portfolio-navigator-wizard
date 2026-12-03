@@ -807,7 +807,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <h4 className="text-[15px] font-semibold text-foreground">Portfolio Value Over Time</h4>
                               <p className="text-[13px] text-muted-foreground">Monthly portfolio value with peak, trough and recovery markers; dashed lines show projected recovery paths.</p>
                             </div>
-                            <div className="h-72 w-full">
+                            <div role="img" aria-label="Portfolio value over time during the COVID-19 crash, with projected recovery paths" className="h-72 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <ComposedChart 
                                   data={(() => {
@@ -1084,7 +1084,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <h4 className="text-[15px] font-semibold text-foreground">Sector Performance During Crisis</h4>
                               <p className="text-[13px] text-muted-foreground">Return of each sector in your portfolio over the crisis period.</p>
                             </div>
-                            <div className="h-56 w-full">
+                            <div role="img" aria-label="Sector returns during the COVID-19 crash" className="h-56 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={Object.entries(stressTestResults.scenarios.covid19.sector_impact.sector_returns).map(([sector, return_pct]: [string, any]) => ({
                                   sector: sector.length > 15 ? sector.substring(0, 15) + '...' : sector,
@@ -1314,7 +1314,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <h4 className="text-[15px] font-semibold text-foreground">Portfolio Value Over Time</h4>
                               <p className="text-[13px] text-muted-foreground">Monthly portfolio value with peak, trough and recovery markers; dashed lines show projected recovery paths.</p>
                             </div>
-                            <div className="h-72 w-full">
+                            <div role="img" aria-label="Portfolio value over time during the 2008 financial crisis, with recovery thresholds and projections" className="h-72 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <ComposedChart 
                                   data={(() => {
@@ -1577,7 +1577,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <h4 className="text-[15px] font-semibold text-foreground">Sector Performance During Crisis</h4>
                               <p className="text-[13px] text-muted-foreground">Return of each sector in your portfolio over the crisis period.</p>
                             </div>
-                            <div className="h-56 w-full">
+                            <div role="img" aria-label="Sector returns during the 2008 financial crisis" className="h-56 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={Object.entries(stressTestResults.scenarios['2008_crisis'].sector_impact.sector_returns).map(([sector, return_pct]: [string, any]) => ({
                                   sector: sector.length > 15 ? sector.substring(0, 15) + '...' : sector,
@@ -1803,7 +1803,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {stressTestResults.scenarios.covid19 && stressTestResults.scenarios.covid19.monthly_performance && stressTestResults.scenarios.covid19.monthly_performance.length > 0 && (
                           <section className="rounded-lg border bg-card p-4 shadow-card">
                             <h4 className="mb-2 flex items-center gap-1.5 text-[15px] font-semibold text-foreground"><SeriesMarker shape="square" color={area.value} size={10} />COVID-19 Portfolio Value</h4>
-                              <div className="h-64 w-full">
+                              <div role="img" aria-label="COVID-19 portfolio value over time" className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                   <AreaChart data={stressTestResults.scenarios.covid19.monthly_performance.map((m: any) => ({
                                     date: m.month,
@@ -1822,7 +1822,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {stressTestResults.scenarios['2008_crisis'] && stressTestResults.scenarios['2008_crisis'].monthly_performance && stressTestResults.scenarios['2008_crisis'].monthly_performance.length > 0 && (
                           <section className="rounded-lg border bg-card p-4 shadow-card">
                             <h4 className="mb-2 flex items-center gap-1.5 text-[15px] font-semibold text-foreground"><SeriesMarker shape="square" color={direction.warning} size={10} />2008 Crisis Portfolio Value</h4>
-                              <div className="h-64 w-full">
+                              <div role="img" aria-label="2008 crisis portfolio value over time" className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                   <AreaChart data={stressTestResults.scenarios['2008_crisis'].monthly_performance.map((m: any) => ({
                                     date: m.month,
@@ -1862,7 +1862,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                           <div className="rounded-lg border p-4">
                             <h4 className="text-[15px] font-semibold text-foreground">Return Distribution</h4>
                             <p className="mb-2 text-[13px] text-muted-foreground">Share of simulations ending at each return.</p>
-                            <div className="h-64 w-full">
+                            <div role="img" aria-label="Histogram of simulated returns for the selected scenario" className="h-64 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.histogram_data.map((h: any) => ({
                                   return: h.return_pct,
@@ -2070,7 +2070,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                           <div className="rounded-lg border p-4">
                             <h4 className="text-[15px] font-semibold text-foreground">Return Distribution</h4>
                             <p className="mb-2 text-[13px] text-muted-foreground">Simulated outcomes under your adjusted parameters.</p>
-                            <div className="h-64 w-full">
+                            <div role="img" aria-label="Histogram of simulated returns under the what-if parameters" className="h-64 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={whatIfResults.monte_carlo.histogram_data.map((h: any) => ({
                                   return: h.return_pct,
@@ -2172,7 +2172,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                       {/* Timeline Visualization */}
                       {stressTestResults.scenarios[selectedScenario || 'covid19']?.monthly_performance && (
                         <div className="space-y-4">
-                          <div className="h-72 w-full rounded-lg border px-2 pb-2 pt-3">
+                          <div role="img" aria-label="Crisis timeline: portfolio value with market event markers" className="h-72 w-full rounded-lg border px-2 pb-2 pt-3">
                             <ResponsiveContainer width="100%" height="100%">
                               <AreaChart 
                                 data={(() => {
@@ -2635,7 +2635,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                           <div className="rounded-lg border p-4">
                             <h4 className="text-[15px] font-semibold text-foreground">Outcome Distribution</h4>
                             <p className="mb-2 text-[13px] text-muted-foreground">Simulated outcomes for this scenario.</p>
-                            <div className="h-56 w-full">
+                            <div role="img" aria-label="Histogram of simulated outcomes for the hypothetical scenario" className="h-56 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={hypotheticalResults.monte_carlo.histogram_data.map((h: any) => ({
                                   return: h.return_pct,

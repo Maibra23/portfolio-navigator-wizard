@@ -4358,7 +4358,7 @@ export const PortfolioOptimization = ({
                               />
                             )}
                           </div>
-                          <div className="h-72 w-full px-2 pb-3 pt-2">
+                          <div role="img" aria-label="Distribution of simulated 1-year returns for the visible portfolios" className="h-72 w-full px-2 pb-3 pt-2">
                             <ResponsiveContainer width="100%" height="100%">
                               {(() => {
                                 // Calculate domain from all visible portfolios
