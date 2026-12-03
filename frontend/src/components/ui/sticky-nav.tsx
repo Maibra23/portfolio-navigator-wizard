@@ -6,7 +6,7 @@
 import { useEffect, useState, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 
 interface StickyNavProps {
   onPrev?: () => void;
@@ -16,6 +16,8 @@ interface StickyNavProps {
   prevDisabled?: boolean;
   nextDisabled?: boolean;
   nextLoading?: boolean;
+  /** Shown next to a disabled next button to explain what is missing */
+  nextHint?: string;
   showPrev?: boolean;
   showNext?: boolean;
   className?: string;
@@ -30,6 +32,7 @@ export function StickyNav({
   prevDisabled = false,
   nextDisabled = false,
   nextLoading = false,
+  nextHint,
   showPrev = true,
   showNext = true,
   className,
@@ -97,7 +100,7 @@ export function StickyNav({
                   onClick={onPrev}
                   disabled={prevDisabled}
                   className="min-h-[44px] w-full sm:w-auto order-2 sm:order-1"
-                  aria-label={`Go to ${prevLabel}`}
+                  data-nav="prev"
                 >
                   <ArrowLeft className="mr-1.5 h-4 w-4" />
                   {prevLabel}
@@ -105,15 +108,22 @@ export function StickyNav({
               )}
 
               {showNext && (
+                <div className="order-1 sm:order-2 flex flex-col sm:flex-row sm:items-center gap-2">
+                {nextHint && nextDisabled && (
+                  <p id="sticky-nav-next-hint" className="text-xs text-muted-foreground sm:text-right">
+                    {nextHint}
+                  </p>
+                )}
                 <Button
                   onClick={onNext}
                   disabled={nextDisabled || nextLoading}
-                  className="min-h-[44px] w-full sm:w-auto order-1 sm:order-2"
-                  aria-label={`Go to ${nextLabel}`}
+                  className="min-h-[44px] w-full sm:w-auto"
+                  data-nav="next"
+                  aria-describedby={nextHint && nextDisabled ? "sticky-nav-next-hint" : undefined}
                 >
                   {nextLoading ? (
                     <>
-                      <span className="animate-spin mr-1.5">⏳</span>
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />
                       Loading...
                     </>
                   ) : (
@@ -123,6 +133,7 @@ export function StickyNav({
                     </>
                   )}
                 </Button>
+                </div>
               )}
             </>
           )}

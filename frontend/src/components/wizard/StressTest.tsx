@@ -23,6 +23,7 @@ import {
   Bar,
   ReferenceDot,
   ReferenceLine,
+  Cell,
 } from "recharts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTheme } from "@/hooks/useTheme";
@@ -63,6 +64,7 @@ import { ResilienceScore } from "./ResilienceScore";
 import { TimelineScrollReveal } from "./TimelineScrollReveal";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { StickyNav } from "@/components/ui/sticky-nav";
+import { direction as sectorColors } from "@/lib/seriesColors";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 
@@ -407,7 +409,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                   className={
                     showDetailedAnalysis
                       ? "grid w-full grid-cols-4"
-                      : "grid w-full grid-cols-1"
+                      : "hidden"
                   }
                 >
                   <TabsTrigger
@@ -1847,12 +1849,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       />
                                       <Bar
                                         dataKey="return"
-                                        fill={(entry: any) =>
-                                          entry.return >= 0
-                                            ? "#22c55e"
-                                            : "#ef4444"
-                                        }
-                                      />
+                                        >
+                                        {Object.values(stressTestResults.scenarios.covid19.sector_impact.sector_returns).map((r: any, idx: number) => (
+                                          <Cell key={idx} fill={Number(r) >= 0 ? sectorColors.gain : sectorColors.loss} />
+                                        ))}
+                                      </Bar>
                                     </BarChart>
                                   </ResponsiveContainer>
                                 </div>
@@ -3158,12 +3159,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       />
                                       <Bar
                                         dataKey="return"
-                                        fill={(entry: any) =>
-                                          entry.return >= 0
-                                            ? "#22c55e"
-                                            : "#ef4444"
-                                        }
-                                      />
+                                        >
+                                        {Object.values(stressTestResults.scenarios["2008_crisis"].sector_impact.sector_returns).map((r: any, idx: number) => (
+                                          <Cell key={idx} fill={Number(r) >= 0 ? sectorColors.gain : sectorColors.loss} />
+                                        ))}
+                                      </Bar>
                                     </BarChart>
                                   </ResponsiveContainer>
                                 </div>

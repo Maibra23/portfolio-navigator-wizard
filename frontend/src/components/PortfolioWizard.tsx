@@ -79,6 +79,9 @@ export const PortfolioWizard = () => {
   } = useWizardState();
   const { clearState: clearPortfolioState } = usePortfolioState();
   const directionRef = useRef(1);
+  // Data submitted in the same click as Continue (e.g. the Optimization selection) is not in
+  // wizardData until the next render; nextStep validates against it too (U16).
+  const pendingDataRef = useRef<Partial<WizardData>>({});
   const stepTitleRef = useRef<HTMLHeadingElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const stepTransition = createStepTransition(prefersReducedMotion);
@@ -104,7 +107,9 @@ export const PortfolioWizard = () => {
   const nextStep = () => {
     if (currentStep >= STEPS.length - 1) return;
     const next = currentStep + 1;
-    const validation = validateStepRequirements(next, wizardData);
+    const dataForValidation = { ...wizardData, ...pendingDataRef.current };
+    pendingDataRef.current = {};
+    const validation = validateStepRequirements(next, dataForValidation);
     if (!validation.valid) {
       toast.error(`Missing: ${validation.missing.join(", ")}`);
       return;
@@ -264,9 +269,10 @@ export const PortfolioWizard = () => {
               capital={wizardData.capital}
               portfolioMetrics={wizardData.portfolioMetrics}
               initialSelectedPortfolio={wizardData.selectedPortfolio}
-              onPortfolioSelection={(portfolio) =>
-                updateWizardData({ selectedPortfolio: portfolio })
-              }
+              onPortfolioSelection={(portfolio) => {
+                pendingDataRef.current = { selectedPortfolio: portfolio };
+                updateWizardData({ selectedPortfolio: portfolio });
+              }}
             />
           </WizardStepErrorBoundary>
         );

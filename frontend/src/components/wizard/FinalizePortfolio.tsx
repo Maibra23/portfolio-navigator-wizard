@@ -1338,7 +1338,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   )}
                 </div>
 
-                {/* Continue to Final Analysis */}
+                {/* Continue to Final Analysis (shown disabled until optimized; the
+                    results section below carries the CTA afterwards) */}
+                {!state.optimizedPortfolio && (
                 <Button
                   onClick={() => handleTabChange("analysis")}
                   disabled={!canNavigateToTab("analysis", state, activeTab)}
@@ -1348,6 +1350,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   Continue to Final Analysis
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -2340,7 +2343,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         onNext={handleComplete}
         prevLabel="Previous"
         nextLabel="Complete"
-        showNext={activeTab === "tax-cost" && !!state.taxSettings.accountType}
+        showNext={activeTab === "tax-cost"}
+        nextDisabled={!state.taxSettings.accountType}
+        nextHint="Choose an account type to finish"
       />
     </div>
   );
