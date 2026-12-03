@@ -16,3 +16,4 @@ export { KeyValueList, type KeyValueItem } from './KeyValueList';
 export { PercentileStrip, type PercentilePoint } from './PercentileStrip';
 export { ProbabilityList, type ProbabilityItem } from './ProbabilityList';
 export { Expandable } from './Expandable';
+export { InfoTip } from './InfoTip';

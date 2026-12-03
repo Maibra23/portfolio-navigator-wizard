@@ -12,13 +12,16 @@ interface GaugeProps {
   size?: number;
   className?: string;
   label?: string;
+  /** Override the band color (hex) and value text class */
+  color?: string;
+  toneClass?: string;
 }
 
 /** Circular score gauge (shared by Quality Score and Resilience Score). */
-export function Gauge({ value, strong = 70, moderate = 50, caption = 'out of 100', size = 128, className, label }: GaugeProps) {
+export function Gauge({ value, strong = 70, moderate = 50, caption = 'out of 100', size = 128, className, label, color: colorOverride, toneClass }: GaugeProps) {
   const v = Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0));
-  const color = v >= strong ? direction.gain : v >= moderate ? direction.warning : direction.loss;
-  const textTone = v >= strong ? 'text-gain' : v >= moderate ? 'text-warning' : 'text-loss';
+  const color = colorOverride ?? (v >= strong ? direction.gain : v >= moderate ? direction.warning : direction.loss);
+  const textTone = toneClass ?? (v >= strong ? 'text-gain' : v >= moderate ? 'text-warning' : 'text-loss');
   const stroke = Math.max(8, Math.round(size * 0.09));
   const r = size / 2 - stroke / 2 - 2;
   const circumference = 2 * Math.PI * r;
