@@ -895,6 +895,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   <CartesianGrid {...chartDefaults.grid} horizontal={false} />
                                   <XAxis 
                                     dataKey="date" 
+                                    allowDuplicatedCategory={false}
                                     tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     label={{ value: 'Month', position: 'insideBottom', offset: -5, ...chartDefaults.axisLabel }}
                                   />
@@ -902,7 +903,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(0)}%`}
                                     label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' }, ...chartDefaults.axisLabel }}
-                                    domain={['dataMin', 'dataMax']}
+                                    domain={[(dataMin: number) => Math.floor(dataMin - 6), (dataMax: number) => Math.ceil(dataMax + 4)]}
                                     width={70}
                                   />
                                   <Tooltip
@@ -1380,6 +1381,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   <CartesianGrid {...chartDefaults.grid} />
                                   <XAxis 
                                     dataKey="date" 
+                                    allowDuplicatedCategory={false}
                                     tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     label={{ value: 'Month', position: 'insideBottom', offset: -5, ...chartDefaults.axisLabel }}
                                   />
@@ -1387,7 +1389,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(0)}%`}
                                     label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' }, ...chartDefaults.axisLabel }}
-                                    domain={['dataMin', 'dataMax']}
+                                    domain={[(dataMin: number) => Math.floor(dataMin - 6), (dataMax: number) => Math.ceil(dataMax + 4)]}
                                     width={70}
                                   />
                                   <Tooltip
@@ -2197,7 +2199,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   tickLine={false}
                                   tickFormatter={(value) => `${value.toFixed(0)}%`}
                                   label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' }, ...chartDefaults.axisLabel }}
-                                  domain={['dataMin', 'dataMax']}
+                                  domain={[(dataMin: number) => Math.floor(dataMin - 6), (dataMax: number) => Math.ceil(dataMax + 4)]}
                                   width={70}
                                 />
                                 <Tooltip

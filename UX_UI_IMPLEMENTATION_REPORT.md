@@ -108,7 +108,7 @@ Request payloads, timeouts, scoring, question pools, add/remove/restore/normaliz
 
 ## Known issues (existing, not addressed)
 
-- **Missing peak/trough/recovery markers.** They don't render on the Portfolio Value Over Time charts; the dates don't match the chart's x values.
-- **Empty sector donut.** The Visual Charts tab's sector donut is empty in the baseline too.
+- **Peak/trough/recovery markers: fixed after the report.** The chart data repeats the last month to join the projection lines. With a duplicated category, Recharts switches to index positions and drops date-based markers. Fixed with `allowDuplicatedCategory={false}` on the axis, plus y-axis padding so markers at the extremes aren't clipped.
+- **Sector donut: not a bug (correction).** It renders correctly. The 'empty' screenshots were taken during Recharts' grow-in animation.
 - **Overlapping event labels.** On the Timeline chart, events in the same month overlap their labels.
 - **Phase 1 leftover items.** Excluded by D4: Ticker Info return units, the "moderate" label, the remaining TypeScript errors, bundle size and the unused components.
