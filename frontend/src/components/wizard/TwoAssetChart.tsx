@@ -89,22 +89,23 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
   ];
 
   return (
-    <Card>
+    <Card className="shadow-card">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Portfolio Comparison</CardTitle>
-        <p className="text-xs text-muted-foreground mt-1">
+        <CardTitle className="text-[15px] font-semibold">Portfolio Comparison</CardTitle>
+        <p className="text-[13px] text-muted-foreground mt-1">
           Compare different portfolio allocations and their risk-return characteristics
         </p>
       </CardHeader>
       <CardContent className="pt-0">
-        <Table>
+        <div className="overflow-x-auto rounded-md border">
+        <Table className="min-w-[480px] text-[13px]">
           <TableHeader>
             <TableRow>
               <TableHead>Portfolio</TableHead>
-              <TableHead>{analysis.ticker1} Weight</TableHead>
-              <TableHead>{analysis.ticker2} Weight</TableHead>
-              <TableHead>Expected Return</TableHead>
-              <TableHead>Risk (Volatility)</TableHead>
+              <TableHead className="text-right">{analysis.ticker1} Weight</TableHead>
+              <TableHead className="text-right">{analysis.ticker2} Weight</TableHead>
+              <TableHead className="text-right">Expected Return</TableHead>
+              <TableHead className="text-right">Risk (Volatility)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -123,21 +124,22 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
                     )}
                       </div>
                 </TableCell>
-                <TableCell>{portfolio.weights[0]}%</TableCell>
-                <TableCell>{portfolio.weights[1]}%</TableCell>
-                <TableCell className="text-gain font-medium">
+                <TableCell className="tabular text-right">{portfolio.weights[0]}%</TableCell>
+                <TableCell className="tabular text-right">{portfolio.weights[1]}%</TableCell>
+                <TableCell className={`tabular text-right font-medium ${portfolio.return < 0 ? 'text-loss' : 'text-gain'}`}>
                   {(portfolio.return * 100).toFixed(1)}%
                 </TableCell>
-                <TableCell className="text-warning font-medium">
+                <TableCell className="tabular text-right font-medium text-foreground">
                   {(portfolio.risk * 100).toFixed(1)}%
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
+        </div>
         
-        <div className="mt-4 bg-muted/30 rounded-lg p-3 border border-border/50">
-          <div className="text-xs text-muted-foreground space-y-2">
+        <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+          <div className="text-[13px] text-muted-foreground space-y-2">
             <div>
               <strong className="text-foreground">Diversification Benefit:</strong> Combining {analysis.ticker1} and {analysis.ticker2} reduces overall portfolio risk.
             </div>

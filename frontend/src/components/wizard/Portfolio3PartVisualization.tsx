@@ -30,6 +30,7 @@ import type { TooltipProps, ValueType, NameType } from 'recharts';
 import { Loader2, RefreshCw, ZoomOut } from 'lucide-react';
 import clsx from 'clsx';
 import { chartTheme, vividPalette } from '@/lib/chartTheme';
+import { InlineAlert } from '@/components/app/InlineAlert';
 
 
 interface PortfolioAllocation {
@@ -989,26 +990,17 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
   const isDataReady = Array.isArray(allRecommendations) && allRecommendations.length > 0 && selectedStocks.length >= 3;
 
   return (
-    <div
-      className="space-y-6"
-      style={{
-        background: chartTheme.canvas,
-        padding: chartTheme.spacing.cardPadding,
-        borderRadius: chartTheme.radius,
-      }}
-    >
+    <div className="space-y-6">
       {warnings.length > 0 && (
-        <Alert>
-          <AlertDescription>
-            <div className="space-y-1">
-              {warnings.map((warning, index) => (
-                <p key={index} className="text-sm" style={{ color: chartTheme.text.secondary }}>
-                  {warning}
-                </p>
-              ))}
-            </div>
-          </AlertDescription>
-        </Alert>
+        <InlineAlert tone="warning" title="Some data could not be loaded">
+          <div className="space-y-1">
+            {warnings.map((warning, index) => (
+              <p key={index}>
+                {warning}
+              </p>
+            ))}
+          </div>
+        </InlineAlert>
       )}
 
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-end">
@@ -1017,17 +1009,16 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
           size="sm"
           onClick={handleRetry}
           disabled={isLoading || !isDataReady}
-          style={{ borderColor: chartTheme.border, color: chartTheme.text.primary }}
           title="Refresh all visualization data including scatter plot, correlation matrix, and sector allocation"
         >
           {isLoading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
               Refreshing
             </>
           ) : (
             <>
-              <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+              <RefreshCw className="h-4 w-4" /> Refresh
             </>
           )}
         </Button>
@@ -1060,26 +1051,24 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
       )}
 
       <div className="flex flex-col gap-6">
-        <Card
-          className="w-full"
-          style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-        >
-          <CardHeader className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
+        <Card className="w-full shadow-card">
+          <CardHeader className="flex flex-col gap-3 pb-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <CardTitle className="text-[15px] font-semibold text-foreground">Return vs. Risk Tradeoff</CardTitle>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">Each holding plotted by expected return and risk, grouped by portfolio. Drag to zoom.</p>
+              </div>
               <div className="flex items-center gap-2">
-                <span className="text-sm" style={{ color: chartTheme.text.secondary }}>
+                <span className="text-sm text-muted-foreground">
                   View:
                 </span>
-                <div className="flex rounded-lg border" style={{ borderColor: chartTheme.border }}>
+                <div className="flex rounded-md border">
                   <Button
                     variant={viewMode === 'portfolio' ? 'default' : 'ghost'}
                     size="sm"
                     onClick={() => setViewMode('portfolio')}
-                    className="rounded-r-none"
-                  style={{
-                      fontSize: '12px',
-                      padding: '4px 12px',
-                    }}
+                    className="h-8 rounded-r-none px-3 text-xs"
+                    aria-pressed={viewMode === 'portfolio'}
                   >
                     Portfolio
                   </Button>
@@ -1087,24 +1076,12 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                     variant={viewMode === 'ticker' ? 'default' : 'ghost'}
                     size="sm"
                     onClick={() => setViewMode('ticker')}
-                    className="rounded-l-none"
-                    style={{
-                      fontSize: '12px',
-                      padding: '4px 12px',
-                    }}
+                    className="h-8 rounded-l-none px-3 text-xs"
+                    aria-pressed={viewMode === 'ticker'}
                   >
                     Ticker
                   </Button>
             </div>
-              </div>
-            </div>
-            <div className="flex items-center justify-between">
-              <CardTitle
-                className="text-lg flex-1"
-                style={{ color: chartTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
-              >
-                Return vs. Risk Tradeoff
-              </CardTitle>
               {zoomDomain && (
                 <Button
                   variant="ghost"
@@ -1117,18 +1094,12 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   Reset Zoom
                 </Button>
               )}
+              </div>
             </div>
           </CardHeader>
-          <CardContent
-            className="h-[420px]"
-            style={{
-              background: chartTheme.canvas,
-              borderRadius: chartTheme.radius,
-              padding: '12px',
-            }}
-          >
+          <CardContent className="h-[420px] px-2 pb-3 sm:px-4">
             {!isDataReady && (
-              <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 Please select a portfolio with at least 3 stocks to view visualizations.
               </div>
             )}
@@ -1140,13 +1111,13 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
             )}
 
             {isDataReady && !isLoading && hasData && viewMode === 'portfolio' && groupedScatter.size === 0 && (
-              <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 No data available for the current selection.
               </div>
             )}
 
             {isDataReady && !isLoading && hasData && viewMode === 'ticker' && normalizedTickerPoints.length === 0 && (
-              <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 No ticker data available. Please refresh the data.
               </div>
             )}
@@ -1478,22 +1449,15 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
           </CardContent>
         </Card>
 
-        <Card
-          className="w-full"
-          style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-        >
-            <CardHeader>
-            <CardTitle
-              className="text-lg"
-              style={{ color: chartTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
-            >
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="w-full shadow-card">
+            <CardHeader className="pb-2">
+            <CardTitle className="text-[15px] font-semibold text-foreground">
               Correlation Matrix
             </CardTitle>
+            <p className="text-[13px] text-muted-foreground">How closely each pair of holdings moved together (1.00 = identical, below 0 = opposite).</p>
             </CardHeader>
-            <CardContent
-              className="max-h-[420px] overflow-auto"
-              style={{ background: chartTheme.canvas, borderRadius: chartTheme.radius, padding: '16px' }}
-            >
+            <CardContent className="max-h-[420px] overflow-auto">
               {isLoading && (
                 <div className="flex h-64 items-center justify-center">
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -1503,8 +1467,8 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
               {isDataReady && !isLoading && hasData && data?.correlation?.tickers?.length ? (
                 <div className="min-w-full space-y-1">
                   <div
-                    className="sticky top-0 z-10 flex"
-                    style={{ background: chartTheme.canvas, color: chartTheme.text.secondary, fontWeight: 600 }}
+                    className="sticky top-0 z-10 flex bg-card"
+                    style={{ color: chartTheme.text.secondary, fontWeight: 600 }}
                   >
                     <div
                       className="w-24 flex-shrink-0 border-r p-2 text-xs uppercase"
@@ -1528,12 +1492,12 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                         className="w-24 flex-shrink-0 border-r p-2 text-xs font-medium"
                         style={{
                           borderColor: chartTheme.border,
-                          background: chartTheme.canvas,
+                          background: chartTheme.cardBackground,
                           color: chartTheme.text.primary,
                         }}
                       >
                         <div style={{ fontWeight: 600 }}>{data.correlation.tickers[rowIndex]}</div>
-                        <div style={{ color: chartTheme.text.secondary, fontSize: 10, fontWeight: 400 }}>
+                        <div style={{ color: chartTheme.text.secondary, fontSize: 11, fontWeight: 400 }}>
                           {data.correlation.portfolioLabels?.[rowIndex]}
                         </div>
                       </div>
@@ -1543,7 +1507,7 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                         return (
                           <div
                             key={tickerKey}
-                            className="flex-1 border-r border-b p-2 text-center text-xs font-medium"
+                            className="tabular flex-1 border-r border-b p-2 text-center text-xs font-medium"
                             style={{
                               background: isSelf ? 'rgba(130, 188, 176, 0.25)' : getCorrelationColor(value),
                               borderColor: chartTheme.border,
@@ -1558,50 +1522,38 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   ))}
                 </div>
               ) : isDataReady && !isLoading ? (
-                <div className="flex h-64 items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+                <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
                   No correlation data available.
                 </div>
               ) : !isDataReady ? (
-                <div className="flex h-64 items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+                <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
                   Please select a portfolio to view correlation data.
                 </div>
               ) : null}
             </CardContent>
           </Card>
 
-          <Card
-            className="w-full"
-            style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-          >
-            <CardHeader>
-            <CardTitle
-              className="text-lg"
-              style={{ color: chartTheme.text.primary, textAlign: 'center', fontWeight: 600, letterSpacing: '-0.01em' }}
-            >
+          <Card className="w-full shadow-card">
+            <CardHeader className="pb-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+            <CardTitle className="text-[15px] font-semibold text-foreground">
               Sector Allocation
             </CardTitle>
-            <p className="text-xs text-center mt-2" style={{ color: chartTheme.text.secondary }}>
+            <p className="text-[13px] text-muted-foreground">
               Showing sector breakdown for your selected portfolio only
             </p>
+            </div>
             {selectedPortfolioDiversificationScore !== null && (
-              <div className="flex justify-center mt-2">
-                <Badge
-                  variant="outline"
-                  style={{
-                    borderColor: chartTheme.border,
-                    background: chartTheme.cardBackground,
-                    color: chartTheme.text.primary,
-                  }}
-                >
+              <div className="flex">
+                <Badge variant="outline" className="tabular font-medium">
                   Diversification Score: {selectedPortfolioDiversificationScore.toFixed(1)}
                 </Badge>
               </div>
             )}
+            </div>
             </CardHeader>
-            <CardContent
-              className="h-[240px]"
-              style={{ background: chartTheme.canvas, borderRadius: chartTheme.radius, padding: '16px' }}
-            >
+            <CardContent className="h-[280px]">
               {isLoading && (
                 <div className="flex h-full items-center justify-center">
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -1647,16 +1599,17 @@ export const Portfolio3PartVisualization: React.FC<Portfolio3PartVisualizationPr
                   </PieChart>
                 </ResponsiveContainer>
               ) : isDataReady && !isLoading ? (
-                <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                   No sector allocation data available.
                 </div>
               ) : !isDataReady ? (
-                <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                   Please select a portfolio to view sector allocation.
                 </div>
               ) : null}
             </CardContent>
           </Card>
+        </div>
       </div>
     </div>
   );
