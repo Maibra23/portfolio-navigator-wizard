@@ -34,11 +34,12 @@ export const frontier = {
   universe: '#94a3b8',
 } as const;
 
-/** Recovery projections: direction-coded on purpose (optimistic = gain, pessimistic = loss) */
+/** Recovery projections: optimistic = gain, realistic = primary, pessimistic = warning
+ *  (amber, so it never collides with the red trough marker) */
 export const projection = {
   optimistic: direction.gain,
   realistic: '#2357c7',
-  pessimistic: direction.loss,
+  pessimistic: direction.warning,
 } as const;
 
 /** Recovery threshold reference lines */

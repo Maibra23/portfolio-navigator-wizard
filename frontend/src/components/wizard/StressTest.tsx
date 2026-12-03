@@ -20,12 +20,19 @@ import {
   Area, 
   Bar,
   ReferenceDot,
-  ReferenceLine
+  ReferenceLine,
+  Cell
 } from 'recharts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StepShell, ContextChip } from '@/components/app/StepShell';
 import { StatCard } from '@/components/app/StatCard';
 import { MetricChip } from '@/components/app/MetricChip';
+import { Gauge } from '@/components/app/Gauge';
+import { InfoTip } from '@/components/app/InfoTip';
+import { SectionHeader } from '@/components/app/SectionHeader';
+import { SeriesMarker } from '@/components/app/SeriesMarker';
+import { chartDefaults } from '@/lib/chartTheme';
+import { area, direction, marker, projection, threshold } from '@/lib/seriesColors';
 import { LoadingState } from '@/components/app/LoadingState';
 import { InlineAlert } from '@/components/app/InlineAlert';
 import { ErrorPanel } from '@/components/app/ErrorPanel';
@@ -630,60 +637,24 @@ export const StressTest: React.FC<StressTestProps> = ({
               </Card>
 
                   {/* Resilience Score Card */}
-                  <Card className="border-2 border-gain/30">
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <Shield className="h-5 w-5 text-gain" />
-                    Portfolio Resilience Score
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-6">
-                    <div className="relative w-32 h-32">
-                      <svg className="w-32 h-32 transform -rotate-90">
-                        <circle
-                          cx="64"
-                          cy="64"
-                          r="56"
-                          stroke="#e5e7eb"
-                          strokeWidth="12"
-                          fill="none"
-                        />
-                        <circle
-                          cx="64"
-                          cy="64"
-                          r="56"
-                          stroke={Math.min(100, stressTestResults.resilience_score) >= 70 ? '#22c55e' : Math.min(100, stressTestResults.resilience_score) >= 50 ? '#f59e0b' : '#ef4444'}
-                          strokeWidth="12"
-                          fill="none"
-                          strokeDasharray={`${(Math.min(100, Math.max(0, stressTestResults.resilience_score)) / 100) * 351.86} 351.86`}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="text-center">
-                          <div className={`text-2xl font-bold ${getResilienceColor(Math.min(100, stressTestResults.resilience_score))}`}>
-                            {Math.min(100, Math.max(0, stressTestResults.resilience_score)).toFixed(0)}
-                          </div>
-                          <div className="text-xs text-muted-foreground">out of 100</div>
-                        </div>
+                  <section className="rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                    <SectionHeader icon={<Shield />} title="Portfolio Resilience Score" description="How well the portfolio held up across the stress scenario, on a 0–100 scale." />
+                    <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+                      <Gauge value={Math.min(100, Math.max(0, stressTestResults.resilience_score))} strong={70} moderate={50} label="Resilience score" />
+                      <div className="min-w-0 flex-1">
+                        <span className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold text-white ${getResilienceBadgeColor(stressTestResults.resilience_score)}`}>
+                          {getResilienceLabel(stressTestResults.resilience_score)} Resilience
+                        </span>
+                        <p className="mt-3 text-sm text-foreground">
+                          {stressTestResults.overall_assessment}
+                        </p>
                       </div>
                     </div>
-                    <div className="flex-1">
-                      <p className="text-sm text-foreground mb-3">
-                        {stressTestResults.overall_assessment}
-                      </p>
-                      <Badge className={`${getResilienceBadgeColor(stressTestResults.resilience_score)} text-white`}>
-                        {getResilienceLabel(stressTestResults.resilience_score)} Resilience
-                      </Badge>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+                  </section>
                   
                   {/* Scenario Results - Show based on selected scenario */}
                   {selectedScenario === 'covid19' && stressTestResults.scenarios.covid19 && (
-                    <Card className="border-2 border-primary/30">
+                    <Card className="overflow-hidden border-t-[3px] border-t-info shadow-card">
                       <CardHeader>
                         <CardTitle className="text-lg flex items-center gap-2">
                           <Activity className="h-5 w-5 text-primary" />
@@ -781,13 +752,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {stressTestResults.scenarios.covid19.metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios.covid19.metrics.recovery_needed_pct > 0 &&
                            stressTestResults.scenarios.covid19.metrics.trajectory_projections && (
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-primary/5 border border-primary/30">
-                              <span className="text-xs text-primary font-medium">Projections</span>
+                            <div className="flex items-center gap-2 rounded-md border bg-card px-3 py-2">
+                              <span className="text-xs font-medium text-muted-foreground">Projections</span>
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-primary cursor-help" />
+                                  <Info className="h-3.5 w-3.5 text-muted-foreground cursor-help" />
                                 </TooltipTrigger>
-                                <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
+                                <TooltipContent className="w-64 p-3 text-xs">
                                   <div className="font-semibold mb-1">Trajectory Projections</div>
                                   <div className="mb-2">Estimated months to reach peak value based on current trend analysis.</div>
                                   <div className="mb-1"><strong>Realistic:</strong> Mean projection based on linear regression</div>
@@ -796,17 +767,17 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   <div className="text-warning mt-2">Based on last 6 months trend</div>
                                 </TooltipContent>
                               </UITooltip>
-                              <span className="text-xs text-primary font-medium">
+                              <span className="tabular text-xs font-medium" style={{ color: projection.optimistic }}>
                                 {stressTestResults.scenarios.covid19.metrics.trajectory_projections.optimistic_months 
                                   ? `O:${stressTestResults.scenarios.covid19.metrics.trajectory_projections.optimistic_months.toFixed(1)}`
                                   : 'O:N/A'}
                               </span>
-                              <span className="text-xs text-primary font-bold">
+                              <span className="tabular text-xs font-semibold" style={{ color: projection.realistic }}>
                                 {stressTestResults.scenarios.covid19.metrics.trajectory_projections.realistic_months 
                                   ? `R:${stressTestResults.scenarios.covid19.metrics.trajectory_projections.realistic_months.toFixed(1)}`
                                   : 'R:N/A'}
                               </span>
-                              <span className="text-xs text-primary font-medium">
+                              <span className="tabular text-xs font-medium" style={{ color: projection.pessimistic }}>
                                 {stressTestResults.scenarios.covid19.metrics.trajectory_projections.pessimistic_months 
                                   ? `P:${stressTestResults.scenarios.covid19.metrics.trajectory_projections.pessimistic_months.toFixed(1)}`
                                   : 'P:N/A'}
@@ -826,9 +797,12 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {/* Portfolio Value Timeline Chart */}
                         {stressTestResults.scenarios.covid19.monthly_performance && 
                          stressTestResults.scenarios.covid19.monthly_performance.length > 0 && (
-                          <div className="space-y-2">
-                            <div className="text-sm font-medium text-center">Portfolio Value Over Time</div>
-                            <div className="h-64 w-full -ml-4">
+                          <div className="space-y-3 rounded-lg border p-4">
+                            <div>
+                              <h4 className="text-[15px] font-semibold text-foreground">Portfolio Value Over Time</h4>
+                              <p className="text-[13px] text-muted-foreground">Monthly portfolio value with peak, trough and recovery markers; dashed lines show projected recovery paths.</p>
+                            </div>
+                            <div className="h-72 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <ComposedChart 
                                   data={(() => {
@@ -913,29 +887,31 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   })()}
                                   margin={{ left: 10, right: 10, top: 10, bottom: 10 }}
                                 >
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
+                                  <CartesianGrid {...chartDefaults.grid} horizontal={false} />
                                   <XAxis 
                                     dataKey="date" 
-                                    tick={{ fontSize: 10 }}
-                                    label={{ value: 'Month', position: 'insideBottom', offset: -5 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
+                                    label={{ value: 'Month', position: 'insideBottom', offset: -5, ...chartDefaults.axisLabel }}
                                   />
                                   <YAxis 
-                                    tick={{ fontSize: 10 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(0)}%`}
-                                    label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' } }}
+                                    label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' }, ...chartDefaults.axisLabel }}
                                     domain={['dataMin', 'dataMax']}
                                     width={70}
                                   />
-                                  <Tooltip 
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
                                     formatter={(value: number) => [`${value.toFixed(1)}%`, 'Portfolio Value']}
                                     labelFormatter={(label) => `Month: ${label}`}
                                   />
                                   <Area 
                                     type="monotone" 
                                     dataKey="value" 
-                                    stroke="#3b82f6" 
-                                    fill="#3b82f6" 
-                                    fillOpacity={0.2}
+                                    stroke={area.value}
+                                    fill={area.valueFill}
+                                    fillOpacity={0.12}
+                                    strokeWidth={2}
                                   />
                                   {/* Recovery Threshold Lines removed from Portfolio Value Over Time - only show in Interactive Timeline */}
                                   {/* Trajectory Projection Lines - Smooth lines starting from end of portfolio value */}
@@ -945,8 +921,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     <>
                                       {/* Optimistic Trajectory - Smooth line */}
                                       <Line 
-                                        dataKey="optimistic" 
-                                        stroke="#22c55e"
+                                        dataKey="optimistic"
+                                        stroke={projection.optimistic}
                                         strokeDasharray="4 4"
                                         strokeWidth={1.5}
                                         dot={false}
@@ -957,8 +933,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       />
                                       {/* Realistic Trajectory - Smooth line */}
                                       <Line 
-                                        dataKey="realistic" 
-                                        stroke="#3b82f6"
+                                        dataKey="realistic"
+                                        stroke={projection.realistic}
                                         strokeDasharray="4 4"
                                         strokeWidth={2}
                                         dot={false}
@@ -969,8 +945,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       />
                                       {/* Pessimistic Trajectory - Smooth line */}
                                       <Line 
-                                        dataKey="pessimistic" 
-                                        stroke="#f59e0b"
+                                        dataKey="pessimistic"
+                                        stroke={projection.pessimistic}
                                         strokeDasharray="4 4"
                                         strokeWidth={1.5}
                                         dot={false}
@@ -1023,22 +999,22 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           <ReferenceDot 
                                             x={peakDate} 
                                             y={peakValue}
-                                            r={8}
-                                            fill="#22c55e"
+                                            r={7}
+                                            fill={marker.peak}
                                             stroke="#fff"
                                             strokeWidth={2}
-                                            label={{ value: `Peak (${peakValue.toFixed(1)}%)`, position: peakLabelPos, fill: '#22c55e', fontSize: 10 }}
+                                            label={{ value: `Peak (${peakValue.toFixed(1)}%)`, position: peakLabelPos, fill: marker.peak, fontSize: 11 }}
                                           />
                                         )}
                                         {trough && (
                                           <ReferenceDot 
                                             x={troughDate} 
                                             y={troughValue}
-                                            r={8}
-                                            fill="#ef4444"
+                                            r={7}
+                                            fill={marker.trough}
                                             stroke="#fff"
                                             strokeWidth={2}
-                                            label={{ value: `Trough (${troughValue.toFixed(1)}%)`, position: troughLabelPos, fill: '#ef4444', fontSize: 10 }}
+                                            label={{ value: `Trough (${troughValue.toFixed(1)}%)`, position: troughLabelPos, fill: marker.trough, fontSize: 11 }}
                                           />
                                         )}
                                       </>
@@ -1058,11 +1034,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       <ReferenceDot 
                                         x={recoveryDate} 
                                         y={recoveryValue}
-                                        r={8}
-                                        fill="#9333ea"
+                                        r={7}
+                                        fill={marker.recovery}
                                         stroke="#fff"
                                         strokeWidth={2}
-                                        label={{ value: `Recovery (${recoveryValue.toFixed(1)}%)`, position: 'top', fill: '#9333ea', fontSize: 10 }}
+                                        label={{ value: `Recovery (${recoveryValue.toFixed(1)}%)`, position: 'top', fill: marker.recovery, fontSize: 11 }}
                                       />
                                     );
                                   })()}
@@ -1070,22 +1046,22 @@ export const StressTest: React.FC<StressTestProps> = ({
                               </ResponsiveContainer>
                             </div>
                             {stressTestResults.scenarios.covid19.peaks_troughs && (
-                              <div className="flex items-center justify-center gap-4 text-xs">
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                                 {stressTestResults.scenarios.covid19.peaks_troughs.peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-gain"></div>
+                                    <SeriesMarker shape="circle" color={marker.peak} size={11} />
                                     <span>Peak ({stressTestResults.scenarios.covid19.peaks_troughs.peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios.covid19.peaks_troughs.trough && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-loss"></div>
+                                    <SeriesMarker shape="circle" color={marker.trough} size={11} />
                                     <span>Trough ({stressTestResults.scenarios.covid19.peaks_troughs.trough.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios.covid19.peaks_troughs.recovery_peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#9333ea' }}></div>
+                                    <SeriesMarker shape="circle" color={marker.recovery} size={11} />
                                     <span>Recovery Peak ({stressTestResults.scenarios.covid19.peaks_troughs.recovery_peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
@@ -1098,33 +1074,38 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {stressTestResults.scenarios.covid19.sector_impact && 
                          stressTestResults.scenarios.covid19.sector_impact.sector_returns &&
                          Object.keys(stressTestResults.scenarios.covid19.sector_impact.sector_returns).length > 0 && (
-                          <div className="space-y-2">
-                            <div className="text-sm font-medium">Sector Performance During Crisis</div>
-                            <div className="h-48 w-full">
+                          <div className="space-y-3 rounded-lg border p-4">
+                            <div>
+                              <h4 className="text-[15px] font-semibold text-foreground">Sector Performance During Crisis</h4>
+                              <p className="text-[13px] text-muted-foreground">Return of each sector in your portfolio over the crisis period.</p>
+                            </div>
+                            <div className="h-56 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={Object.entries(stressTestResults.scenarios.covid19.sector_impact.sector_returns).map(([sector, return_pct]: [string, any]) => ({
                                   sector: sector.length > 15 ? sector.substring(0, 15) + '...' : sector,
                                   return: return_pct * 100
                                 }))}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                                  <CartesianGrid {...chartDefaults.grid} />
                                   <XAxis 
                                     dataKey="sector" 
-                                    tick={{ fontSize: 10 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     angle={-45}
                                     textAnchor="end"
                                     height={80}
                                   />
                                   <YAxis 
-                                    tick={{ fontSize: 10 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(0)}%`}
                                   />
-                                  <Tooltip 
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
                                     formatter={(value: number) => [`${value.toFixed(1)}%`, 'Return']}
                                   />
-                                  <Bar 
-                                    dataKey="return" 
-                                    fill={(entry: any) => entry.return >= 0 ? '#22c55e' : '#ef4444'}
-                                  />
+                                  <Bar dataKey="return" radius={[3, 3, 0, 0]}>
+                                    {Object.values(stressTestResults.scenarios['2008_crisis'].sector_impact.sector_returns).map((v: any, i: number) => (
+                                      <Cell key={i} fill={v >= 0 ? direction.gain : direction.loss} />
+                                    ))}
+                                  </Bar>
                                 </BarChart>
                               </ResponsiveContainer>
                             </div>
@@ -1136,7 +1117,7 @@ export const StressTest: React.FC<StressTestProps> = ({
 
                   {/* 2008 Crisis Scenario Results */}
                   {selectedScenario === '2008_crisis' && stressTestResults.scenarios['2008_crisis'] && (
-                <Card className="border-2 border-warning/30">
+                <Card className="overflow-hidden border-t-[3px] border-t-warning shadow-card">
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
                       <Building2 className="h-5 w-5 text-warning" />
@@ -1232,14 +1213,14 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct > 0 &&
                            stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections && (
-                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                              <div className="text-xs text-primary mb-2 flex items-center gap-1">
+                            <div className="col-span-2 rounded-lg border bg-card p-3 md:col-span-4">
+                              <div className="mb-2 flex items-center gap-1 text-xs font-medium text-muted-foreground">
                                 Recovery Projections to Peak
                                 <UITooltip>
                                   <TooltipTrigger asChild>
-                                    <Info className="h-3 w-3 text-primary cursor-help" />
+                                    <Info className="h-3.5 w-3.5 text-muted-foreground cursor-help" />
                                   </TooltipTrigger>
-                                  <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
+                                  <TooltipContent className="w-64 p-3 text-xs">
                                     <div className="font-semibold mb-1">Trajectory Projections</div>
                                     <div className="mb-2">Estimated months to reach peak value based on current trend analysis.</div>
                                     <div className="mb-1"><strong>Realistic:</strong> Mean projection based on linear regression</div>
@@ -1251,24 +1232,24 @@ export const StressTest: React.FC<StressTestProps> = ({
                               </div>
                               <div className="grid grid-cols-3 gap-2 text-xs">
                                 <div className="text-center">
-                                  <div className="text-primary font-medium">Optimistic</div>
-                                  <div className="text-lg font-bold text-primary">
+                                  <div className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground"><SeriesMarker shape="dashed" color={projection.optimistic} size={14} />Optimistic</div>
+                                  <div className="tabular text-lg font-semibold text-foreground">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.optimistic_months 
                                       ? `${stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.optimistic_months.toFixed(1)} mo`
                                       : 'N/A'}
                                   </div>
                                 </div>
                                 <div className="text-center">
-                                  <div className="text-primary font-medium">Realistic</div>
-                                  <div className="text-lg font-bold text-primary">
+                                  <div className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground"><SeriesMarker shape="dashed" color={projection.realistic} size={14} />Realistic</div>
+                                  <div className="tabular text-lg font-semibold text-foreground">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.realistic_months 
                                       ? `${stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.realistic_months.toFixed(1)} mo`
                                       : 'N/A'}
                                   </div>
                                 </div>
                                 <div className="text-center">
-                                  <div className="text-primary font-medium">Pessimistic</div>
-                                  <div className="text-lg font-bold text-primary">
+                                  <div className="flex items-center justify-center gap-1.5 font-medium text-muted-foreground"><SeriesMarker shape="dashed" color={projection.pessimistic} size={14} />Pessimistic</div>
+                                  <div className="tabular text-lg font-semibold text-foreground">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.pessimistic_months 
                                       ? `${stressTestResults.scenarios['2008_crisis'].metrics.trajectory_projections.pessimistic_months.toFixed(1)} mo`
                                       : 'N/A'}
@@ -1280,7 +1261,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                           {/* Show message when portfolio already recovered above peak */}
                           {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
                            stressTestResults.scenarios['2008_crisis'].metrics.recovery_needed_pct <= 0 && (
-                            <div className="p-3 rounded-lg bg-gain/5 border border-gain/30">
+                            <div className="col-span-2 rounded-lg border border-gain/30 bg-gain/5 p-3 md:col-span-4">
                               <div className="text-xs text-gain flex items-center gap-2">
                                 <CheckCircle className="h-4 w-4" />
                                 <span>Portfolio has already recovered above pre-crisis peak. Recovery projections are not applicable.</span>
@@ -1291,29 +1272,29 @@ export const StressTest: React.FC<StressTestProps> = ({
 
                         {/* Correlation Breakdown */}
                         {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown && (
-                          <div className="space-y-2">
-                            <div className="text-sm font-medium">Correlation Breakdown</div>
-                            <div className="grid grid-cols-3 gap-4">
-                              <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                                <div className="text-xs text-primary mb-1">Crisis Correlation</div>
-                                <div className="text-lg font-bold text-primary">
+                          <div className="space-y-3 rounded-lg border p-4">
+                            <h4 className="text-[15px] font-semibold text-foreground">Correlation Breakdown</h4>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                              <div className="rounded-lg border bg-card p-3">
+                                <div className="text-xs text-muted-foreground mb-1">Crisis Correlation</div>
+                                <div className="tabular text-xl font-semibold text-foreground">
                                   {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.crisis_correlation.toFixed(2)}
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-muted/50 border border-border">
-                                <div className="text-xs text-foreground mb-1">Normal Correlation</div>
-                                <div className="text-lg font-bold text-foreground">
+                              <div className="rounded-lg border bg-card p-3">
+                                <div className="text-xs text-muted-foreground mb-1">Normal Correlation</div>
+                                <div className="tabular text-xl font-semibold text-foreground">
                                   {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.normal_correlation.toFixed(2)}
                                 </div>
                               </div>
-                              <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
-                                <div className="text-xs text-loss mb-1">Diversification Effectiveness</div>
-                                <div className="text-lg font-bold text-loss">
+                              <div className="rounded-lg border bg-card p-3">
+                                <div className="text-xs text-muted-foreground mb-1">Diversification Effectiveness</div>
+                                <div className="tabular text-xl font-semibold text-foreground">
                                   {stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.diversification_effectiveness.toFixed(0)}/100
                                 </div>
                               </div>
                             </div>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-[13px] text-muted-foreground">
                               Higher correlation during crisis ({stressTestResults.scenarios['2008_crisis'].metrics.correlation_breakdown.correlation_increase.toFixed(2)} increase) 
                               indicates diversification breakdown - assets moved together during crisis.
                             </p>
@@ -1323,9 +1304,12 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {/* Portfolio Value Timeline Chart */}
                         {stressTestResults.scenarios['2008_crisis'].monthly_performance && 
                          stressTestResults.scenarios['2008_crisis'].monthly_performance.length > 0 && (
-                          <div className="space-y-2">
-                            <div className="text-sm font-medium text-center">Portfolio Value Over Time</div>
-                            <div className="h-64 w-full -ml-4">
+                          <div className="space-y-3 rounded-lg border p-4">
+                            <div>
+                              <h4 className="text-[15px] font-semibold text-foreground">Portfolio Value Over Time</h4>
+                              <p className="text-[13px] text-muted-foreground">Monthly portfolio value with peak, trough and recovery markers; dashed lines show projected recovery paths.</p>
+                            </div>
+                            <div className="h-72 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <ComposedChart 
                                   data={(() => {
@@ -1388,29 +1372,31 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   })()}
                                   margin={{ left: 10, right: 10, top: 10, bottom: 10 }}
                                 >
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                                  <CartesianGrid {...chartDefaults.grid} />
                                   <XAxis 
                                     dataKey="date" 
-                                    tick={{ fontSize: 10 }}
-                                    label={{ value: 'Month', position: 'insideBottom', offset: -5 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
+                                    label={{ value: 'Month', position: 'insideBottom', offset: -5, ...chartDefaults.axisLabel }}
                                   />
                                   <YAxis 
-                                    tick={{ fontSize: 10 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(0)}%`}
-                                    label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' } }}
+                                    label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' }, ...chartDefaults.axisLabel }}
                                     domain={['dataMin', 'dataMax']}
                                     width={70}
                                   />
-                                  <Tooltip 
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
                                     formatter={(value: number) => [`${value.toFixed(1)}%`, 'Portfolio Value']}
                                     labelFormatter={(label) => `Month: ${label}`}
                                   />
                                   <Area 
                                     type="monotone" 
                                     dataKey="value" 
-                                    stroke="#f59e0b" 
-                                    fill="#f59e0b" 
-                                    fillOpacity={0.2}
+                                    stroke={direction.warning}
+                                    fill={direction.warning}
+                                    fillOpacity={0.12}
+                                    strokeWidth={2}
                                   />
                                   {/* Recovery Threshold Lines - Only show if significant drawdown */}
                                   {stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown_data?.is_significant && 
@@ -1423,30 +1409,30 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         {recoveryThresholds['90'] && (
                                           <ReferenceLine 
                                             y={peakValue * 0.90}
-                                            stroke="#fbbf24"
+                                            stroke={threshold.t90}
                                             strokeDasharray="3 3"
                                             strokeWidth={1.5}
-                                            label={{ value: '90% Recovery', position: 'right', fill: '#fbbf24', fontSize: 9 }}
+                                            label={{ value: '90% Recovery', position: 'right', fill: threshold.t90, fontSize: 11 }}
                                           />
                                         )}
                                         {/* 95% Recovery Threshold (5% below peak - standard) */}
                                         {recoveryThresholds['95'] && (
                                           <ReferenceLine 
                                             y={peakValue * 0.95}
-                                            stroke="#10b981"
+                                            stroke={threshold.t95}
                                             strokeDasharray="3 3"
                                             strokeWidth={2}
-                                            label={{ value: '95% Recovery', position: 'right', fill: '#10b981', fontSize: 9, fontWeight: 'bold' }}
+                                            label={{ value: '95% Recovery', position: 'right', fill: threshold.t95, fontSize: 11, fontWeight: 'bold' }}
                                           />
                                         )}
                                         {/* 100% Recovery Threshold (Peak - Full Recovery Target) */}
                                         {recoveryThresholds['100'] && (
                                           <ReferenceLine 
                                             y={peakValue}
-                                            stroke="#3b82f6"
+                                            stroke={threshold.t100}
                                             strokeDasharray="5 5"
                                             strokeWidth={2.5}
-                                            label={{ value: 'Peak (100%)', position: 'right', fill: '#3b82f6', fontSize: 10, fontWeight: 'bold' }}
+                                            label={{ value: 'Peak (100%)', position: 'right', fill: threshold.t100, fontSize: 11, fontWeight: 'bold' }}
                                           />
                                         )}
                                       </>
@@ -1459,8 +1445,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     <>
                                       {/* Optimistic Trajectory */}
                                       <Line 
-                                        dataKey="optimistic" 
-                                        stroke="#22c55e"
+                                        dataKey="optimistic"
+                                        stroke={projection.optimistic}
                                         strokeDasharray="4 4"
                                         strokeWidth={1.5}
                                         dot={false}
@@ -1470,8 +1456,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       />
                                       {/* Realistic Trajectory */}
                                       <Line 
-                                        dataKey="realistic" 
-                                        stroke="#3b82f6"
+                                        dataKey="realistic"
+                                        stroke={projection.realistic}
                                         strokeDasharray="4 4"
                                         strokeWidth={2}
                                         dot={false}
@@ -1481,8 +1467,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       />
                                       {/* Pessimistic Trajectory */}
                                       <Line 
-                                        dataKey="pessimistic" 
-                                        stroke="#f59e0b"
+                                        dataKey="pessimistic"
+                                        stroke={projection.pessimistic}
                                         strokeDasharray="4 4"
                                         strokeWidth={1.5}
                                         dot={false}
@@ -1503,11 +1489,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       <ReferenceDot 
                                         x={peakDate} 
                                         y={peakValue}
-                                        r={8}
-                                        fill="#22c55e"
+                                        r={7}
+                                        fill={marker.peak}
                                         stroke="#fff"
                                         strokeWidth={2}
-                                        label={{ value: `Peak (${peakValue.toFixed(1)}%)`, position: 'top', fill: '#22c55e', fontSize: 10 }}
+                                        label={{ value: `Peak (${peakValue.toFixed(1)}%)`, position: 'top', fill: marker.peak, fontSize: 11 }}
                                       />
                                     );
                                   })()}
@@ -1522,11 +1508,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       <ReferenceDot 
                                         x={troughDate} 
                                         y={troughValue}
-                                        r={8}
-                                        fill="#ef4444"
+                                        r={7}
+                                        fill={marker.trough}
                                         stroke="#fff"
                                         strokeWidth={2}
-                                        label={{ value: `Trough (${troughValue.toFixed(1)}%)`, position: 'bottom', fill: '#ef4444', fontSize: 10 }}
+                                        label={{ value: `Trough (${troughValue.toFixed(1)}%)`, position: 'bottom', fill: marker.trough, fontSize: 11 }}
                                       />
                                     );
                                   })()}
@@ -1541,11 +1527,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       <ReferenceDot 
                                         x={recoveryDate} 
                                         y={recoveryValue}
-                                        r={8}
-                                        fill="#10b981"
+                                        r={7}
+                                        fill={marker.recovery}
                                         stroke="#fff"
                                         strokeWidth={2}
-                                        label={{ value: `Recovery (${recoveryValue.toFixed(1)}%)`, position: 'top', fill: '#10b981', fontSize: 10 }}
+                                        label={{ value: `Recovery (${recoveryValue.toFixed(1)}%)`, position: 'top', fill: marker.recovery, fontSize: 11 }}
                                       />
                                     );
                                   })()}
@@ -1553,22 +1539,22 @@ export const StressTest: React.FC<StressTestProps> = ({
                               </ResponsiveContainer>
                             </div>
                             {stressTestResults.scenarios['2008_crisis'].peaks_troughs && (
-                              <div className="flex items-center gap-4 text-xs">
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                                 {stressTestResults.scenarios['2008_crisis'].peaks_troughs.peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-gain"></div>
+                                    <SeriesMarker shape="circle" color={marker.peak} size={11} />
                                     <span>Peak ({stressTestResults.scenarios['2008_crisis'].peaks_troughs.peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios['2008_crisis'].peaks_troughs.trough && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-loss"></div>
+                                    <SeriesMarker shape="circle" color={marker.trough} size={11} />
                                     <span>Trough ({stressTestResults.scenarios['2008_crisis'].peaks_troughs.trough.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
                                 {stressTestResults.scenarios['2008_crisis'].peaks_troughs.recovery_peak && (
                                   <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-gain"></div>
+                                    <SeriesMarker shape="circle" color={marker.recovery} size={11} />
                                     <span>Recovery Peak ({stressTestResults.scenarios['2008_crisis'].peaks_troughs.recovery_peak.date?.substring(0, 7) || 'N/A'})</span>
                                   </div>
                                 )}
@@ -1581,33 +1567,38 @@ export const StressTest: React.FC<StressTestProps> = ({
                         {stressTestResults.scenarios['2008_crisis'].sector_impact && 
                          stressTestResults.scenarios['2008_crisis'].sector_impact.sector_returns &&
                          Object.keys(stressTestResults.scenarios['2008_crisis'].sector_impact.sector_returns).length > 0 && (
-                          <div className="space-y-2">
-                            <div className="text-sm font-medium">Sector Performance During Crisis</div>
-                            <div className="h-48 w-full">
+                          <div className="space-y-3 rounded-lg border p-4">
+                            <div>
+                              <h4 className="text-[15px] font-semibold text-foreground">Sector Performance During Crisis</h4>
+                              <p className="text-[13px] text-muted-foreground">Return of each sector in your portfolio over the crisis period.</p>
+                            </div>
+                            <div className="h-56 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={Object.entries(stressTestResults.scenarios['2008_crisis'].sector_impact.sector_returns).map(([sector, return_pct]: [string, any]) => ({
                                   sector: sector.length > 15 ? sector.substring(0, 15) + '...' : sector,
                                   return: return_pct * 100
                                 }))}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                                  <CartesianGrid {...chartDefaults.grid} />
                                   <XAxis 
                                     dataKey="sector" 
-                                    tick={{ fontSize: 10 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     angle={-45}
                                     textAnchor="end"
                                     height={80}
                                   />
                                   <YAxis 
-                                    tick={{ fontSize: 10 }}
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(0)}%`}
                                   />
-                                  <Tooltip 
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
                                     formatter={(value: number) => [`${value.toFixed(1)}%`, 'Return']}
                                   />
-                                  <Bar 
-                                    dataKey="return" 
-                                    fill={(entry: any) => entry.return >= 0 ? '#22c55e' : '#ef4444'}
-                                  />
+                                  <Bar dataKey="return" radius={[3, 3, 0, 0]}>
+                                    {Object.values(stressTestResults.scenarios.covid19.sector_impact.sector_returns).map((v: any, i: number) => (
+                                      <Cell key={i} fill={v >= 0 ? direction.gain : direction.loss} />
+                                    ))}
+                                  </Bar>
                                 </BarChart>
                               </ResponsiveContainer>
                             </div>
@@ -1615,38 +1606,38 @@ export const StressTest: React.FC<StressTestProps> = ({
                         )}
 
                         {/* Detailed Metrics Table */}
-                        <div className="space-y-2">
-                          <div className="text-sm font-medium">Detailed Metrics</div>
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-xs border-collapse">
+                        <div className="space-y-3">
+                          <h4 className="text-[15px] font-semibold text-foreground">Detailed Metrics</h4>
+                          <div className="overflow-x-auto rounded-md border">
+                            <table className="w-full text-[13px] border-collapse">
                               <thead>
-                                <tr className="border-b">
-                                  <th className="text-left py-2 px-2">Metric</th>
-                                  <th className="text-right py-2 px-2">Value</th>
+                                <tr className="border-b bg-muted/40">
+                                  <th className="text-left py-2.5 px-3 text-xs font-medium text-muted-foreground">Metric</th>
+                                  <th className="text-right py-2.5 px-3 text-xs font-medium text-muted-foreground">Value</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 <tr className="border-b">
-                                  <td className="py-2 px-2">Worst Month Return</td>
-                                  <td className="text-right py-2 px-2 text-loss font-medium">
+                                  <td className="py-2.5 px-3 text-foreground">Worst Month Return</td>
+                                  <td className="tabular text-right py-2.5 px-3 text-loss font-semibold">
                                     {((stressTestResults.scenarios['2008_crisis'].metrics.worst_month_return || 0) * 100).toFixed(1)}%
                                   </td>
                                 </tr>
                                 <tr className="border-b">
-                                  <td className="py-2 px-2">Volatility During Crisis</td>
-                                  <td className="text-right py-2 px-2">
+                                  <td className="py-2.5 px-3 text-foreground">Volatility During Crisis</td>
+                                  <td className="tabular text-right py-2.5 px-3 font-semibold text-foreground">
                                     {((stressTestResults.scenarios['2008_crisis'].metrics.volatility_during_crisis || 0) * 100).toFixed(1)}%
                                   </td>
                                 </tr>
                                 <tr className="border-b">
-                                  <td className="py-2 px-2">Volatility Ratio (vs Normal)</td>
-                                  <td className="text-right py-2 px-2">
+                                  <td className="py-2.5 px-3 text-foreground">Volatility Ratio (vs Normal)</td>
+                                  <td className="tabular text-right py-2.5 px-3 font-semibold text-foreground">
                                     {(stressTestResults.scenarios['2008_crisis'].metrics.volatility_ratio || 1.0).toFixed(2)}x
                                   </td>
                                 </tr>
                                 <tr>
-                                  <td className="py-2 px-2">Recovery Date</td>
-                                  <td className="text-right py-2 px-2">
+                                  <td className="py-2.5 px-3 text-foreground">Recovery Date</td>
+                                  <td className="tabular text-right py-2.5 px-3 font-semibold text-foreground">
                                     {stressTestResults.scenarios['2008_crisis'].metrics.recovery_date || 'Not recovered'}
                                   </td>
                                 </tr>
@@ -1660,103 +1651,38 @@ export const StressTest: React.FC<StressTestProps> = ({
                   
                   {/* Advanced Risk Metrics */}
                   {stressTestResults.scenarios[selectedScenario || 'covid19']?.metrics?.advanced_risk && (
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-lg flex items-center gap-2">
-                          <Activity className="h-5 w-5 text-primary" />
-                          Advanced Risk Metrics
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                          <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
-                            <div className="text-xs text-loss mb-1 flex items-center gap-1">
-                              VaR (95%)
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-loss cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
-                                  Value at Risk: The maximum expected loss at 95% confidence level. Represents the 5% worst-case scenario return.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-lg font-bold text-loss">
-                              {(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.var_95 * 100).toFixed(1)}%
-                            </div>
-                            <div className="text-xs text-loss mt-1">5% worst case</div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
-                            <div className="text-xs text-warning mb-1 flex items-center gap-1">
-                              CVaR (95%)
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-warning cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
-                                  Conditional Value at Risk: Expected loss beyond VaR threshold. Average of losses in the worst 5% of scenarios.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-lg font-bold text-warning">
-                              {(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.cvar_95 * 100).toFixed(1)}%
-                            </div>
-                            <div className="text-xs text-warning mt-1">Expected tail loss</div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
-                              Beta
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-primary cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
-                                  Beta measures portfolio sensitivity to market movements. 1.0 = moves with market, &gt;1.0 = more volatile, &lt;1.0 = less volatile.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-lg font-bold text-primary">
-                              {stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.beta.toFixed(2)}
-                            </div>
-                            <div className="text-xs text-primary mt-1">Market correlation</div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
-                              Tail Risk
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-primary cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
-                                  Probability of extreme losses beyond 2 standard deviations. Higher percentage indicates greater risk of severe losses.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-lg font-bold text-primary">
-                              {stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.tail_risk.toFixed(1)}%
-                            </div>
-                            <div className="text-xs text-primary mt-1">Extreme loss prob</div>
-                          </div>
-                          <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                            <div className="text-xs text-primary mb-1 flex items-center gap-1">
-                              Downside Dev
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-primary cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent className="w-56 p-2 bg-foreground text-white text-xs border-0">
-                                  Downside Deviation: Standard deviation of negative returns only. Measures volatility of losses, ignoring gains.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="text-lg font-bold text-primary">
-                              {(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.downside_deviation * 100).toFixed(1)}%
-                            </div>
-                            <div className="text-xs text-primary mt-1">Negative volatility</div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <section className="rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                      <SectionHeader icon={<Activity />} title="Advanced Risk Metrics" description="Tail-risk and sensitivity measures for the selected scenario." />
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+                        <StatCard
+                          label={<span className="flex items-center gap-1">VaR (95%)<InfoTip title="VaR (95%)">Value at Risk: The maximum expected loss at 95% confidence level. Represents the 5% worst-case scenario return.</InfoTip></span>}
+                          value={`${(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.var_95 * 100).toFixed(1)}%`}
+                          caption="5% worst case"
+                          tone={stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.var_95 < 0 ? 'loss' : 'default'}
+                        />
+                        <StatCard
+                          label={<span className="flex items-center gap-1">CVaR (95%)<InfoTip title="CVaR (95%)">Conditional Value at Risk: Expected loss beyond VaR threshold. Average of losses in the worst 5% of scenarios.</InfoTip></span>}
+                          value={`${(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.cvar_95 * 100).toFixed(1)}%`}
+                          caption="Expected tail loss"
+                          tone={stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.cvar_95 < 0 ? 'loss' : 'default'}
+                        />
+                        <StatCard
+                          label={<span className="flex items-center gap-1">Beta<InfoTip title="Beta">Beta measures portfolio sensitivity to market movements. 1.0 = moves with market, &gt;1.0 = more volatile, &lt;1.0 = less volatile.</InfoTip></span>}
+                          value={stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.beta.toFixed(2)}
+                          caption="Market correlation"
+                        />
+                        <StatCard
+                          label={<span className="flex items-center gap-1">Tail Risk<InfoTip title="Tail Risk">Probability of extreme losses beyond 2 standard deviations. Higher percentage indicates greater risk of severe losses.</InfoTip></span>}
+                          value={`${stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.tail_risk.toFixed(1)}%`}
+                          caption="Extreme loss prob"
+                        />
+                        <StatCard
+                          label={<span className="flex items-center gap-1">Downside Dev<InfoTip title="Downside Dev">Downside Deviation: Standard deviation of negative returns only. Measures volatility of losses, ignoring gains.</InfoTip></span>}
+                          value={`${(stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.advanced_risk.downside_deviation * 100).toFixed(1)}%`}
+                          caption="Negative volatility"
+                        />
+                      </div>
+                    </section>
                   )}
                 </TabsContent>
                 
