@@ -49,6 +49,8 @@ import type { TooltipProps, ValueType, NameType } from "recharts";
 import { API_ENDPOINTS } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { StickyNav } from "@/components/ui/sticky-nav";
+import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
+import { mergeHistograms } from "@/lib/histogram";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 import {
@@ -7289,10 +7291,10 @@ export const PortfolioOptimization = ({
                             : "#f0fdf4";
                       const selectedStroke =
                         selectedColor === "red"
-                          ? "#ef4444"
+                          ? portfolioIdentity.current.color
                           : selectedColor === "blue"
-                            ? "#3b82f6"
-                            : "#22c55e";
+                            ? portfolioIdentity.weights.color
+                            : portfolioIdentity.market.color;
 
                       // Calculate VaR (Value at Risk) at 95% confidence
                       const var95 = selectedMonteCarlo.percentiles?.p5 || 0;
@@ -7568,8 +7570,22 @@ export const PortfolioOptimization = ({
                                           )
                                         : 100;
 
+                                    const tripleMc = monteCarloData as {
+                                      current?: MonteCarloResult;
+                                      weights?: MonteCarloResult;
+                                      market?: MonteCarloResult | null;
+                                    };
+                                    const distributionData = tripleOptimizationResults
+                                      ? mergeHistograms({
+                                          current: returnScenarioVisibility.current ? tripleMc.current?.histogram_data : undefined,
+                                          weights: returnScenarioVisibility.weights ? tripleMc.weights?.histogram_data : undefined,
+                                          market: returnScenarioVisibility.market ? tripleMc.market?.histogram_data : undefined,
+                                        })
+                                      : selectedMonteCarlo.histogram_data;
+
                                     return (
                                       <AreaChart
+                                        data={distributionData}
                                         margin={{
                                           top: 10,
                                           right: 20,
@@ -7587,12 +7603,12 @@ export const PortfolioOptimization = ({
                                           >
                                             <stop
                                               offset="5%"
-                                              stopColor="#ef4444"
+                                              stopColor={portfolioIdentity.current.color}
                                               stopOpacity={0.8}
                                             />
                                             <stop
                                               offset="95%"
-                                              stopColor="#ef4444"
+                                              stopColor={portfolioIdentity.current.color}
                                               stopOpacity={0.1}
                                             />
                                           </linearGradient>
@@ -7605,12 +7621,12 @@ export const PortfolioOptimization = ({
                                           >
                                             <stop
                                               offset="5%"
-                                              stopColor="#3b82f6"
+                                              stopColor={portfolioIdentity.weights.color}
                                               stopOpacity={0.8}
                                             />
                                             <stop
                                               offset="95%"
-                                              stopColor="#3b82f6"
+                                              stopColor={portfolioIdentity.weights.color}
                                               stopOpacity={0.1}
                                             />
                                           </linearGradient>
@@ -7623,12 +7639,12 @@ export const PortfolioOptimization = ({
                                           >
                                             <stop
                                               offset="5%"
-                                              stopColor="#22c55e"
+                                              stopColor={portfolioIdentity.market.color}
                                               stopOpacity={0.8}
                                             />
                                             <stop
                                               offset="95%"
-                                              stopColor="#22c55e"
+                                              stopColor={portfolioIdentity.market.color}
                                               stopOpacity={0.1}
                                             />
                                           </linearGradient>
@@ -7695,16 +7711,13 @@ export const PortfolioOptimization = ({
                                             return (
                                               <Area
                                                 type="monotone"
-                                                data={
-                                                  tripleMonteCarlo.current
-                                                    .histogram_data
-                                                }
-                                                dataKey="frequency"
+                                                dataKey="current"
                                                 name="Current Portfolio"
-                                                stroke="#ef4444"
+                                                stroke={portfolioIdentity.current.color}
                                                 strokeWidth={2}
                                                 fill="url(#colorGradient-red)"
-                                                activeDot={false}
+                                                connectNulls
+                                                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
                                               />
                                             );
                                           })()}
@@ -7722,16 +7735,13 @@ export const PortfolioOptimization = ({
                                             return (
                                               <Area
                                                 type="monotone"
-                                                data={
-                                                  tripleMonteCarlo.weights
-                                                    .histogram_data
-                                                }
-                                                dataKey="frequency"
+                                                dataKey="weights"
                                                 name="Weights-Optimized"
-                                                stroke="#3b82f6"
+                                                stroke={portfolioIdentity.weights.color}
                                                 strokeWidth={2}
                                                 fill="url(#colorGradient-blue)"
-                                                activeDot={false}
+                                                connectNulls
+                                                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
                                               />
                                             );
                                           })()}
@@ -7751,16 +7761,13 @@ export const PortfolioOptimization = ({
                                             return (
                                               <Area
                                                 type="monotone"
-                                                data={
-                                                  tripleMonteCarlo.market
-                                                    .histogram_data
-                                                }
-                                                dataKey="frequency"
+                                                dataKey="market"
                                                 name="Market-Optimized"
-                                                stroke="#22c55e"
+                                                stroke={portfolioIdentity.market.color}
                                                 strokeWidth={2}
                                                 fill="url(#colorGradient-green)"
-                                                activeDot={false}
+                                                connectNulls
+                                                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
                                               />
                                             );
                                           })()}
@@ -7769,9 +7776,6 @@ export const PortfolioOptimization = ({
                                         {!tripleOptimizationResults && (
                                           <Area
                                             type="monotone"
-                                            data={
-                                              selectedMonteCarlo.histogram_data
-                                            }
                                             dataKey="frequency"
                                             name={selectedLabel}
                                             stroke={selectedStroke}

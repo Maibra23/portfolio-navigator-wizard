@@ -4,6 +4,8 @@
  * Used in FinalizePortfolio Tab 3 (Final Analysis) and aligned with PortfolioOptimization Recommendations tab.
  */
 import React, { useState } from "react";
+import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
+import { mergeHistograms } from "@/lib/histogram";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -608,12 +610,13 @@ export const MonteCarloCard = ({
       ? "red"
       : "green";
 
+  // Portfolio identities (D1): red = current, blue = weights, green = market keys
   const selectedStroke =
     selectedColor === "red"
-      ? "#ef4444"
+      ? portfolioIdentity.current.color
       : selectedColor === "blue"
-        ? "#3b82f6"
-        : "#22c55e";
+        ? portfolioIdentity.weights.color
+        : portfolioIdentity.market.color;
 
   const var95 = selectedMonteCarlo.percentiles?.p5 ?? 0;
   const expectedReturn = selectedMonteCarlo.percentiles?.p50 ?? 0;
@@ -644,6 +647,13 @@ export const MonteCarloCard = ({
   } else {
     allData = selectedMonteCarlo.histogram_data || [];
   }
+  const tripleChartData = isTriple
+    ? mergeHistograms({
+        current: returnScenarioVisibility.current ? tripleMonteCarlo.current.histogram_data : undefined,
+        weights: returnScenarioVisibility.weights ? tripleMonteCarlo.weights.histogram_data : undefined,
+        market: returnScenarioVisibility.market ? tripleMonteCarlo.market?.histogram_data : undefined,
+      })
+    : undefined;
   const minReturn =
     allData.length > 0 ? Math.min(...allData.map((d) => d.return_pct)) : 0;
   const maxReturn =
@@ -972,7 +982,10 @@ export const MonteCarloCard = ({
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart margin={{ top: 10, right: 20, bottom: 30, left: 10 }}>
+              <AreaChart
+                data={isTriple ? tripleChartData : selectedMonteCarlo.histogram_data}
+                margin={{ top: 10, right: 20, bottom: 30, left: 10 }}
+              >
                 <defs>
                   <linearGradient
                     id="fa-colorGradient-red"
@@ -981,8 +994,8 @@ export const MonteCarloCard = ({
                     x2="0"
                     y2="1"
                   >
-                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.8} />
-                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0.1} />
+                    <stop offset="5%" stopColor={portfolioIdentity.current.color} stopOpacity={0.45} />
+                    <stop offset="95%" stopColor={portfolioIdentity.current.color} stopOpacity={0.05} />
                   </linearGradient>
                   <linearGradient
                     id="fa-colorGradient-blue"
@@ -991,8 +1004,8 @@ export const MonteCarloCard = ({
                     x2="0"
                     y2="1"
                   >
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8} />
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.1} />
+                    <stop offset="5%" stopColor={portfolioIdentity.weights.color} stopOpacity={0.45} />
+                    <stop offset="95%" stopColor={portfolioIdentity.weights.color} stopOpacity={0.05} />
                   </linearGradient>
                   <linearGradient
                     id="fa-colorGradient-green"
@@ -1001,8 +1014,8 @@ export const MonteCarloCard = ({
                     x2="0"
                     y2="1"
                   >
-                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.8} />
-                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0.1} />
+                    <stop offset="5%" stopColor={portfolioIdentity.market.color} stopOpacity={0.45} />
+                    <stop offset="95%" stopColor={portfolioIdentity.market.color} stopOpacity={0.05} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} />
@@ -1039,9 +1052,9 @@ export const MonteCarloCard = ({
                         ? `Return: ${Number(label).toFixed(1)}%`
                         : `Return: ${label}%`;
                     const nameToColor: Record<string, string> = {
-                      "Current Portfolio": "#ef4444",
-                      "Weights-Optimized": "#3b82f6",
-                      "Market-Optimized": "#22c55e",
+                      "Current Portfolio": portfolioIdentity.current.color,
+                      "Weights-Optimized": portfolioIdentity.weights.color,
+                      "Market-Optimized": portfolioIdentity.market.color,
                     };
                     return (
                       <div className="rounded-lg border border-border bg-popover text-popover-foreground shadow-md p-3 text-xs min-w-[180px]">
@@ -1085,13 +1098,13 @@ export const MonteCarloCard = ({
                   tripleMonteCarlo.current.histogram_data && (
                     <Area
                       type="monotone"
-                      data={tripleMonteCarlo.current.histogram_data}
-                      dataKey="frequency"
+                      dataKey="current"
                       name="Current Portfolio"
-                      stroke="#ef4444"
+                      stroke={portfolioIdentity.current.color}
                       strokeWidth={2}
                       fill="url(#fa-colorGradient-red)"
-                      activeDot={false}
+                      connectNulls
+                      activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
                     />
                   )}
                 {isTriple &&
@@ -1099,13 +1112,13 @@ export const MonteCarloCard = ({
                   tripleMonteCarlo.weights.histogram_data && (
                     <Area
                       type="monotone"
-                      data={tripleMonteCarlo.weights.histogram_data}
-                      dataKey="frequency"
+                      dataKey="weights"
                       name="Weights-Optimized"
-                      stroke="#3b82f6"
+                      stroke={portfolioIdentity.weights.color}
                       strokeWidth={2}
                       fill="url(#fa-colorGradient-blue)"
-                      activeDot={false}
+                      connectNulls
+                      activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
                     />
                   )}
                 {isTriple &&
@@ -1113,19 +1126,18 @@ export const MonteCarloCard = ({
                   tripleMonteCarlo.market?.histogram_data && (
                     <Area
                       type="monotone"
-                      data={tripleMonteCarlo.market.histogram_data}
-                      dataKey="frequency"
+                      dataKey="market"
                       name="Market-Optimized"
-                      stroke="#22c55e"
+                      stroke={portfolioIdentity.market.color}
                       strokeWidth={2}
                       fill="url(#fa-colorGradient-green)"
-                      activeDot={false}
+                      connectNulls
+                      activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
                     />
                   )}
                 {!isTriple && selectedMonteCarlo.histogram_data && (
                   <Area
                     type="monotone"
-                    data={selectedMonteCarlo.histogram_data}
                     dataKey="frequency"
                     name={selectedLabel}
                     stroke={selectedStroke}

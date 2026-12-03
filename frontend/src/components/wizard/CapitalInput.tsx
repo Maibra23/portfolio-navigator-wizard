@@ -126,11 +126,11 @@ export const CapitalInput = ({
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6">
-            <Button variant="outline" onClick={onPrev} className="flex-1 min-h-[44px]" aria-label="Go to previous step">
+            <Button variant="outline" onClick={onPrev} className="flex-1 min-h-[44px]" data-nav="prev">
               <ArrowLeft className="mr-2 h-4 w-4" />
               Previous
             </Button>
-            <Button onClick={handleNext} className="flex-1 min-h-[44px]" disabled={!isValid} aria-label="Continue to next step">
+            <Button onClick={handleNext} className="flex-1 min-h-[44px]" disabled={!isValid} data-nav="next">
               Continue
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>

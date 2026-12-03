@@ -2276,7 +2276,7 @@ export const RiskProfiler = ({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6 border-t">
-              <Button variant="outline" onClick={onPrev} aria-label="Go to previous step">
+              <Button variant="outline" onClick={onPrev} data-nav="prev">
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Previous
               </Button>
