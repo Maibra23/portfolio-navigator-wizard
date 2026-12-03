@@ -116,44 +116,24 @@ export const getVisualizationPalette = (theme: ThemeType) => {
 /**
  * Risk profile colors that adapt to theme
  */
-export const getRiskColors = (theme: ThemeType) => {
-  if (theme === 'dark') {
-    return {
-      conservative: '#5b8fd6',   // Muted blue
-      moderate: '#5ba86b',       // Muted green
-      aggressive: '#d67373',     // Muted red
-      veryConservative: '#7ea8e5',
-      veryAggressive: '#e55757',
-    };
-  }
-
-  return {
-    conservative: '#3b82f6',   // Bright blue
-    moderate: '#10b981',       // Bright green
-    aggressive: '#ef4444',     // Bright red
-    veryConservative: '#60a5fa',
-    veryAggressive: '#f87171',
-  };
-};
+export const getRiskColors = (_theme: ThemeType) => ({
+  // Token-based: resolves per theme via CSS variables
+  conservative: 'hsl(var(--risk-2))',
+  moderate: 'hsl(var(--risk-3))',
+  aggressive: 'hsl(var(--risk-4))',
+  veryConservative: 'hsl(var(--risk-1))',
+  veryAggressive: 'hsl(var(--risk-5))',
+});
 
 /**
  * Portfolio comparison colors
  */
-export const getPortfolioColors = (theme: ThemeType) => {
-  if (theme === 'dark') {
-    return {
-      current: '#60a5fa',        // Soft blue
-      weightsOptimized: '#4ade80', // Soft green
-      marketOptimized: '#a78bfa',  // Soft purple
-    };
-  }
-
-  return {
-    current: '#3b82f6',        // Blue
-    weightsOptimized: '#10b981', // Green
-    marketOptimized: '#8b5cf6',  // Purple
-  };
-};
+export const getPortfolioColors = (_theme: ThemeType) => ({
+  // Portfolio identities (D1): slate / blue / violet, never red-green. Token-based per theme.
+  current: 'hsl(var(--series-current))',
+  weightsOptimized: 'hsl(var(--series-weights))',
+  marketOptimized: 'hsl(var(--series-market))',
+});
 
 /**
  * Gradient colors for charts (for Classic theme)
