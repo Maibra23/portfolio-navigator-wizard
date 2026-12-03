@@ -69,11 +69,10 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
               ${positionClass}
               ${className}
               transition-all duration-300 ease-in-out
-              hover:scale-105 active:scale-95
-              shadow-lg hover:shadow-xl
-              backdrop-blur-sm
-              ${isDark ? 'bg-card/80 hover:bg-card' : 'bg-card/90 hover:bg-card'}
-              border-border
+              ${position === 'fixed'
+                ? `hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl backdrop-blur-sm ${isDark ? 'bg-card/80 hover:bg-card' : 'bg-card/90 hover:bg-card'}`
+                : 'h-9 w-9 border-transparent bg-transparent shadow-none hover:bg-accent'}
+              ${position === 'fixed' ? 'border-border' : ''}
               ${isAnimating ? 'rotate-180' : ''}
             `}
             aria-label={tooltipText}
