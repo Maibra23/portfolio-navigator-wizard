@@ -2,7 +2,7 @@
 
 **Scope:** the deployed application, `origin/main` @ `70471c5c` (Fly.io app `portfolio-navigator-wizard`).
 **Branch:** `ux-modernization-v2`
-**Status:** PLAN ONLY. No source files have been changed. Implementation starts only after explicit approval.
+**Status:** APPROVED, Track B (2026-12-03). Defaults applied: `50 000 SEK`, D1–D3 carried over.
 **Reference work:** branch `ux-modernization-impl` contains a completed modernization (Phase 1 + Phase 2) of an *older* version of this app. Its shared components, tokens, formatting and chart utilities are reused here. Its per-screen edits are not, because the deployed files have diverged too far (see A2).
 
 > **Stack note.** The prompt's Streamlit-specific items (`st.columns`, `session_state`, custom CSS injection) do not apply. This is **React 18 + Vite + TypeScript, Tailwind + shadcn/ui (Radix), Recharts**, with a FastAPI + Redis backend. Each Streamlit concept is mapped to its React equivalent: layout → Tailwind grid / shared layout components; state → `useWizardState` / `usePortfolioState` (localStorage); theming → CSS-variable tokens in `index.css` plus the existing `.theme-dark` class.
@@ -315,7 +315,8 @@ Each item lists **Keep** (features), **Change** (presentation) and the **Track**
    - `vitest` 232 passing
    - `vite build`
    - At each phase end: the parity harness (recorded API replay comparing visible numbers, control lists and 390 px overflow at the checkpoints) plus light and dark screenshots of touched screens.
-5. **Both themes are always checked.** A change is not done until it looks right in Classic and Dark.
+5. **Time limiter.** Each task has a hard cap of **1.5× its estimate**, logged with start/end times in `.ux-baseline/timelog.txt`. Every shell/browser command carries an explicit timeout. When a task passes its estimate, the slowness is **investigated before continuing**: was it the build/test commands, the browser harness, file size (anchoring edits in 5–9k-line files), backend latency, or rework? The cause is recorded in the timelog and the report. When the cap is hit, the completed, gate-passing part is committed, the remainder goes under "Follow-ups" in the implementation report, and work moves on. Work runs inline and in sequence (no parallel agents) to avoid duplicated context and file conflicts.
+6. **Both themes are always checked.** A change is not done until it looks right in Classic and Dark.
 
 ## B2. Prioritized Task Breakdown
 
