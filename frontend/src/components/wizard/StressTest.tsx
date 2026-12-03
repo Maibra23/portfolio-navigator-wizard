@@ -34,6 +34,10 @@ import { SeriesMarker } from '@/components/app/SeriesMarker';
 import { chartDefaults } from '@/lib/chartTheme';
 import { area, direction, event as eventColors, eventColor, marker, projection, threshold, threshold as thresholdRoles } from '@/lib/seriesColors';
 import { ChartLegend } from '@/components/app/ChartLegend';
+import { PercentileStrip } from '@/components/app/PercentileStrip';
+import { ProbabilityList } from '@/components/app/ProbabilityList';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/app/LoadingState';
 import { InlineAlert } from '@/components/app/InlineAlert';
 import { ErrorPanel } from '@/components/app/ErrorPanel';
@@ -1845,174 +1849,155 @@ export const StressTest: React.FC<StressTestProps> = ({
                 {/* Monte Carlo Tab */}
                 <TabsContent value="monte-carlo" className="space-y-6 mt-6">
                   {stressTestResults.scenarios[selectedScenario || 'covid19']?.monte_carlo ? (
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-lg flex items-center gap-2">
-                          <BarChart3 className="h-5 w-5 text-primary" />
-                          Monte Carlo Simulation Results
-                        </CardTitle>
-                        <p className="text-sm text-muted-foreground">
-                          Probabilistic analysis showing range of possible outcomes (10,000 simulations)
-                        </p>
-                      </CardHeader>
-                      <CardContent className="space-y-6">
+                    <section className="space-y-5 rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                      <SectionHeader
+                        icon={<BarChart3 />}
+                        title="Monte Carlo Simulation Results"
+                        description="Probabilistic analysis showing range of possible outcomes (10,000 simulations)"
+                        className="mb-0"
+                      />
                         {/* Histogram */}
-                        {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.histogram_data && 
+                        {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.histogram_data &&
                          stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.histogram_data.length > 0 && (
-                          <div className="space-y-2">
-                            <div className="text-sm font-medium">Return Distribution</div>
+                          <div className="rounded-lg border p-4">
+                            <h4 className="text-[15px] font-semibold text-foreground">Return Distribution</h4>
+                            <p className="mb-2 text-[13px] text-muted-foreground">Share of simulations ending at each return.</p>
                             <div className="h-64 w-full">
                               <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.histogram_data.map((h: any) => ({
                                   return: h.return_pct,
                                   frequency: h.frequency
-                                }))}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                  <XAxis 
-                                    dataKey="return" 
-                                    tick={{ fontSize: 10 }}
-                                    label={{ value: 'Return (%)', position: 'insideBottom', offset: -5 }}
+                                }))} margin={{ top: 8, right: 12, bottom: 16, left: 4 }}>
+                                  <CartesianGrid {...chartDefaults.grid} vertical={false} />
+                                  <XAxis
+                                    dataKey="return"
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} tickFormatter={(v) => `${Number(v).toFixed(0)}%`}
+                                    label={{ value: 'Return (%)', position: 'insideBottom', offset: -5, ...chartDefaults.axisLabel }}
                                   />
-                                  <YAxis 
-                                    tick={{ fontSize: 10 }}
+                                  <YAxis
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
                                     tickFormatter={(value) => `${value.toFixed(1)}%`}
-                                    label={{ value: 'Frequency (%)', angle: -90, position: 'insideLeft' }}
+                                    label={{ value: 'Frequency (%)', angle: -90, position: 'insideLeft', ...chartDefaults.axisLabel }}
                                   />
-                                  <Tooltip 
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
                                     formatter={(value: number) => [`${value.toFixed(1)}%`, 'Frequency']}
                                     labelFormatter={(label) => `Return: ${label}%`}
                                   />
-                                  <Bar dataKey="frequency" fill="#3b82f6" fillOpacity={0.7} />
+                                  <Bar dataKey="frequency" fill={area.distribution} fillOpacity={0.75} radius={[2, 2, 0, 0]} />
                                 </BarChart>
                               </ResponsiveContainer>
                             </div>
                           </div>
                         )}
-                        
+
                         {/* Percentiles */}
                         {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles && (
-                          <div className="grid grid-cols-5 gap-3">
-                            <div className="p-3 rounded-lg bg-loss/5 border border-loss/30 text-center">
-                              <div className="text-xs text-loss mb-1">5th Percentile</div>
-                              <div className="text-lg font-bold text-loss">
-                                {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p5 * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                            <div className="p-3 rounded-lg bg-warning/5 border border-warning/30 text-center">
-                              <div className="text-xs text-warning mb-1">25th Percentile</div>
-                              <div className="text-lg font-bold text-warning">
-                                {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p25 * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
-                              <div className="text-xs text-primary mb-1">Median (50th)</div>
-                              <div className="text-lg font-bold text-primary">
-                                {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p50 * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                            <div className="p-3 rounded-lg bg-gain/5 border border-gain/30 text-center">
-                              <div className="text-xs text-gain mb-1">75th Percentile</div>
-                              <div className="text-lg font-bold text-gain">
-                                {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p75 * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
-                              <div className="text-xs text-primary mb-1">95th Percentile</div>
-                              <div className="text-lg font-bold text-primary">
-                                {(stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p95 * 100).toFixed(1)}%
-                              </div>
-                            </div>
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-semibold text-foreground">Percentiles</h4>
+                            <PercentileStrip
+                              ariaLabel="Return percentiles"
+                              points={[
+                                { key: 'p5', label: '5th Percentile', value: stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p5 * 100 },
+                                { key: 'p25', label: '25th Percentile', value: stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p25 * 100 },
+                                { key: 'p50', label: 'Median (50th)', value: stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p50 * 100 },
+                                { key: 'p75', label: '75th Percentile', value: stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p75 * 100 },
+                                { key: 'p95', label: '95th Percentile', value: stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.percentiles.p95 * 100 },
+                              ].map(pt => ({ ...pt, display: <span className={pt.value < 0 ? 'text-loss' : undefined}>{pt.value.toFixed(1)}%</span> }))}
+                            />
                           </div>
                         )}
-                        
+
                         {/* Probability Statements */}
                         {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.probability_statements && (
-                          <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
-                            <div className="text-sm font-semibold mb-2">Key Insights</div>
-                            <ul className="space-y-1 text-sm">
+                          <InlineAlert tone="info" title="Key Insights">
+                            <ul className="space-y-1 text-foreground">
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].monte_carlo.probability_statements.map((stmt: string, idx: number) => (
                                 <li key={idx} className="flex items-start gap-2">
-                                  <CheckCircle className="h-4 w-4 text-primary mt-0.5 flex-shrink-0" />
+                                  <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-info" aria-hidden="true" />
                                   <span>{stmt}</span>
                                 </li>
                               ))}
                             </ul>
-                          </div>
+                          </InlineAlert>
                         )}
-                      </CardContent>
-                    </Card>
+                    </section>
                   ) : (
-                    <Alert>
-                      <Info className="h-4 w-4" />
-                      <AlertDescription>
-                        Monte Carlo simulation results are not available for the selected scenario. Run a stress test to generate probabilistic analysis.
-                      </AlertDescription>
-                    </Alert>
+                    <InlineAlert tone="info" title="Monte Carlo simulation results are not available for the selected scenario. Run a stress test to generate probabilistic analysis." />
                   )}
                 </TabsContent>
-                
+
                 {/* What-If Tab */}
                 <TabsContent value="what-if" className="space-y-6 mt-6">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
-                        <Zap className="h-5 w-5 text-warning" />
-                        What-If Scenario Simulator
-                      </CardTitle>
-                      <p className="text-sm text-muted-foreground">
-                        Test custom scenarios by adjusting market parameters
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
+                  <section className="space-y-5 rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                    <SectionHeader
+                      icon={<Zap />}
+                      title="What-If Scenario Simulator"
+                      description="Test custom scenarios by adjusting market parameters"
+                      className="mb-0"
+                    />
                       {/* Parameter Controls */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-2">
-                          <label className="text-sm font-medium">Volatility Multiplier</label>
-                          <input
-                            type="number"
-                            min="0.5"
-                            max="5"
-                            step="0.1"
-                            value={whatIfParams.volatility_multiplier}
-                            onChange={(e) => setWhatIfParams({...whatIfParams, volatility_multiplier: parseFloat(e.target.value) || 2.0})}
-                            className="w-full px-3 py-2 border rounded-md"
-                          />
+                      <div className="grid grid-cols-1 gap-4 rounded-lg border bg-muted/30 p-4 md:grid-cols-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="whatif-vol" className="text-sm font-medium text-foreground">Volatility Multiplier</Label>
+                          <div className="relative">
+                            <Input
+                              id="whatif-vol"
+                              type="number"
+                              min="0.5"
+                              max="5"
+                              step="0.1"
+                              value={whatIfParams.volatility_multiplier}
+                              onChange={(e) => setWhatIfParams({...whatIfParams, volatility_multiplier: parseFloat(e.target.value) || 2.0})}
+                              className="tabular pr-8"
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">×</span>
+                          </div>
                           <p className="text-xs text-muted-foreground">
                             {whatIfParams.volatility_multiplier}x normal volatility
                           </p>
                         </div>
-                        <div className="space-y-2">
-                          <label className="text-sm font-medium">Return Adjustment (%)</label>
-                          <input
-                            type="number"
-                            min="-50"
-                            max="50"
-                            step="1"
-                            value={whatIfParams.return_adjustment * 100}
-                            onChange={(e) => setWhatIfParams({...whatIfParams, return_adjustment: (parseFloat(e.target.value) || 0) / 100})}
-                            className="w-full px-3 py-2 border rounded-md"
-                          />
+                        <div className="space-y-1.5">
+                          <Label htmlFor="whatif-ret" className="text-sm font-medium text-foreground">Return Adjustment (%)</Label>
+                          <div className="relative">
+                            <Input
+                              id="whatif-ret"
+                              type="number"
+                              min="-50"
+                              max="50"
+                              step="1"
+                              value={whatIfParams.return_adjustment * 100}
+                              onChange={(e) => setWhatIfParams({...whatIfParams, return_adjustment: (parseFloat(e.target.value) || 0) / 100})}
+                              className="tabular pr-8"
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
+                          </div>
                           <p className="text-xs text-muted-foreground">
                             {whatIfParams.return_adjustment >= 0 ? '+' : ''}{(whatIfParams.return_adjustment * 100).toFixed(1)}% annual return
                           </p>
                         </div>
-                        <div className="space-y-2">
-                          <label className="text-sm font-medium">Time Horizon (months)</label>
-                          <input
-                            type="number"
-                            min="1"
-                            max="60"
-                            step="1"
-                            value={whatIfParams.time_horizon_months}
-                            onChange={(e) => setWhatIfParams({...whatIfParams, time_horizon_months: parseInt(e.target.value) || 12})}
-                            className="w-full px-3 py-2 border rounded-md"
-                          />
+                        <div className="space-y-1.5">
+                          <Label htmlFor="whatif-horizon" className="text-sm font-medium text-foreground">Time Horizon (months)</Label>
+                          <div className="relative">
+                            <Input
+                              id="whatif-horizon"
+                              type="number"
+                              min="1"
+                              max="60"
+                              step="1"
+                              value={whatIfParams.time_horizon_months}
+                              onChange={(e) => setWhatIfParams({...whatIfParams, time_horizon_months: parseInt(e.target.value) || 12})}
+                              className="tabular pr-10"
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">mo</span>
+                          </div>
                           <p className="text-xs text-muted-foreground">
                             {whatIfParams.time_horizon_months} month{whatIfParams.time_horizon_months !== 1 ? 's' : ''}
                           </p>
                         </div>
                       </div>
-                      
+
+                      <div className="flex justify-end">
                       <Button
                         onClick={async () => {
                           if (!selectedPortfolio) {
@@ -2047,151 +2032,134 @@ export const StressTest: React.FC<StressTestProps> = ({
                           }
                         }}
                         disabled={whatIfLoading || !selectedPortfolio}
-                        className="w-full bg-primary hover:bg-primary/90"
+                        className="w-full sm:w-auto"
                       >
                         {whatIfLoading ? (
                           <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            <Loader2 className="h-4 w-4 animate-spin" />
                             Running Simulation...
                           </>
                         ) : (
                           <>
-                            <Zap className="mr-2 h-4 w-4" />
+                            <Zap className="h-4 w-4" />
                             Run What-If Simulation
                           </>
                         )}
                       </Button>
-                      
+                      </div>
+
                       {/* Results */}
                       {whatIfResults && (
-                        <div className="space-y-6 mt-6 pt-6 border-t">
-                          <div className="grid grid-cols-2 gap-4">
-                            <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
-                              <div className="text-sm text-primary mb-1">Adjusted Expected Return</div>
-                              <div className="text-2xl font-bold text-primary">
-                                {(whatIfResults.metrics.expected_return * 100).toFixed(1)}%
-                              </div>
-                              <div className="text-xs text-primary mt-1">
-                                Baseline: {(whatIfResults.metrics.baseline_expected_return * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                            <div className="p-4 rounded-lg bg-loss/5 border border-loss/30">
-                              <div className="text-sm text-loss mb-1">Adjusted Volatility</div>
-                              <div className="text-2xl font-bold text-loss">
-                                {(whatIfResults.metrics.volatility * 100).toFixed(1)}%
-                              </div>
-                              <div className="text-xs text-loss mt-1">
-                                Baseline: {(whatIfResults.metrics.baseline_volatility * 100).toFixed(1)}%
-                              </div>
-                            </div>
+                        <div className="space-y-5 border-t pt-5">
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <StatCard
+                              label="Adjusted Expected Return"
+                              value={`${(whatIfResults.metrics.expected_return * 100).toFixed(1)}%`}
+                              caption={`Baseline: ${(whatIfResults.metrics.baseline_expected_return * 100).toFixed(1)}%`}
+                              tone={whatIfResults.metrics.expected_return < 0 ? 'loss' : 'default'}
+                            />
+                            <StatCard
+                              label="Adjusted Volatility"
+                              value={`${(whatIfResults.metrics.volatility * 100).toFixed(1)}%`}
+                              caption={`Baseline: ${(whatIfResults.metrics.baseline_volatility * 100).toFixed(1)}%`}
+                            />
                           </div>
-                          
+
                           {/* Monte Carlo Histogram */}
                           {whatIfResults.monte_carlo && whatIfResults.monte_carlo.histogram_data && (
-                            <div className="space-y-2">
-                              <div className="text-sm font-medium">Return Distribution</div>
-                              <div className="h-64 w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                  <BarChart data={whatIfResults.monte_carlo.histogram_data.map((h: any) => ({
-                                    return: h.return_pct,
-                                    frequency: h.frequency
-                                  }))}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                    <XAxis 
-                                      dataKey="return" 
-                                      tick={{ fontSize: 10 }}
-                                      label={{ value: 'Return (%)', position: 'insideBottom', offset: -5 }}
-                                    />
-                                    <YAxis 
-                                      tick={{ fontSize: 10 }}
-                                      tickFormatter={(value) => `${value.toFixed(1)}%`}
-                                      label={{ value: 'Frequency (%)', angle: -90, position: 'insideLeft' }}
-                                    />
-                                    <Tooltip 
-                                      formatter={(value: number) => [`${value.toFixed(1)}%`, 'Frequency']}
-                                      labelFormatter={(label) => `Return: ${label}%`}
-                                    />
-                                    <Bar dataKey="frequency" fill="#f59e0b" fillOpacity={0.7} />
-                                  </BarChart>
-                                </ResponsiveContainer>
-                              </div>
+                          <div className="rounded-lg border p-4">
+                            <h4 className="text-[15px] font-semibold text-foreground">Return Distribution</h4>
+                            <p className="mb-2 text-[13px] text-muted-foreground">Simulated outcomes under your adjusted parameters.</p>
+                            <div className="h-64 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={whatIfResults.monte_carlo.histogram_data.map((h: any) => ({
+                                  return: h.return_pct,
+                                  frequency: h.frequency
+                                }))} margin={{ top: 8, right: 12, bottom: 16, left: 4 }}>
+                                  <CartesianGrid {...chartDefaults.grid} vertical={false} />
+                                  <XAxis
+                                    dataKey="return"
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} tickFormatter={(v) => `${Number(v).toFixed(0)}%`}
+                                    label={{ value: 'Return (%)', position: 'insideBottom', offset: -5, ...chartDefaults.axisLabel }}
+                                  />
+                                  <YAxis
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
+                                    tickFormatter={(value) => `${value.toFixed(1)}%`}
+                                    label={{ value: 'Frequency (%)', angle: -90, position: 'insideLeft', ...chartDefaults.axisLabel }}
+                                  />
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
+                                    formatter={(value: number) => [`${value.toFixed(1)}%`, 'Frequency']}
+                                    labelFormatter={(label) => `Return: ${label}%`}
+                                  />
+                                  <Bar dataKey="frequency" fill={direction.warning} fillOpacity={0.75} radius={[2, 2, 0, 0]} />
+                                </BarChart>
+                              </ResponsiveContainer>
                             </div>
+                          </div>
                           )}
-                          
+
                           {/* Percentiles */}
                           {whatIfResults.monte_carlo && whatIfResults.monte_carlo.percentiles && (
-                            <div className="grid grid-cols-5 gap-3">
-                              <div className="p-3 rounded-lg bg-loss/5 border border-loss/30 text-center">
-                                <div className="text-xs text-loss mb-1">5th Percentile</div>
-                                <div className="text-lg font-bold text-loss">
-                                  {(whatIfResults.monte_carlo.percentiles.p5 * 100).toFixed(1)}%
-                                </div>
-                              </div>
-                              <div className="p-3 rounded-lg bg-warning/5 border border-warning/30 text-center">
-                                <div className="text-xs text-warning mb-1">25th Percentile</div>
-                                <div className="text-lg font-bold text-warning">
-                                  {(whatIfResults.monte_carlo.percentiles.p25 * 100).toFixed(1)}%
-                                </div>
-                              </div>
-                              <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
-                                <div className="text-xs text-primary mb-1">Median (50th)</div>
-                                <div className="text-lg font-bold text-primary">
-                                  {(whatIfResults.monte_carlo.percentiles.p50 * 100).toFixed(1)}%
-                                </div>
-                              </div>
-                              <div className="p-3 rounded-lg bg-gain/5 border border-gain/30 text-center">
-                                <div className="text-xs text-gain mb-1">75th Percentile</div>
-                                <div className="text-lg font-bold text-gain">
-                                  {(whatIfResults.monte_carlo.percentiles.p75 * 100).toFixed(1)}%
-                                </div>
-                              </div>
-                              <div className="p-3 rounded-lg bg-primary/5 border border-primary/30 text-center">
-                                <div className="text-xs text-primary mb-1">95th Percentile</div>
-                                <div className="text-lg font-bold text-primary">
-                                  {(whatIfResults.monte_carlo.percentiles.p95 * 100).toFixed(1)}%
-                                </div>
-                              </div>
-                            </div>
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-semibold text-foreground">Percentiles</h4>
+                            <PercentileStrip
+                              ariaLabel="Return percentiles"
+                              points={[
+                                { key: 'p5', label: '5th Percentile', value: whatIfResults.monte_carlo.percentiles.p5 * 100 },
+                                { key: 'p25', label: '25th Percentile', value: whatIfResults.monte_carlo.percentiles.p25 * 100 },
+                                { key: 'p50', label: 'Median (50th)', value: whatIfResults.monte_carlo.percentiles.p50 * 100 },
+                                { key: 'p75', label: '75th Percentile', value: whatIfResults.monte_carlo.percentiles.p75 * 100 },
+                                { key: 'p95', label: '95th Percentile', value: whatIfResults.monte_carlo.percentiles.p95 * 100 },
+                              ].map(pt => ({ ...pt, display: <span className={pt.value < 0 ? 'text-loss' : undefined}>{pt.value.toFixed(1)}%</span> }))}
+                            />
+                          </div>
                           )}
-                          
+
                           {/* Probability Statements */}
                           {whatIfResults.monte_carlo && (
-                            <div className="space-y-3">
-                              <div className="text-sm font-medium">Probability Analysis</div>
-                              <div className="grid grid-cols-3 gap-3">
-                                <div className="p-3 rounded-lg bg-gain/5 border border-gain/30">
-                                  <div className="text-xs text-gain mb-1">Probability of Positive Return</div>
-                                  <div className="text-xl font-bold text-gain">
-                                    {typeof whatIfResults.metrics.probability_positive === 'number' 
-                                      ? (whatIfResults.metrics.probability_positive > 1 
-                                          ? whatIfResults.metrics.probability_positive.toFixed(1) 
-                                          : (whatIfResults.metrics.probability_positive * 100).toFixed(1)
-                                        ) + '%'
-                                      : 'N/A'}
-                                  </div>
-                                  {/* Note: probability_positive is already a percentage (0-100) from backend */}
-                                </div>
-                                <div className="p-3 rounded-lg bg-warning/5 border border-warning/30">
-                                  <div className="text-xs text-warning mb-1">Probability of &gt;10% Loss</div>
-                                  <div className="text-xl font-bold text-warning">
-                                    {(whatIfResults.metrics.probability_loss_10pct * 100).toFixed(1)}%
-                                  </div>
-                                </div>
-                                <div className="p-3 rounded-lg bg-loss/5 border border-loss/30">
-                                  <div className="text-xs text-loss mb-1">Probability of &gt;20% Loss</div>
-                                  <div className="text-xl font-bold text-loss">
-                                    {(whatIfResults.metrics.probability_loss_20pct * 100).toFixed(1)}%
-                                  </div>
-                                </div>
-                              </div>
+                            <div className="space-y-2">
+                              <h4 className="text-sm font-semibold text-foreground">Probability Analysis</h4>
+                              {(() => {
+                                // Note: probability_positive is already a percentage (0-100) from backend
+                                const pp = whatIfResults.metrics.probability_positive;
+                                // Same rule as probability_positive: the backend may already send 0-100
+                                const asPct = (v: number) => (typeof v === 'number' ? (v > 1 ? v : v * 100) : 0);
+                                const ppPct = typeof pp === 'number' ? (pp > 1 ? pp : pp * 100) : null;
+                                return (
+                                  <ProbabilityList
+                                    items={[
+                                      {
+                                        label: 'Probability of Positive Return',
+                                        value: typeof pp === 'number'
+                                          ? (pp > 1 ? pp.toFixed(1) : (pp * 100).toFixed(1)) + '%'
+                                          : 'N/A',
+                                        tone: 'gain',
+                                        percent: ppPct ?? undefined,
+                                      },
+                                      {
+                                        label: <>Probability of &gt;10% Loss</>,
+                                        value: `${asPct(whatIfResults.metrics.probability_loss_10pct).toFixed(1)}%`,
+                                        tone: 'warning',
+                                        percent: asPct(whatIfResults.metrics.probability_loss_10pct),
+                                      },
+                                      {
+                                        label: <>Probability of &gt;20% Loss</>,
+                                        value: `${asPct(whatIfResults.metrics.probability_loss_20pct).toFixed(1)}%`,
+                                        tone: 'loss',
+                                        percent: asPct(whatIfResults.metrics.probability_loss_20pct),
+                                      },
+                                    ]}
+                                  />
+                                );
+                              })()}
                             </div>
                           )}
                         </div>
                       )}
-                    </CardContent>
-                  </Card>
+                  </section>
                 </TabsContent>
-                
+
                 {/* Interactive Timeline Tab */}
                 <TabsContent value="timeline" className="space-y-6 mt-6">
                   <section className="space-y-5 rounded-lg border bg-card p-4 shadow-card sm:p-5">
@@ -2465,115 +2433,121 @@ export const StressTest: React.FC<StressTestProps> = ({
                 
                 {/* Hypothetical Scenarios Tab */}
                 <TabsContent value="hypothetical" className="space-y-6 mt-6">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
-                        <AlertTriangle className="h-5 w-5 text-warning" />
-                        Forward-Looking Stress Scenarios
-                      </CardTitle>
-                      <p className="text-sm text-muted-foreground">
-                        Test your portfolio against hypothetical market scenarios
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
+                  <section className="space-y-5 rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                    <SectionHeader
+                      icon={<AlertTriangle />}
+                      title="Forward-Looking Stress Scenarios"
+                      description="Test your portfolio against hypothetical market scenarios"
+                      className="mb-0"
+                    />
                       {/* Predefined Scenarios */}
-                      <div className="space-y-4">
-                        <div className="text-sm font-medium">Select Hypothetical Scenario</div>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
-                            className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                              hypotheticalParams.scenario_type === 'tech_crash' 
-                                ? 'border-primary bg-primary/5' 
-                                : 'border-border hover:border-primary/30'
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-foreground">Select Hypothetical Scenario</h4>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} aria-pressed={hypotheticalParams.scenario_type === 'tech_crash'}
+                            className={`cursor-pointer rounded-lg border bg-card p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              hypotheticalParams.scenario_type === 'tech_crash'
+                                ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                                : 'hover:border-primary/40 hover:bg-muted/40'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'tech_crash', market_decline: -40, sector_impact: 'technology'})}
                           >
-                            <div className="flex items-center gap-2 mb-2">
-                              <AlertCircle className="h-4 w-4 text-primary" />
-                              <span className="font-medium">Tech Bubble Burst</span>
+                            <div className="mb-1.5 flex items-center gap-2">
+                              <AlertCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                              <span className="font-medium text-foreground">Tech Bubble Burst</span>
                             </div>
                             <p className="text-xs text-muted-foreground">40% tech sector crash with spillover to broader market</p>
+                            <p className="tabular mt-2 text-xs font-medium text-foreground">-40% market · technology</p>
                           </div>
-                          
-                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
-                            className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                              hypotheticalParams.scenario_type === 'inflation' 
-                                ? 'border-warning bg-warning/5' 
-                                : 'border-border hover:border-warning/30'
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} aria-pressed={hypotheticalParams.scenario_type === 'inflation'}
+                            className={`cursor-pointer rounded-lg border bg-card p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              hypotheticalParams.scenario_type === 'inflation'
+                                ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                                : 'hover:border-primary/40 hover:bg-muted/40'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'inflation', market_decline: -25, sector_impact: 'bonds'})}
                           >
-                            <div className="flex items-center gap-2 mb-2">
-                              <TrendingUp className="h-4 w-4 text-warning" />
-                              <span className="font-medium">Inflation Shock</span>
+                            <div className="mb-1.5 flex items-center gap-2">
+                              <TrendingUp className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                              <span className="font-medium text-foreground">Inflation Shock</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Sharp rate hikes causing bond crash and equity correction</p>
+                            <p className="tabular mt-2 text-xs font-medium text-foreground">-25% market · bonds</p>
                           </div>
-                          
-                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
-                            className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                              hypotheticalParams.scenario_type === 'geopolitical' 
-                                ? 'border-loss bg-loss/5' 
-                                : 'border-border hover:border-loss/30'
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} aria-pressed={hypotheticalParams.scenario_type === 'geopolitical'}
+                            className={`cursor-pointer rounded-lg border bg-card p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              hypotheticalParams.scenario_type === 'geopolitical'
+                                ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                                : 'hover:border-primary/40 hover:bg-muted/40'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'geopolitical', market_decline: -35, sector_impact: 'energy'})}
                           >
-                            <div className="flex items-center gap-2 mb-2">
-                              <Shield className="h-4 w-4 text-loss" />
-                              <span className="font-medium">Geopolitical Crisis</span>
+                            <div className="mb-1.5 flex items-center gap-2">
+                              <Shield className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                              <span className="font-medium text-foreground">Geopolitical Crisis</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Major conflict causing oil spike and global market selloff</p>
+                            <p className="tabular mt-2 text-xs font-medium text-foreground">-35% market · energy</p>
                           </div>
-                          
-                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} 
-                            className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                              hypotheticalParams.scenario_type === 'recession' 
-                                ? 'border-input bg-muted/50' 
-                                : 'border-border hover:border-border'
+                          <div role="button" tabIndex={0} onKeyDown={activateOnKey} aria-pressed={hypotheticalParams.scenario_type === 'recession'}
+                            className={`cursor-pointer rounded-lg border bg-card p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              hypotheticalParams.scenario_type === 'recession'
+                                ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                                : 'hover:border-primary/40 hover:bg-muted/40'
                             }`}
                             onClick={() => setHypotheticalParams({...hypotheticalParams, scenario_type: 'recession', market_decline: -30, sector_impact: 'cyclical'})}
                           >
-                            <div className="flex items-center gap-2 mb-2">
-                              <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                              <span className="font-medium">Deep Recession</span>
+                            <div className="mb-1.5 flex items-center gap-2">
+                              <TrendingDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                              <span className="font-medium text-foreground">Deep Recession</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Prolonged economic contraction with high unemployment</p>
+                            <p className="tabular mt-2 text-xs font-medium text-foreground">-30% market · cyclical</p>
                           </div>
                         </div>
                       </div>
-                      
+
                       {/* Custom Parameters */}
-                      <div className="space-y-4 pt-4 border-t">
-                        <div className="text-sm font-medium">Adjust Scenario Parameters</div>
-                        <div className="grid grid-cols-3 gap-4">
-                          <div className="space-y-2">
-                            <label className="text-xs text-muted-foreground">Market Decline (%)</label>
-                            <input
-                              type="number"
-                              min="-80"
-                              max="0"
-                              value={hypotheticalParams.market_decline}
-                              onChange={(e) => setHypotheticalParams({...hypotheticalParams, market_decline: parseInt(e.target.value) || -30})}
-                              className="w-full px-3 py-2 border rounded-md text-sm"
-                            />
+                      <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
+                        <h4 className="text-sm font-semibold text-foreground">Adjust Scenario Parameters</h4>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="hypo-decline" className="text-sm font-medium text-foreground">Market Decline (%)</Label>
+                            <div className="relative">
+                              <Input
+                                id="hypo-decline"
+                                type="number"
+                                min="-80"
+                                max="0"
+                                value={hypotheticalParams.market_decline}
+                                onChange={(e) => setHypotheticalParams({...hypotheticalParams, market_decline: parseInt(e.target.value) || -30})}
+                                className="tabular pr-8"
+                              />
+                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
+                            </div>
                           </div>
-                          <div className="space-y-2">
-                            <label className="text-xs text-muted-foreground">Duration (months)</label>
-                            <input
-                              type="number"
-                              min="1"
-                              max="36"
-                              value={hypotheticalParams.duration_months}
-                              onChange={(e) => setHypotheticalParams({...hypotheticalParams, duration_months: parseInt(e.target.value) || 6})}
-                              className="w-full px-3 py-2 border rounded-md text-sm"
-                            />
+                          <div className="space-y-1.5">
+                            <Label htmlFor="hypo-duration" className="text-sm font-medium text-foreground">Duration (months)</Label>
+                            <div className="relative">
+                              <Input
+                                id="hypo-duration"
+                                type="number"
+                                min="1"
+                                max="36"
+                                value={hypotheticalParams.duration_months}
+                                onChange={(e) => setHypotheticalParams({...hypotheticalParams, duration_months: parseInt(e.target.value) || 6})}
+                                className="tabular pr-10"
+                              />
+                              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">mo</span>
+                            </div>
                           </div>
-                          <div className="space-y-2">
-                            <label className="text-xs text-muted-foreground">Recovery Rate</label>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="hypo-recovery" className="text-sm font-medium text-foreground">Recovery Rate</Label>
                             <select
+                              id="hypo-recovery"
                               value={hypotheticalParams.recovery_rate}
                               onChange={(e) => setHypotheticalParams({...hypotheticalParams, recovery_rate: e.target.value})}
-                              className="w-full px-3 py-2 border rounded-md text-sm"
+                              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <option value="slow">Slow (L-shaped)</option>
                               <option value="moderate">Moderate (U-shaped)</option>
@@ -2582,8 +2556,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                           </div>
                         </div>
                       </div>
-                      
+
                       {/* Run Simulation Button */}
+                      <div className="flex justify-end">
                       <Button
                         onClick={async () => {
                           if (!selectedPortfolio) {
@@ -2620,78 +2595,89 @@ export const StressTest: React.FC<StressTestProps> = ({
                           }
                         }}
                         disabled={hypotheticalLoading || !selectedPortfolio}
-                        className="w-full bg-primary hover:bg-primary/90"
+                        className="w-full sm:w-auto"
                       >
                         {hypotheticalLoading ? (
                           <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            <Loader2 className="h-4 w-4 animate-spin" />
                             Running Scenario...
                           </>
                         ) : (
                           <>
-                            <AlertTriangle className="mr-2 h-4 w-4" />
+                            <AlertTriangle className="h-4 w-4" />
                             Run Hypothetical Scenario
                           </>
                         )}
                       </Button>
-                      
+                      </div>
+
                       {/* Results */}
                       {hypotheticalResults && (
-                        <div className="space-y-6 mt-6 pt-6 border-t">
-                          <div className="grid grid-cols-3 gap-4">
-                            <div className="p-4 rounded-lg bg-loss/5 border border-loss/30">
-                              <div className="text-sm text-loss mb-1">Estimated Loss</div>
-                              <div className="text-2xl font-bold text-loss">
-                                {(hypotheticalResults.estimated_loss * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                            <div className="p-4 rounded-lg bg-primary/5 border border-primary/30">
-                              <div className="text-sm text-primary mb-1">Portfolio Impact</div>
-                              <div className="text-2xl font-bold text-primary">
-                                {hypotheticalResults.capital_at_risk ? hypotheticalResults.capital_at_risk.toLocaleString() : 'N/A'} SEK
-                              </div>
-                            </div>
-                            <div className="p-4 rounded-lg bg-warning/5 border border-warning/30">
-                              <div className="text-sm text-warning mb-1">Recovery Estimate</div>
-                              <div className="text-2xl font-bold text-warning">
-                                {hypotheticalResults.estimated_recovery_months || 'N/A'} months
-                              </div>
-                            </div>
+                        <div className="space-y-5 border-t pt-5">
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <StatCard
+                              label="Estimated Loss"
+                              value={`${(hypotheticalResults.estimated_loss * 100).toFixed(1)}%`}
+                              tone={hypotheticalResults.estimated_loss < 0 ? 'loss' : 'default'}
+                            />
+                            <StatCard
+                              label="Portfolio Impact"
+                              value={hypotheticalResults.capital_at_risk ? formatSEK(hypotheticalResults.capital_at_risk) : 'N/A SEK'}
+                            />
+                            <StatCard
+                              label="Recovery Estimate"
+                              value={`${hypotheticalResults.estimated_recovery_months || 'N/A'} months`}
+                            />
                           </div>
-                          
+
                           {/* Monte Carlo Distribution */}
                           {hypotheticalResults.monte_carlo && hypotheticalResults.monte_carlo.histogram_data && (
-                            <div className="space-y-2">
-                              <div className="text-sm font-medium">Outcome Distribution</div>
-                              <div className="h-48 w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                  <BarChart data={hypotheticalResults.monte_carlo.histogram_data.map((h: any) => ({
-                                    return: h.return_pct,
-                                    frequency: h.frequency
-                                  }))}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                    <XAxis dataKey="return" tick={{ fontSize: 10 }} />
-                                    <YAxis tick={{ fontSize: 10 }} />
-                                    <Tooltip />
-                                    <Bar dataKey="frequency" fill="#f59e0b" fillOpacity={0.7} />
-                                  </BarChart>
-                                </ResponsiveContainer>
-                              </div>
+                          <div className="rounded-lg border p-4">
+                            <h4 className="text-[15px] font-semibold text-foreground">Outcome Distribution</h4>
+                            <p className="mb-2 text-[13px] text-muted-foreground">Simulated outcomes for this scenario.</p>
+                            <div className="h-56 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={hypotheticalResults.monte_carlo.histogram_data.map((h: any) => ({
+                                  return: h.return_pct,
+                                  frequency: h.frequency
+                                }))} margin={{ top: 8, right: 12, bottom: 16, left: 4 }}>
+                                  <CartesianGrid {...chartDefaults.grid} vertical={false} />
+                                  <XAxis
+                                    dataKey="return"
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} tickFormatter={(v) => `${Number(v).toFixed(0)}%`}
+                                    
+                                  />
+                                  <YAxis
+                                    tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false}
+                                    
+                                    
+                                  />
+                                  <Tooltip
+                                    {...chartDefaults.tooltip}
+                                    
+                                  />
+                                  <Bar dataKey="frequency" fill={direction.warning} fillOpacity={0.75} radius={[2, 2, 0, 0]} />
+                                </BarChart>
+                              </ResponsiveContainer>
                             </div>
+                          </div>
                           )}
-                          
+
                           {/* Sector Impact Analysis */}
                           {hypotheticalResults.sector_impact && (
                             <div className="space-y-2">
-                              <div className="text-sm font-medium">Sector Impact Analysis</div>
-                              <div className="grid grid-cols-2 gap-4">
+                              <h4 className="text-sm font-semibold text-foreground">Sector Impact Analysis</h4>
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {Object.entries(hypotheticalResults.sector_impact).map(([sector, impact]: [string, any]) => (
-                                  <div key={sector} className="p-3 rounded-lg bg-muted/50 border">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-sm font-medium">{sector}</span>
-                                      <span className={`text-sm font-bold ${impact < 0 ? 'text-loss' : 'text-gain'}`}>
+                                  <div key={sector} className="rounded-lg border bg-card p-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                      <span className="text-sm font-medium text-foreground">{sector}</span>
+                                      <span className={`tabular text-sm font-semibold ${impact < 0 ? 'text-loss' : 'text-gain'}`}>
                                         {(impact * 100).toFixed(1)}%
                                       </span>
+                                    </div>
+                                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                                      <div className={`h-full rounded-full ${impact < 0 ? 'bg-loss' : 'bg-gain'}`} style={{ width: `${Math.min(100, Math.abs(impact * 100))}%` }} />
                                     </div>
                                   </div>
                                 ))}
@@ -2700,8 +2686,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                           )}
                         </div>
                       )}
-                    </CardContent>
-                  </Card>
+                  </section>
                 </TabsContent>
               </Tabs>
             </div>
