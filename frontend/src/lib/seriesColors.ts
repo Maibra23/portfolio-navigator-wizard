@@ -45,7 +45,8 @@ export const projection = {
 /** Recovery threshold reference lines */
 export const threshold = {
   t90: '#d58b0b',
-  t95: '#218355',
+  t95: '#0f766e',
+  t98: '#218355',
   t100: '#2357c7',
 } as const;
 
@@ -60,10 +61,14 @@ export const marker = {
 export const event = {
   crisis: '#c52626',
   policy: '#2357c7',
-  market: '#d58b0b',
+  warning: '#d58b0b',
   recovery: '#218355',
   default: '#606876',
 } as const;
+
+/** Color for a timeline event type ('bottom' is grouped with warnings, as in the toggles) */
+export const eventColor = (type: string): string =>
+  type === 'crisis' ? event.crisis : type === 'policy' ? event.policy : type === 'recovery' ? event.recovery : event.warning;
 
 /** Value / distribution areas that carry no direction */
 export const area = {

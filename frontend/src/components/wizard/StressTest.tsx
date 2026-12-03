@@ -32,7 +32,8 @@ import { InfoTip } from '@/components/app/InfoTip';
 import { SectionHeader } from '@/components/app/SectionHeader';
 import { SeriesMarker } from '@/components/app/SeriesMarker';
 import { chartDefaults } from '@/lib/chartTheme';
-import { area, direction, marker, projection, threshold } from '@/lib/seriesColors';
+import { area, direction, event as eventColors, eventColor, marker, projection, threshold, threshold as thresholdRoles } from '@/lib/seriesColors';
+import { ChartLegend } from '@/components/app/ChartLegend';
 import { LoadingState } from '@/components/app/LoadingState';
 import { InlineAlert } from '@/components/app/InlineAlert';
 import { ErrorPanel } from '@/components/app/ErrorPanel';
@@ -1370,7 +1371,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     
                                     return baseData;
                                   })()}
-                                  margin={{ left: 10, right: 10, top: 10, bottom: 10 }}
+                                  margin={{ left: 10, right: 92, top: 10, bottom: 10 }}
                                 >
                                   <CartesianGrid {...chartDefaults.grid} />
                                   <XAxis 
@@ -1691,104 +1692,98 @@ export const StressTest: React.FC<StressTestProps> = ({
                   {showComparison && Object.keys(stressTestResults.scenarios).length >= 2 && (
                     <div className="space-y-6">
                       {/* Side-by-Side Comparison Table */}
-                      <Card>
-                        <CardHeader>
-                          <CardTitle className="text-lg flex items-center gap-2">
-                            <GitCompare className="h-5 w-5 text-primary" />
-                            Scenario Comparison
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
+                      <section className="rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                        <SectionHeader icon={<GitCompare />} title="Scenario Comparison" description="The same portfolio under both historical crises." />
+                          <div className="overflow-x-auto rounded-md border">
+                            <table className="w-full min-w-[420px] text-[13px] border-collapse">
                               <thead>
-                                <tr className="border-b">
-                                  <th className="text-left py-3 px-4">Metric</th>
+                                <tr className="border-b bg-muted/40">
+                                  <th className="sticky left-0 z-10 bg-muted text-left py-2.5 px-3 text-xs font-medium text-muted-foreground">Metric</th>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <th className="text-center py-3 px-4 bg-primary/5">COVID-19</th>
+                                    <th className="text-right py-2.5 px-3 text-xs font-medium text-foreground"><span className="inline-flex items-center gap-1.5"><SeriesMarker shape="square" color={area.value} size={10} />COVID-19</span></th>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <th className="text-center py-3 px-4 bg-warning/5">2008 Crisis</th>
+                                    <th className="text-right py-2.5 px-3 text-xs font-medium text-foreground"><span className="inline-flex items-center gap-1.5"><SeriesMarker shape="square" color={direction.warning} size={10} />2008 Crisis</span></th>
                                   )}
                                 </tr>
                               </thead>
                               <tbody>
                                 <tr className="border-b">
-                                  <td className="py-3 px-4 font-medium">Total Return</td>
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">Total Return</td>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className={`font-bold ${stressTestResults.scenarios.covid19.metrics.total_return >= 0 ? 'text-gain' : 'text-loss'}`}>
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className={`font-semibold ${stressTestResults.scenarios.covid19.metrics.total_return >= 0 ? 'text-gain' : 'text-loss'}`}>
                                         {(stressTestResults.scenarios.covid19.metrics.total_return * 100).toFixed(1)}%
                                       </span>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className={`font-bold ${stressTestResults.scenarios['2008_crisis'].metrics.total_return >= 0 ? 'text-gain' : 'text-loss'}`}>
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className={`font-semibold ${stressTestResults.scenarios['2008_crisis'].metrics.total_return >= 0 ? 'text-gain' : 'text-loss'}`}>
                                         {(stressTestResults.scenarios['2008_crisis'].metrics.total_return * 100).toFixed(1)}%
                                       </span>
                                     </td>
                                   )}
                                 </tr>
                                 <tr className="border-b">
-                                  <td className="py-3 px-4 font-medium">Max Drawdown</td>
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">Max Drawdown</td>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className="font-bold text-loss">
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className="font-semibold text-loss">
                                         {(stressTestResults.scenarios.covid19.metrics.max_drawdown * 100).toFixed(1)}%
                                       </span>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className="font-bold text-loss">
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className="font-semibold text-loss">
                                         {(stressTestResults.scenarios['2008_crisis'].metrics.max_drawdown * 100).toFixed(1)}%
                                       </span>
                                     </td>
                                   )}
                                 </tr>
                                 <tr className="border-b">
-                                  <td className="py-3 px-4 font-medium">Recovery Time</td>
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">Recovery Time</td>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className="font-bold">
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className="font-semibold text-foreground">
                                         {stressTestResults.scenarios.covid19.metrics.recovery_months || 'N/A'} {stressTestResults.scenarios.covid19.metrics.recovery_months ? 'months' : ''}
                                       </span>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className="font-bold">
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className="font-semibold text-foreground">
                                         {stressTestResults.scenarios['2008_crisis'].metrics.recovery_months || 'N/A'} {stressTestResults.scenarios['2008_crisis'].metrics.recovery_months ? 'months' : ''}
                                       </span>
                                     </td>
                                   )}
                                 </tr>
                                 <tr className="border-b">
-                                  <td className="py-3 px-4 font-medium">Recovery Pattern</td>
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">Recovery Pattern</td>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <td className="text-center py-3 px-4">
+                                    <td className="tabular text-right py-2.5 px-3">
                                       <Badge variant="outline">{stressTestResults.scenarios.covid19.metrics.recovery_pattern}</Badge>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <td className="text-center py-3 px-4">
+                                    <td className="tabular text-right py-2.5 px-3">
                                       <Badge variant="outline">{stressTestResults.scenarios['2008_crisis'].metrics.recovery_pattern}</Badge>
                                     </td>
                                   )}
                                 </tr>
                                 <tr>
-                                  <td className="py-3 px-4 font-medium">Volatility Ratio</td>
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">Volatility Ratio</td>
                                   {stressTestResults.scenarios.covid19 && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className="font-bold">
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className="font-semibold text-foreground">
                                         {stressTestResults.scenarios.covid19.metrics.volatility_ratio.toFixed(2)}x
                                       </span>
                                     </td>
                                   )}
                                   {stressTestResults.scenarios['2008_crisis'] && (
-                                    <td className="text-center py-3 px-4">
-                                      <span className="font-bold">
+                                    <td className="tabular text-right py-2.5 px-3">
+                                      <span className="font-semibold text-foreground">
                                         {stressTestResults.scenarios['2008_crisis'].metrics.volatility_ratio.toFixed(2)}x
                                       </span>
                                     </td>
@@ -1797,67 +1792,53 @@ export const StressTest: React.FC<StressTestProps> = ({
                               </tbody>
                             </table>
                           </div>
-                        </CardContent>
-                      </Card>
+                      </section>
                       
                       {/* Side-by-Side Charts */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {stressTestResults.scenarios.covid19 && stressTestResults.scenarios.covid19.monthly_performance && stressTestResults.scenarios.covid19.monthly_performance.length > 0 && (
-                          <Card>
-                            <CardHeader>
-                              <CardTitle className="text-sm">COVID-19 Portfolio Value</CardTitle>
-                            </CardHeader>
-                            <CardContent>
+                          <section className="rounded-lg border bg-card p-4 shadow-card">
+                            <h4 className="mb-2 flex items-center gap-1.5 text-[15px] font-semibold text-foreground"><SeriesMarker shape="square" color={area.value} size={10} />COVID-19 Portfolio Value</h4>
                               <div className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                   <AreaChart data={stressTestResults.scenarios.covid19.monthly_performance.map((m: any) => ({
                                     date: m.month,
                                     value: (m.value || 0) * 100
                                   }))}>
-                                    <CartesianGrid strokeDasharray="3 3" />
-                                    <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                                    <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${v.toFixed(0)}%`} />
-                                    <Tooltip formatter={(v: number) => [`${v.toFixed(1)}%`, 'Value']} />
-                                    <Area type="monotone" dataKey="value" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.2} />
+                                    <CartesianGrid {...chartDefaults.grid} />
+                                    <XAxis dataKey="date" tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} />
+                                    <YAxis tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} tickFormatter={(v) => `${v.toFixed(0)}%`} />
+                                    <Tooltip {...chartDefaults.tooltip} formatter={(v: number) => [`${v.toFixed(1)}%`, 'Value']} />
+                                    <Area type="monotone" dataKey="value" stroke={area.value} fill={area.valueFill} fillOpacity={0.12} strokeWidth={2} />
                                   </AreaChart>
                                 </ResponsiveContainer>
                               </div>
-                            </CardContent>
-                          </Card>
+                          </section>
                         )}
                         {stressTestResults.scenarios['2008_crisis'] && stressTestResults.scenarios['2008_crisis'].monthly_performance && stressTestResults.scenarios['2008_crisis'].monthly_performance.length > 0 && (
-                          <Card>
-                            <CardHeader>
-                              <CardTitle className="text-sm">2008 Crisis Portfolio Value</CardTitle>
-                            </CardHeader>
-                            <CardContent>
+                          <section className="rounded-lg border bg-card p-4 shadow-card">
+                            <h4 className="mb-2 flex items-center gap-1.5 text-[15px] font-semibold text-foreground"><SeriesMarker shape="square" color={direction.warning} size={10} />2008 Crisis Portfolio Value</h4>
                               <div className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                   <AreaChart data={stressTestResults.scenarios['2008_crisis'].monthly_performance.map((m: any) => ({
                                     date: m.month,
                                     value: (m.value || 0) * 100
                                   }))}>
-                                    <CartesianGrid strokeDasharray="3 3" />
-                                    <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                                    <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${v.toFixed(0)}%`} />
-                                    <Tooltip formatter={(v: number) => [`${v.toFixed(1)}%`, 'Value']} />
-                                    <Area type="monotone" dataKey="value" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.2} />
+                                    <CartesianGrid {...chartDefaults.grid} />
+                                    <XAxis dataKey="date" tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} />
+                                    <YAxis tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} tickFormatter={(v) => `${v.toFixed(0)}%`} />
+                                    <Tooltip {...chartDefaults.tooltip} formatter={(v: number) => [`${v.toFixed(1)}%`, 'Value']} />
+                                    <Area type="monotone" dataKey="value" stroke={direction.warning} fill={direction.warning} fillOpacity={0.12} strokeWidth={2} />
                                   </AreaChart>
                                 </ResponsiveContainer>
                               </div>
-                            </CardContent>
-                          </Card>
+                          </section>
                         )}
                       </div>
                     </div>
                   )}
                   {(!showComparison || Object.keys(stressTestResults.scenarios).length < 2) && (
-                    <Alert>
-                      <Info className="h-4 w-4" />
-                      <AlertDescription>
-                        Enable comparison mode and run both scenarios to see side-by-side comparison.
-                      </AlertDescription>
-                    </Alert>
+                    <InlineAlert tone="info" title="Enable comparison mode and run both scenarios to see side-by-side comparison." />
                   )}
                 </TabsContent>
                 
@@ -2213,21 +2194,17 @@ export const StressTest: React.FC<StressTestProps> = ({
                 
                 {/* Interactive Timeline Tab */}
                 <TabsContent value="timeline" className="space-y-6 mt-6">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
-                        <Calendar className="h-5 w-5 text-primary" />
-                        Interactive Crisis Timeline
-                      </CardTitle>
-                      <p className="text-sm text-muted-foreground">
-                        Key market events and their impact on your portfolio
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
+                  <section className="space-y-5 rounded-lg border bg-card p-4 shadow-card sm:p-5">
+                    <SectionHeader
+                      icon={<Calendar />}
+                      title="Interactive Crisis Timeline"
+                      description="Key market events and their impact on your portfolio. Use the chips to show or hide event types and recovery thresholds."
+                      className="mb-0"
+                    />
                       {/* Timeline Visualization */}
                       {stressTestResults.scenarios[selectedScenario || 'covid19']?.monthly_performance && (
                         <div className="space-y-4">
-                          <div className="h-64 w-full -ml-4">
+                          <div className="h-72 w-full rounded-lg border px-2 pb-2 pt-3">
                             <ResponsiveContainer width="100%" height="100%">
                               <AreaChart 
                                 data={(() => {
@@ -2242,27 +2219,31 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     return: (m.return || 0) * 100
                                   }));
                                 })()}
-                                margin={{ left: 10, right: 10, top: 40, bottom: 10 }}
+                                margin={{ left: 10, right: 92, top: 40, bottom: 10 }}
                               >
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                                <YAxis 
-                                  tick={{ fontSize: 10 }}
+                                <CartesianGrid {...chartDefaults.grid} />
+                                <XAxis dataKey="date" tick={chartDefaults.axis.tick} stroke={chartDefaults.axis.stroke} tickLine={false} />
+                                <YAxis
+                                  tick={chartDefaults.axis.tick}
+                                  stroke={chartDefaults.axis.stroke}
+                                  tickLine={false}
                                   tickFormatter={(value) => `${value.toFixed(0)}%`}
-                                  label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' } }}
+                                  label={{ value: 'Portfolio Value (%)', angle: -90, position: 'left', offset: 0, style: { textAnchor: 'middle' }, ...chartDefaults.axisLabel }}
                                   domain={['dataMin', 'dataMax']}
                                   width={70}
                                 />
-                                <Tooltip 
+                                <Tooltip
+                                  {...chartDefaults.tooltip}
                                   formatter={(value: number) => [`${value.toFixed(1)}%`, 'Value']}
                                   labelFormatter={(label) => `Month: ${label}`}
                                 />
                                 <Area 
                                   type="monotone" 
                                   dataKey="value" 
-                                  stroke="#6366f1" 
-                                  fill="#6366f1" 
-                                  fillOpacity={0.2}
+                                  stroke={area.value}
+                                  fill={area.valueFill}
+                                  fillOpacity={0.12}
+                                  strokeWidth={2}
                                 />
                                 {/* Recovery Threshold Lines - Only show if significant drawdown and toggle is on */}
                                 {showRecoveryThresholds &&
@@ -2280,30 +2261,30 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       {recoveryThresholds['90'] && (
                                         <ReferenceLine 
                                           y={peakValue * 0.90}
-                                          stroke="#fbbf24"
+                                          stroke={threshold.t90}
                                           strokeDasharray="3 3"
                                           strokeWidth={1.5}
-                                          label={{ value: '90% Recovery', position: 'right', fill: '#fbbf24', fontSize: 9 }}
+                                          label={{ value: '90% Recovery', position: 'right', fill: threshold.t90, fontSize: 11 }}
                                         />
                                       )}
                                       {/* 95% Recovery Threshold (5% below peak - standard) */}
                                       {recoveryThresholds['95'] && (
                                         <ReferenceLine 
                                           y={peakValue * 0.95}
-                                          stroke="#10b981"
+                                          stroke={threshold.t95}
                                           strokeDasharray="3 3"
                                           strokeWidth={2}
-                                          label={{ value: '95% Recovery', position: 'right', fill: '#10b981', fontSize: 9, fontWeight: 'bold' }}
+                                          label={{ value: '95% Recovery', position: 'right', fill: threshold.t95, fontSize: 11, fontWeight: 'bold' }}
                                         />
                                       )}
                                       {/* 98% Recovery Threshold (2% below peak - near full) */}
                                       {recoveryThresholds['98'] && (
                                         <ReferenceLine 
                                           y={peakValue * 0.98}
-                                          stroke="#22c55e"
+                                          stroke={threshold.t98}
                                           strokeDasharray="3 3"
                                           strokeWidth={1.5}
-                                          label={{ value: '98% Recovery', position: 'right', fill: '#22c55e', fontSize: 9 }}
+                                          label={{ value: '98% Recovery', position: 'right', fill: threshold.t98, fontSize: 11 }}
                                         />
                                       )}
                                     </>
@@ -2324,15 +2305,15 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     <ReferenceLine 
                                       key={idx}
                                       x={event.date}
-                                      stroke={event.type === 'crisis' ? '#ef4444' : event.type === 'policy' ? '#3b82f6' : event.type === 'recovery' ? '#22c55e' : '#f59e0b'}
+                                      stroke={eventColor(event.type)}
                                       strokeDasharray={isSelected ? "3 3" : "5 5"}
                                       strokeWidth={isSelected ? 3 : 2}
                                       label={{ 
                                         value: event.event.substring(0, 20) + (event.event.length > 20 ? '...' : ''), 
                                         position: 'top', 
                                         offset: 5,
-                                        fill: event.type === 'crisis' ? '#ef4444' : event.type === 'policy' ? '#3b82f6' : event.type === 'recovery' ? '#22c55e' : '#f59e0b', 
-                                        fontSize: isSelected ? 9 : 8,
+                                        fill: eventColor(event.type),  
+                                        fontSize: isSelected ? 11 : 10,
                                         fontWeight: isSelected ? 'bold' : 'normal',
                                         angle: 0
                                       }}
@@ -2348,15 +2329,15 @@ export const StressTest: React.FC<StressTestProps> = ({
                             {/* Recovery Thresholds Legend - Only show if significant drawdown */}
                             {stressTestResults.scenarios[selectedScenario || 'covid19']?.metrics?.max_drawdown_data?.is_significant && 
                              stressTestResults.scenarios[selectedScenario || 'covid19']?.metrics?.recovery_thresholds && (
-                              <div className="p-3 rounded-lg bg-muted/50 border border-border">
-                                <div className="text-xs font-medium text-foreground mb-2 flex items-center justify-between">
+                              <div className="rounded-lg border p-3">
+                                <div className="text-sm font-semibold text-foreground mb-2 flex items-center justify-between">
                                   <div className="flex items-center gap-1">
                                     Recovery Thresholds
                                     <UITooltip>
                                       <TooltipTrigger asChild>
-                                        <Info className="h-3 w-3 text-muted-foreground cursor-help" />
+                                        <Info className="h-3.5 w-3.5 text-muted-foreground cursor-help" />
                                       </TooltipTrigger>
-                                      <TooltipContent className="w-64 p-3 bg-foreground text-white text-xs border-0">
+                                      <TooltipContent className="w-64 p-3 text-xs">
                                         <div className="font-semibold mb-1">Recovery Thresholds</div>
                                         <div className="mb-2">Horizontal lines showing where portfolio needs to reach for different recovery levels.</div>
                                         <div className="mb-1"><strong>90%:</strong> 10% below peak (partial recovery)</div>
@@ -2368,32 +2349,29 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   </div>
                                   <button
                                     onClick={() => setShowRecoveryThresholds(!showRecoveryThresholds)}
-                                    className={`px-2 py-1 text-xs rounded border transition-colors ${
-                                      showRecoveryThresholds 
-                                        ? 'bg-gain/10 border-gain/30 text-gain hover:bg-gain/20' 
-                                        : 'bg-muted border-border text-muted-foreground hover:bg-muted'
-                                    }`}
+                                    aria-pressed={showRecoveryThresholds}
+                                    className="rounded-md border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   >
                                     {showRecoveryThresholds ? 'Hide' : 'Show'}
                                   </button>
                                 </div>
-                                <div className="grid grid-cols-3 gap-3 text-xs">
+                                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
                                   {['90', '95', '98'].map((threshold) => {
                                     const thresholdData = stressTestResults.scenarios[selectedScenario || 'covid19'].metrics.recovery_thresholds[threshold];
-                                    const colors = { '90': '#fbbf24', '95': '#10b981', '98': '#22c55e' };
+                                    const colors = { '90': thresholdRoles.t90, '95': thresholdRoles.t95, '98': thresholdRoles.t98 };
                                     const color = colors[threshold as keyof typeof colors];
                                     
                                     return (
                                       <div 
                                         key={threshold}
-                                        className={`flex items-center gap-2 p-2 rounded transition-opacity ${
+                                        className={`flex items-center gap-2 rounded-md border bg-card p-2 transition-opacity ${
                                           showRecoveryThresholds ? 'opacity-100' : 'opacity-50'
                                         }`}
                                         title={thresholdData?.recovered ? `Recovered in ${thresholdData.months} months` : `Not recovered (${thresholdData?.progress_pct?.toFixed(1) || 0}% progress)`}
                                       >
-                                        <div className="w-4 h-0.5" style={{ backgroundColor: color }}></div>
+                                        <SeriesMarker shape="dashed" color={color} size={16} />
                                         <div className="flex-1">
-                                          <div className="font-medium" style={{ color }}>
+                                          <div className="font-medium text-foreground">
                                             {threshold}% Recovery
                                           </div>
                                           <div className="text-muted-foreground text-xs">
@@ -2412,77 +2390,35 @@ export const StressTest: React.FC<StressTestProps> = ({
                             )}
                             
                             {/* Event Type Legend */}
-                            <div className="p-3 rounded-lg bg-primary/5 border border-primary/30">
-                              <div className="text-xs font-medium text-primary mb-2">Key Events Timeline</div>
-                              <div className="flex items-center justify-center gap-6 text-xs flex-wrap mb-3">
-                                <button
-                                  onClick={() => setVisibleEventTypes({...visibleEventTypes, crisis: !visibleEventTypes.crisis})}
-                                  className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
-                                    visibleEventTypes.crisis 
-                                      ? 'bg-loss/10 border border-loss/30 text-loss hover:bg-loss/20' 
-                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
-                                  }`}
-                                >
-                                  <div className="w-4 h-1 bg-loss"></div>
-                                  <span>Crisis Event</span>
-                                </button>
-                                <button
-                                  onClick={() => setVisibleEventTypes({...visibleEventTypes, policy: !visibleEventTypes.policy})}
-                                  className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
-                                    visibleEventTypes.policy 
-                                      ? 'bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20' 
-                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
-                                  }`}
-                                >
-                                  <div className="w-4 h-1 bg-primary"></div>
-                                  <span>Policy Action</span>
-                                </button>
-                                <button
-                                  onClick={() => setVisibleEventTypes({...visibleEventTypes, recovery: !visibleEventTypes.recovery})}
-                                  className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
-                                    visibleEventTypes.recovery 
-                                      ? 'bg-gain/10 border border-gain/30 text-gain hover:bg-gain/20' 
-                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
-                                  }`}
-                                >
-                                  <div className="w-4 h-1 bg-gain"></div>
-                                  <span>Recovery</span>
-                                </button>
-                                <button
-                                  onClick={() => setVisibleEventTypes({...visibleEventTypes, warning: !visibleEventTypes.warning})}
-                                  className={`flex items-center gap-2 px-2 py-1 rounded transition-all ${
-                                    visibleEventTypes.warning 
-                                      ? 'bg-warning/10 border border-warning/30 text-warning hover:bg-warning/20' 
-                                      : 'bg-muted border border-border text-muted-foreground hover:bg-muted opacity-50'
-                                  }`}
-                                >
-                                  <div className="w-4 h-1 bg-warning"></div>
-                                  <span>Warning</span>
-                                </button>
+                            <div className="rounded-lg border p-3">
+                              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <div className="text-sm font-semibold text-foreground">Key Events Timeline</div>
+                                <ChartLegend
+                                  ariaLabel="Show or hide event types"
+                                  items={[
+                                    { key: 'crisis', label: 'Crisis Event', color: eventColors.crisis, shape: 'line', active: visibleEventTypes.crisis, onToggle: () => setVisibleEventTypes({...visibleEventTypes, crisis: !visibleEventTypes.crisis}) },
+                                    { key: 'policy', label: 'Policy Action', color: eventColors.policy, shape: 'line', active: visibleEventTypes.policy, onToggle: () => setVisibleEventTypes({...visibleEventTypes, policy: !visibleEventTypes.policy}) },
+                                    { key: 'recovery', label: 'Recovery', color: eventColors.recovery, shape: 'line', active: visibleEventTypes.recovery, onToggle: () => setVisibleEventTypes({...visibleEventTypes, recovery: !visibleEventTypes.recovery}) },
+                                    { key: 'warning', label: 'Warning', color: eventColors.warning, shape: 'line', active: visibleEventTypes.warning, onToggle: () => setVisibleEventTypes({...visibleEventTypes, warning: !visibleEventTypes.warning}) },
+                                  ]}
+                                />
                               </div>
-                              <div className="space-y-2">
+                              <ol className="relative space-y-2 border-l pl-4">
                                 {crisisEvents[selectedScenario as keyof typeof crisisEvents]?.map((event, idx) => (
                                   <div 
                                     key={idx} role="button" tabIndex={0} onKeyDown={activateOnKey}
-                                    className={`p-3 rounded-lg border cursor-pointer transition-all hover:shadow-md ${
-                                      event.type === 'crisis' ? 'bg-loss/5 border-loss/30 hover:bg-loss/10' : 
-                                      event.type === 'policy' ? 'bg-primary/5 border-primary/30 hover:bg-primary/10' : 
-                                      event.type === 'recovery' ? 'bg-gain/5 border-gain/30 hover:bg-gain/10' : 
-                                      'bg-warning/5 border-warning/30 hover:bg-warning/10'
+                                    className={`relative cursor-pointer rounded-lg border bg-card p-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                      selectedTimelineEvent === event ? 'border-primary ring-2 ring-primary/20' : ''
                                     }`}
                                     onClick={() => setSelectedTimelineEvent(event)}
                                   >
                                     <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-3">
-                                        <div className={`w-2 h-2 rounded-full ${
-                                          event.type === 'crisis' ? 'bg-loss' : 
-                                          event.type === 'policy' ? 'bg-primary' : 
-                                          event.type === 'recovery' ? 'bg-gain' : 
-                                          'bg-warning'
-                                        }`}></div>
-                                        <span className="text-sm font-medium">{event.event}</span>
+                                        <span className="absolute -left-[22px] top-4 h-2.5 w-2.5 rounded-full ring-4 ring-card" style={{ background: eventColor(event.type) }} aria-hidden="true" />
+                                        <span className="text-sm font-medium text-foreground">{event.event}</span>
+                                        <span className="rounded-full border px-2 py-0.5 text-[11px] capitalize text-muted-foreground">{event.type}</span>
                                       </div>
-                                      <span className="text-xs text-muted-foreground">{event.date}</span>
+                                      <span className="tabular shrink-0 text-xs text-muted-foreground">{event.date}</span>
                                     </div>
                                     {selectedTimelineEvent === event && (
                                       <div className="mt-2 pt-2 border-t border-border text-xs text-muted-foreground">
@@ -2491,52 +2427,40 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     )}
                                   </div>
                                 ))}
-                              </div>
+                              </ol>
                             </div>
                           </div>
                           
                           {/* Peak/Trough Summary */}
                           {stressTestResults.scenarios[selectedScenario || 'covid19']?.peaks_troughs && (
-                            <div className="grid grid-cols-3 gap-4 pt-4 border-t">
+                            <div className="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-3">
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak && (
-                                <div className="p-3 rounded-lg bg-gain/5 border border-gain/30 text-center">
-                                  <div className="text-xs text-gain mb-1">Peak</div>
-                                  <div className="text-lg font-bold text-gain">
-                                    {(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak.value * 100).toFixed(1)}%
-                                  </div>
-                                  <div className="text-xs text-gain">
-                                    {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak.date?.substring(0, 7)}
-                                  </div>
-                                </div>
+                                <StatCard
+                                  label={<span className="flex items-center gap-1.5"><SeriesMarker shape="circle" color={marker.peak} size={10} />Peak</span>}
+                                  value={`${(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak.value * 100).toFixed(1)}%`}
+                                  caption={stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.peak.date?.substring(0, 7)}
+                                />
                               )}
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough && (
-                                <div className="p-3 rounded-lg bg-loss/5 border border-loss/30 text-center">
-                                  <div className="text-xs text-loss mb-1">Trough</div>
-                                  <div className="text-lg font-bold text-loss">
-                                    {(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough.value * 100).toFixed(1)}%
-                                  </div>
-                                  <div className="text-xs text-loss">
-                                    {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough.date?.substring(0, 7)}
-                                  </div>
-                                </div>
+                                <StatCard
+                                  label={<span className="flex items-center gap-1.5"><SeriesMarker shape="circle" color={marker.trough} size={10} />Trough</span>}
+                                  value={`${(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough.value * 100).toFixed(1)}%`}
+                                  caption={stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.trough.date?.substring(0, 7)}
+                                  tone="loss"
+                                />
                               )}
                               {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.recovery_peak && (
-                                <div className="p-3 rounded-lg border text-center" style={{ backgroundColor: '#faf5ff', borderColor: '#e9d5ff' }}>
-                                  <div className="text-xs mb-1" style={{ color: '#9333ea' }}>Recovery Peak</div>
-                                  <div className="text-lg font-bold" style={{ color: '#7e22ce' }}>
-                                    {(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.recovery_peak.value * 100).toFixed(1)}%
-                                  </div>
-                                  <div className="text-xs" style={{ color: '#a855f7' }}>
-                                    {stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.recovery_peak.date?.substring(0, 7)}
-                                  </div>
-                                </div>
+                                <StatCard
+                                  label={<span className="flex items-center gap-1.5"><SeriesMarker shape="circle" color={marker.recovery} size={10} />Recovery Peak</span>}
+                                  value={`${(stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.recovery_peak.value * 100).toFixed(1)}%`}
+                                  caption={stressTestResults.scenarios[selectedScenario || 'covid19'].peaks_troughs.recovery_peak.date?.substring(0, 7)}
+                                />
                               )}
                             </div>
                           )}
                         </div>
                       )}
-                    </CardContent>
-                  </Card>
+                  </section>
                 </TabsContent>
                 
                 {/* Hypothetical Scenarios Tab */}
