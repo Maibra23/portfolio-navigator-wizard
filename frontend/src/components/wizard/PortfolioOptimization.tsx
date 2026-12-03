@@ -20,7 +20,9 @@ import { InlineAlert } from '@/components/app/InlineAlert';
 import { ErrorPanel, splitErrorMessage } from '@/components/app/ErrorPanel';
 import { ChartPanel } from '@/components/app/ChartPanel';
 import { ChartLegend } from '@/components/app/ChartLegend';
-import { ChartTooltipFrame } from '@/components/app/ChartTooltip';
+import { ChartTooltipFrame, type TooltipRow } from '@/components/app/ChartTooltip';
+import { SeriesMarker } from '@/components/app/SeriesMarker';
+import { Expandable } from '@/components/app/Expandable';
 import { LoadingState } from '@/components/app/LoadingState';
 import { 
   ArrowLeft, 
@@ -2847,47 +2849,12 @@ export const PortfolioOptimization = ({
 
             {/* Analysis Tab */}
             <TabsContent value="analysis" className="space-y-6">
-              <div
-                className="space-y-6"
-                style={{
-                  background: chartTheme.canvas,
-                  padding: chartTheme.spacing.cardPadding,
-                  borderRadius: chartTheme.radius,
-                }}
-              >
-                <div>
-                  <h3
-                    className="text-lg font-semibold mb-1"
-                    style={{ color: chartTheme.text.primary }}
-                  >
-                    Portfolio Analysis
-                  </h3>
-                  <p
-                    className="text-sm"
-                    style={{ color: chartTheme.text.secondary }}
-                  >
-                    Efficient frontier visualization with risk-return optimization results
-                  </p>
-                </div>
-
-                <Card
-                  className="w-full"
-                  style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-                >
-                  <CardHeader className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 text-center">
-                      <CardTitle
-                          className="text-lg"
-                          style={{ color: chartTheme.text.primary, fontWeight: 600, letterSpacing: '-0.01em' }}
-                      >
-                        Efficient Frontier
-                      </CardTitle>
-                        <p className="text-xs mt-1" style={{ color: chartTheme.text.subtle }}>
-                          Drag to zoom • Click legend to toggle series
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
+              <ChartPanel
+                title="Efficient Frontier"
+                description="Risk–return optimization results. Drag across the chart to zoom; use the chips to show or hide series."
+                ariaLabel={tripleOptimizationResults?.current_portfolio?.metrics ? `Efficient frontier with ${randomPortfolios.length} random portfolios. Current portfolio: ${formatPercent(tripleOptimizationResults.current_portfolio.metrics.expected_return)} return, ${formatPercent(tripleOptimizationResults.current_portfolio.metrics.risk)} risk.` : 'Efficient frontier chart'}
+                actions={
+                  <>
                         <Button
                           variant="outline"
                           size="sm"
@@ -2925,118 +2892,22 @@ export const PortfolioOptimization = ({
                           <RotateCcw className="h-3.5 w-3.5 mr-1" />
                           Reset
                         </Button>
-                      </div>
-                    </div>
-                    
-                    {/* Interactive Legend with Visibility Toggles */}
-                    <div className="flex flex-wrap gap-2 justify-center border-t pt-3" style={{ borderColor: chartTheme.border }}>
-                      {/* Random Portfolios Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('randomPortfolios')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.randomPortfolios
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.randomPortfolios ? 'Hide Random Portfolios' : 'Show Random Portfolios'}
-                      >
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#cbd5e1' }} />
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>Random</span>
-                      </button>
-                      
-                      {/* Efficient Frontier Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('efficientFrontier')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.efficientFrontier
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.efficientFrontier ? 'Hide Efficient Frontier' : 'Show Efficient Frontier'}
-                      >
-                        <div className="w-4 h-0.5" style={{ backgroundColor: '#64748b' }} />
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>Efficient</span>
-                      </button>
-                      
-                      {/* Inefficient Frontier Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('inefficientFrontier')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.inefficientFrontier
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.inefficientFrontier ? 'Hide Inefficient Frontier' : 'Show Inefficient Frontier'}
-                      >
-                        <div className="flex gap-0.5">
-                          <div className="w-1.5 h-0.5" style={{ backgroundColor: '#64748b' }} />
-                          <div className="w-1.5 h-0.5" style={{ backgroundColor: '#64748b' }} />
-                        </div>
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>Inefficient</span>
-                      </button>
-                      
-                      {/* CML Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('cml')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.cml
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.cml ? 'Hide Capital Market Line' : 'Show Capital Market Line'}
-                      >
-                        <div className="flex gap-0.5">
-                          <div className="w-1 h-0.5" style={{ backgroundColor: '#9333ea' }} />
-                          <div className="w-1 h-0.5" style={{ backgroundColor: '#9333ea' }} />
-                        </div>
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>CML</span>
-                      </button>
-                      
-                      {/* Current Portfolio Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('currentPortfolio')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.currentPortfolio
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.currentPortfolio ? 'Hide Current Portfolio' : 'Show Current Portfolio'}
-                      >
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#ef4444' }} />
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>Current</span>
-                      </button>
-                      
-                      {/* Weights-Optimized Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('weightsOptimized')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.weightsOptimized
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.weightsOptimized ? 'Hide Weights-Optimized' : 'Show Weights-Optimized'}
-                      >
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#3b82f6' }} />
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>Weights</span>
-                      </button>
-                      
-                      {/* Market-Optimized Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility('marketOptimized')}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.marketOptimized
-                            ? 'border-border bg-white hover:bg-muted/50'
-                            : 'border-border bg-muted opacity-50'
-                        }`}
-                        title={visibleSeries.marketOptimized ? 'Hide Market-Optimized' : 'Show Market-Optimized'}
-                      >
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#22c55e' }} />
-                        <span className="font-medium" style={{ color: chartTheme.text.secondary }}>Market</span>
-                      </button>
-                    </div>
-                  </CardHeader>
-                  
-                  {/* Risk Profile Zone Helper - Outside chart container */}
+                  </>
+                }
+                toolbar={
+                  <div className="space-y-3">
+                    <ChartLegend
+                      ariaLabel="Show or hide series"
+                      items={[
+                        { key: 'random', label: 'Random', meta: randomPortfolios.length > 0 ? `(${randomPortfolios.length})` : undefined, color: frontier.random, shape: 'circle', active: visibleSeries.randomPortfolios, onToggle: () => toggleSeriesVisibility('randomPortfolios') },
+                        { key: 'efficient', label: 'Efficient', color: frontier.efficient, shape: 'line', active: visibleSeries.efficientFrontier, onToggle: () => toggleSeriesVisibility('efficientFrontier') },
+                        { key: 'inefficient', label: 'Inefficient', color: frontier.inefficient, shape: 'dashed', active: visibleSeries.inefficientFrontier, onToggle: () => toggleSeriesVisibility('inefficientFrontier') },
+                        { key: 'cml', label: 'CML', color: frontier.cml, shape: 'dashed', active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility('cml') },
+                        { key: 'current', label: 'Current', color: portfolioColors.current.fill, shape: 'circle', active: visibleSeries.currentPortfolio, onToggle: () => toggleSeriesVisibility('currentPortfolio') },
+                        { key: 'weights', label: 'Weights', color: portfolioColors.weights.fill, shape: 'diamond', active: visibleSeries.weightsOptimized, onToggle: () => toggleSeriesVisibility('weightsOptimized') },
+                        { key: 'market', label: 'Market', color: portfolioColors.market.fill, shape: 'star', active: visibleSeries.marketOptimized, onToggle: () => toggleSeriesVisibility('marketOptimized') },
+                      ]}
+                    />
                   {mvoResults && (efficientFrontier.length > 0 || randomPortfolios.length > 0) && (() => {
                           // Risk limits based on volatility range upper bounds (standardized config)
                           const riskProfileMaxRisk: Record<string, number> = {
@@ -3049,36 +2920,34 @@ export const PortfolioOptimization = ({
                     const maxRisk = riskProfileMaxRisk[riskProfile] || 0.32;
                           
                           return (
-                            <div
-                        className="mx-6 mb-2 rounded-lg p-3 border"
-                              style={{ background: '#EFF6FF', borderColor: '#BFDBFE' }}
-                            >
-                        <div className="flex items-center gap-2 mb-1">
-                                <Shield className="h-4 w-4" style={{ color: '#2563eb' }} />
-                                <span className="text-sm font-medium" style={{ color: '#1e40af' }}>
-                                  Optimized for {getRiskProfileDisplay(riskProfile)} investors
-                                </span>
-                              </div>
-                              <p className="text-xs" style={{ color: '#1e3a8a' }}>
-                                Risk profile constraint: Maximum risk {(maxRisk * 100).toFixed(0)}% | 
-                                Optimized portfolio respects your risk tolerance
+                            <div className="flex items-start gap-2 rounded-md border border-info/30 bg-info/5 px-3 py-2 text-[13px]">
+                              <Shield className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
+                              <p>
+                                <span className="font-medium text-foreground">Optimized for {getRiskProfileDisplay(riskProfile)} investors</span>
+                                <span className="text-muted-foreground"> · Risk profile constraint: Maximum risk {(maxRisk * 100).toFixed(0)}% | Optimized portfolio respects your risk tolerance</span>
                               </p>
                             </div>
                           );
                         })()}
-                        
-                  <CardContent
-                    className="h-[420px]"
-                    style={{
-                      background: chartTheme.canvas,
-                      borderRadius: chartTheme.radius,
-                      padding: '12px',
-                    }}
-                  >
+                  </div>
+                }
+                footer={!tripleOptimizationResults && mvoResults && (efficientFrontier.length > 0 || randomPortfolios.length > 0) ? (
+                    <ChartLegend
+                      items={[
+                        ...(randomPortfolios.length > 0 ? [{ key: 'random', label: `Random Portfolios (${randomPortfolios.length})`, color: frontier.random, shape: 'circle' as const }] : []),
+                        ...(mvoResults.capital_market_line && mvoResults.capital_market_line.length > 0 ? [{ key: 'cml', label: 'Capital Market Line (CML)', color: frontier.cml, shape: 'dashed' as const }] : []),
+                        ...(efficientFrontier.length > 0 ? [{ key: 'ef', label: 'Efficient Frontier', color: frontier.efficient, shape: 'line' as const }] : []),
+                        ...(mvoResults.current_portfolio ? [{ key: 'cur', label: 'Current Portfolio', color: portfolioColors.current.fill, shape: 'circle' as const }] : []),
+                        ...(mvoResults.optimized_portfolio ? [{ key: 'opt', label: 'Optimized Portfolio', color: portfolioColors.market.fill, shape: 'star' as const }] : []),
+                      ]}
+                    />
+                  ) : undefined}
+              >
+                <div className="h-[420px]">
                     {mvoResults && (efficientFrontier.length > 0 || randomPortfolios.length > 0) ? (
                           <ResponsiveContainer width="100%" height="100%">
                             <ComposedChart
-                            margin={{ top: 24, right: 32, bottom: 64, left: 56 }}
+                            margin={{ top: 16, right: 24, bottom: 40, left: 48 }}
                             onMouseDown={(e: any) => {
                               // Use activeCoordinate if available (when hovering over data), otherwise use chartX/chartY
                               if (e?.activeCoordinate) {
@@ -3111,7 +2980,7 @@ export const PortfolioOptimization = ({
                               tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
                               axisLine={{ stroke: chartTheme.axes.line }}
                               tickLine={{ stroke: 'transparent' }}
-                              tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                              tick={chartDefaults.axis.tick}
                               domain={
                                 efficientFrontierCurrentDomain?.x 
                                   ? efficientFrontierCurrentDomain.x
@@ -3137,7 +3006,7 @@ export const PortfolioOptimization = ({
                               tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
                               axisLine={{ stroke: chartTheme.axes.line }}
                               tickLine={{ stroke: 'transparent' }}
-                              tick={{ fill: chartTheme.axes.tick, fontSize: 12, fontWeight: 500 }}
+                              tick={chartDefaults.axis.tick}
                               allowDataOverflow={true}
                               domain={
                                 efficientFrontierCurrentDomain?.y 
@@ -3223,49 +3092,24 @@ export const PortfolioOptimization = ({
                                       !isFinite(data.return) || !isFinite(data.risk)) return null;
                                   
                                   return (
-                                    <div
-                                      className="rounded-lg border p-2 shadow-md max-w-xs"
-                                      style={{ background: chartTheme.cardBackground, borderColor: '#64748b' }}
-                                    >
-                                      <p className="font-semibold text-sm" style={{ color: '#64748b' }}>
-                                        Efficient Frontier
-                                      </p>
-                                      <p className="text-xs mt-1" style={{ color: chartTheme.text.secondary }}>
-                                        Optimal portfolios offering maximum return for given risk levels.
-                                      </p>
-                                      <div className="mt-2 space-y-1 text-xs" style={{ color: chartTheme.text.primary }}>
-                                        <p>
-                                          Return:{' '}
-                                          <span className="font-medium">{formatPercent(data.return)}</span>
-                                        </p>
-                                        <p>
-                                          Risk:{' '}
-                                          <span className="font-medium">{formatPercent(data.risk)}</span>
-                                        </p>
-                                        {data.sharpe_ratio != null && typeof data.sharpe_ratio === 'number' && isFinite(data.sharpe_ratio) && (
-                                          <p>
-                                            Sharpe:{' '}
-                                            <span className="font-medium">{data.sharpe_ratio.toFixed(2)}</span>
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
+                                    <ChartTooltipFrame
+                                      title="Efficient Frontier"
+                                      footer="Optimal portfolios offering maximum return for given risk levels."
+                                      rows={[
+                                        { label: 'Return', value: formatPercent(data.return) },
+                                        { label: 'Risk', value: formatPercent(data.risk) },
+                                        data.sharpe_ratio != null && typeof data.sharpe_ratio === 'number' && isFinite(data.sharpe_ratio) ? { label: 'Sharpe', value: data.sharpe_ratio.toFixed(2) } : null,
+                                      ].filter(Boolean) as TooltipRow[]}
+                                    />
                                   );
                                 }
                                 
                                 if (isCML) {
                                   return (
-                                    <div
-                                      className="rounded-lg border p-2 shadow-md max-w-xs"
-                                      style={{ background: chartTheme.cardBackground, borderColor: '#9333ea' }}
-                                    >
-                                      <p className="font-semibold text-sm" style={{ color: '#9333ea' }}>
-                                        Capital Market Line (CML)
-                                      </p>
-                                      <p className="text-xs mt-1" style={{ color: chartTheme.text.secondary }}>
-                                        Optimal risk-return combinations combining risk-free assets with the market portfolio.
-                                      </p>
-                                    </div>
+                                    <ChartTooltipFrame
+                                      title="Capital Market Line (CML)"
+                                      footer="Optimal risk-return combinations combining risk-free assets with the market portfolio."
+                                    />
                                   );
                                 }
                                 
@@ -3276,27 +3120,14 @@ export const PortfolioOptimization = ({
                                       !isFinite(data.return) || !isFinite(data.risk)) return null;
                                   
                                   return (
-                                    <div
-                                      className="rounded-lg border p-2 shadow-md max-w-xs"
-                                      style={{ background: chartTheme.cardBackground, borderColor: '#94a3b8' }}
-                                    >
-                                      <p className="font-semibold text-sm" style={{ color: '#94a3b8' }}>
-                                        Inefficient Frontier
-                                      </p>
-                                      <p className="text-xs mt-1" style={{ color: chartTheme.text.secondary }}>
-                                        Portfolios with minimum return for given risk levels (lower branch of the hyperbola).
-                                      </p>
-                                      <div className="mt-2 space-y-1 text-xs" style={{ color: chartTheme.text.primary }}>
-                                        <p>
-                                          Return:{' '}
-                                          <span className="font-medium">{formatPercent(data.return)}</span>
-                                        </p>
-                                        <p>
-                                          Risk:{' '}
-                                          <span className="font-medium">{formatPercent(data.risk)}</span>
-                                        </p>
-                                      </div>
-                                    </div>
+                                    <ChartTooltipFrame
+                                      title="Inefficient Frontier"
+                                      footer="Portfolios with minimum return for given risk levels (lower branch of the hyperbola)."
+                                      rows={[
+                                        { label: 'Return', value: formatPercent(data.return) },
+                                        { label: 'Risk', value: formatPercent(data.risk) },
+                                      ].filter(Boolean) as TooltipRow[]}
+                                    />
                                   );
                                 }
                                 
@@ -3309,57 +3140,41 @@ export const PortfolioOptimization = ({
                                 const currentPortfolioMetrics = tripleOptimizationResults?.current_portfolio?.metrics;
                                 const showComparison = data.type !== 'current' && data.type !== 'random' && currentPortfolioMetrics;
                                 
+                                const pointType = data.type as string;
+                                const pointKey = pointType === 'current' ? 'current' : pointType === 'weights_optimized' ? 'weights' : (pointType === 'market_optimized' || pointType === 'optimized') ? 'market' : null;
                                 return (
-                                  <div
-                                    className="rounded-xl border p-3 shadow-lg max-w-xs"
-                                    style={{ background: chartTheme.cardBackground, borderColor: chartTheme.border }}
-                                  >
-                                    <p className="font-bold text-sm pb-2 mb-2 border-b" style={{ color: chartTheme.text.primary, borderColor: chartTheme.border }}>
-                                      {data.type === 'current' ? 'Current Portfolio' :
-                                       data.type === 'weights_optimized' ? 'Weights-Optimized Portfolio' :
-                                       data.type === 'market_optimized' ? 'Market-Optimized Portfolio' :
-                                       data.type === 'optimized' ? 'Optimized Portfolio' :
-                                       data.type === 'frontier' ? 'Efficient Frontier' :
-                                       'Random Portfolio'}
-                                    </p>
-                                    <div className="space-y-1.5 text-xs">
-                                      <div className="flex justify-between">
-                                        <span style={{ color: chartTheme.text.secondary }}>Return (μ):</span>
-                                        <span className="font-semibold" style={{ color: chartTheme.text.primary }}>{formatPercent(data.return)}</span>
-                                      </div>
-                                      <div className="flex justify-between">
-                                        <span style={{ color: chartTheme.text.secondary }}>Risk (σ):</span>
-                                        <span className="font-semibold" style={{ color: chartTheme.text.primary }}>{formatPercent(data.risk)}</span>
-                                      </div>
-                                      {data.sharpe_ratio != null && typeof data.sharpe_ratio === 'number' && isFinite(data.sharpe_ratio) && (
-                                        <div className="flex justify-between">
-                                          <span style={{ color: chartTheme.text.secondary }}>Sharpe Ratio:</span>
-                                          <span className="font-semibold" style={{ color: chartTheme.text.primary }}>{data.sharpe_ratio.toFixed(3)}</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                    
-                                    {/* Comparison to current portfolio */}
-                                    {showComparison && currentPortfolioMetrics && (
-                                      <div className="mt-3 pt-2 border-t" style={{ borderColor: chartTheme.border }}>
-                                        <div className="text-xs font-semibold mb-1.5" style={{ color: chartTheme.text.secondary }}>vs Current Portfolio:</div>
-                                        <div className="space-y-1 text-xs">
-                                          <div className="flex justify-between">
-                                            <span style={{ color: chartTheme.text.secondary }}>Δ Return:</span>
-                                            <span className={`font-semibold ${data.return > currentPortfolioMetrics.expected_return ? 'text-gain' : 'text-loss'}`}>
-                                              {data.return > currentPortfolioMetrics.expected_return ? '+' : ''}{formatPercent(data.return - currentPortfolioMetrics.expected_return)}
-                                            </span>
-                                          </div>
-                                          <div className="flex justify-between">
-                                            <span style={{ color: chartTheme.text.secondary }}>Δ Risk:</span>
-                                            <span className={`font-semibold ${data.risk < currentPortfolioMetrics.risk ? 'text-gain' : 'text-loss'}`}>
-                                              {data.risk < currentPortfolioMetrics.risk ? '' : '+'}{formatPercent(data.risk - currentPortfolioMetrics.risk)}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
+                                  <ChartTooltipFrame
+                                    title={
+                                      <span className="flex items-center gap-1.5">
+                                        {pointKey && <SeriesMarker shape={portfolioColors[pointKey].shape} color={portfolioColors[pointKey].fill} size={11} />}
+                                        {data.type === 'current' ? 'Current Portfolio' :
+                                         data.type === 'weights_optimized' ? 'Weights-Optimized Portfolio' :
+                                         data.type === 'market_optimized' ? 'Market-Optimized Portfolio' :
+                                         data.type === 'optimized' ? 'Optimized Portfolio' :
+                                         data.type === 'frontier' ? 'Efficient Frontier' :
+                                         'Random Portfolio'}
+                                      </span>
+                                    }
+                                    rows={[
+                                      {
+                                        label: 'Return (μ)',
+                                        value: formatPercent(data.return),
+                                        delta: showComparison && currentPortfolioMetrics
+                                          ? { text: `${data.return > currentPortfolioMetrics.expected_return ? '+' : ''}${formatPercent(data.return - currentPortfolioMetrics.expected_return)} vs current`, positive: data.return > currentPortfolioMetrics.expected_return }
+                                          : null,
+                                      },
+                                      {
+                                        label: 'Risk (σ)',
+                                        value: formatPercent(data.risk),
+                                        delta: showComparison && currentPortfolioMetrics
+                                          ? { text: `${data.risk < currentPortfolioMetrics.risk ? '' : '+'}${formatPercent(data.risk - currentPortfolioMetrics.risk)} vs current`, positive: data.risk < currentPortfolioMetrics.risk }
+                                          : null,
+                                      },
+                                      ...(data.sharpe_ratio != null && typeof data.sharpe_ratio === 'number' && isFinite(data.sharpe_ratio)
+                                        ? [{ label: 'Sharpe Ratio', value: data.sharpe_ratio.toFixed(3) }]
+                                        : []),
+                                    ]}
+                                  />
                                 );
                               }}
                             />
@@ -3368,7 +3183,7 @@ export const PortfolioOptimization = ({
                               <Scatter
                                 name="Random Portfolios"
                                 data={randomPortfolios}
-                                fill="#cbd5e1"
+                                fill={frontier.random}
                                 fillOpacity={0.3}
                                 shape={(props) => {
                                   const radius = 3; // Same size as Stock Universe
@@ -3377,9 +3192,9 @@ export const PortfolioOptimization = ({
                                       cx={props.cx}
                                       cy={props.cy}
                                       r={radius}
-                                      fill="#cbd5e1"
-                                      fillOpacity={0.3}
-                                      stroke="#94a3b8"
+                                      fill={frontier.random}
+                                      fillOpacity={0.5}
+                                      stroke={frontier.inefficient}
                                       strokeOpacity={0.2}
                                       strokeWidth={0.5}
                                     />
@@ -3412,10 +3227,10 @@ export const PortfolioOptimization = ({
                                   type="monotone"
                                   dataKey="return"
                                   data={sortedFrontier}
-                                  stroke="#64748b"
+                                  stroke={frontier.efficient}
                                   strokeWidth={2.5}
                                   dot={false}
-                                  activeDot={{ r: 4, fill: '#64748b', stroke: '#fff', strokeWidth: 2 }}
+                                  activeDot={{ r: 4, fill: frontier.efficient, stroke: '#fff', strokeWidth: 2 }}
                                   isAnimationActive={false}
                                   connectNulls={true}
                                   xAxisId={0}
@@ -3465,12 +3280,12 @@ export const PortfolioOptimization = ({
                                     ...point,
                                     type: 'inefficient_frontier' as const
                                   }))}
-                                  stroke="#64748b"
+                                  stroke={frontier.inefficient}
                                   strokeWidth={2.5}
                                   strokeDasharray="6 4"
-                                  strokeOpacity={0.7}
+                                  strokeOpacity={0.9}
                                   dot={false}
-                                  activeDot={{ r: 6, fill: '#64748b', stroke: '#fff', strokeWidth: 2 }}
+                                  activeDot={{ r: 6, fill: frontier.inefficient, stroke: '#fff', strokeWidth: 2 }}
                                   isAnimationActive={false}
                                   connectNulls={true}
                                   xAxisId={0}
@@ -3490,8 +3305,8 @@ export const PortfolioOptimization = ({
                                     ...point,
                                     type: 'cml' as const
                                   }))}
-                                  stroke="#9333ea"
-                                  strokeWidth={2.5}
+                                  stroke={frontier.cml}
+                                  strokeWidth={2}
                                   strokeDasharray="5 5"
                                   dot={false}
                                   activeDot={false}
@@ -3505,7 +3320,7 @@ export const PortfolioOptimization = ({
                                   x={0}
                                   y={mvoResults?.metadata?.risk_free_rate ?? 0.038}
                                   r={5}
-                                  fill="#9333ea"
+                                  fill={frontier.riskFree}
                                   stroke="#fff"
                                   strokeWidth={2}
                                   xAxisId={0}
@@ -3515,7 +3330,7 @@ export const PortfolioOptimization = ({
                                     value="Rf"
                                     position="right"
                                     offset={8}
-                                    style={{ fontSize: 11, fontWeight: 600, fill: '#9333ea' }}
+                                    style={{ fontSize: 11, fontWeight: 600, fill: frontier.riskFree }}
                                   />
                                 </ReferenceDot>
                               </>
@@ -3531,18 +3346,15 @@ export const PortfolioOptimization = ({
                                   sharpe_ratio: tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio,
                                   type: 'current' as const
                                 }]}
-                                fill="#ef4444"
+                                fill={portfolioColors.current.fill}
                                 fillOpacity={1}
                                 shape={(props) => {
-                                  // Large red circle with white ring for maximum visibility
+                                  // Current portfolio: circle with white ring and a thin identity outline
                                   return (
                                     <g>
-                                      {/* Outer glow effect */}
-                                      <circle cx={props.cx} cy={props.cy} r={14} fill="#ef4444" fillOpacity={0.2} />
-                                      {/* Main circle */}
-                                      <circle cx={props.cx} cy={props.cy} r={10} fill="#ef4444" stroke="#fff" strokeWidth={3} />
-                                      {/* Inner dot */}
-                                      <circle cx={props.cx} cy={props.cy} r={4} fill="#fff" />
+                                      <circle cx={props.cx} cy={props.cy} r={12.5} fill="none" stroke={portfolioColors.current.color} strokeWidth={1.25} strokeOpacity={0.6} />
+                                      <circle cx={props.cx} cy={props.cy} r={9} fill={portfolioColors.current.fill} stroke="#fff" strokeWidth={2.5} />
+                                      <circle cx={props.cx} cy={props.cy} r={3} fill="#fff" />
                                     </g>
                                   );
                                 }}
@@ -3554,15 +3366,14 @@ export const PortfolioOptimization = ({
                               <Scatter
                                 name="Weights-Optimized Portfolio"
                                 data={[portfolioPointsWithJitter.find(p => p.type === 'weights_optimized')!]}
-                                fill="#3b82f6"
+                                fill={portfolioColors.weights.fill}
                                 fillOpacity={1}
                                 shape={(props) => {
-                                  // Blue diamond (rotated square)
+                                  // Weights-optimized: diamond with a thin identity outline
                                   const size = 10;
                                   return (
                                     <g>
-                                      {/* Outer glow */}
-                                      <circle cx={props.cx} cy={props.cy} r={14} fill="#3b82f6" fillOpacity={0.2} />
+                                      <circle cx={props.cx} cy={props.cy} r={13.5} fill="none" stroke={portfolioColors.weights.color} strokeWidth={1.25} strokeOpacity={0.6} />
                                       {/* Diamond shape */}
                                       <polygon
                                         points={[
@@ -3571,7 +3382,7 @@ export const PortfolioOptimization = ({
                                           `${props.cx},${props.cy + size}`,
                                           `${props.cx - size},${props.cy}`
                                         ].join(' ')}
-                                        fill="#3b82f6"
+                                        fill={portfolioColors.weights.fill}
                                         stroke="#fff"
                                         strokeWidth={2}
                                       />
@@ -3586,7 +3397,7 @@ export const PortfolioOptimization = ({
                               <Scatter
                                 name="Market-Optimized Portfolio"
                                 data={[portfolioPointsWithJitter.find(p => p.type === 'market_optimized')!]}
-                                fill="#22c55e"
+                                fill={portfolioColors.market.fill}
                                 fillOpacity={1}
                                 shape={(props) => {
                                   // 5-point star in green for market-optimized portfolio
@@ -3600,12 +3411,11 @@ export const PortfolioOptimization = ({
                                   }
                                   return (
                                     <g>
-                                      {/* Outer glow */}
-                                      <circle cx={props.cx} cy={props.cy} r={16} fill="#22c55e" fillOpacity={0.2} />
+                                      <circle cx={props.cx} cy={props.cy} r={15} fill="none" stroke={portfolioColors.market.color} strokeWidth={1.25} strokeOpacity={0.6} />
                                       {/* Star shape */}
                                       <polygon
                                         points={points.join(' ')}
-                                        fill="#22c55e"
+                                        fill={portfolioColors.market.fill}
                                         stroke="#fff"
                                         strokeWidth={2}
                                       />
@@ -3620,7 +3430,7 @@ export const PortfolioOptimization = ({
                               <Scatter
                                 name="Optimized Portfolio"
                                 data={[portfolioPointsWithJitter.find(p => p.type === 'optimized')!]}
-                                fill="#22c55e"
+                                fill={portfolioColors.market.fill}
                                 fillOpacity={1}
                                 shape={(props) => {
                                   const outerR = 12;
@@ -3633,10 +3443,10 @@ export const PortfolioOptimization = ({
                                   }
                                   return (
                                     <g>
-                                      <circle cx={props.cx} cy={props.cy} r={16} fill="#22c55e" fillOpacity={0.2} />
+                                      <circle cx={props.cx} cy={props.cy} r={15} fill="none" stroke={portfolioColors.market.color} strokeWidth={1.25} strokeOpacity={0.6} />
                                       <polygon
                                         points={points.join(' ')}
-                                        fill="#22c55e"
+                                        fill={portfolioColors.market.fill}
                                         stroke="#fff"
                                         strokeWidth={2}
                                       />
@@ -3665,155 +3475,87 @@ export const PortfolioOptimization = ({
                           </ComposedChart>
                         </ResponsiveContainer>
                     ) : (
-                      <div className="flex h-full items-center justify-center text-sm" style={{ color: chartTheme.text.secondary }}>
+                      <div className="flex h-full items-center justify-center text-[13px] text-muted-foreground">
                         <div className="text-center">
-                          <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                          <BarChart3 className="h-10 w-10 mx-auto mb-3 opacity-50" aria-hidden="true" />
                           <p>Run portfolio optimization to generate efficient frontier analysis.</p>
                           <p className="text-xs mt-2">Click the "Optimize" button in the Optimization tab to get started.</p>
                         </div>
                       </div>
                     )}
-                  </CardContent>
-                    
-                  {/* Legend and Results Summary - Outside CardContent */}
-                    {mvoResults && (efficientFrontier.length > 0 || randomPortfolios.length > 0) ? (
-                      <div className="px-6 pb-6 space-y-4">
-                      {/* Chart Legend */}
-                      <div className="flex flex-wrap gap-4 text-xs justify-center pt-2">
-                        {randomPortfolios.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#cbd5e1' }}></div>
-                            <span style={{ color: chartTheme.text.secondary }}>
-                              Random Portfolios ({randomPortfolios.length})
-                            </span>
-                          </div>
-                        )}
-                        {mvoResults.capital_market_line && mvoResults.capital_market_line.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <div className="w-3 h-0.5" style={{ background: '#9333ea', borderTop: '2px dashed #9333ea' }}></div>
-                            <span style={{ color: chartTheme.text.secondary }}>Capital Market Line (CML)</span>
-                          </div>
-                        )}
-                        {efficientFrontier.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded-full bg-muted-foreground"></div>
-                            <span style={{ color: chartTheme.text.secondary }}>
-                              Efficient Frontier
-                            </span>
-                          </div>
-                        )}
-                        {tripleOptimizationResults ? (
-                          <>
-                            <div className="flex items-center gap-2">
-                              <div className="w-4 h-4 rounded-full bg-loss border-2 border-white shadow"></div>
-                              <span style={{ color: chartTheme.text.secondary }}>Current Portfolio</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <div className="w-3 h-3 rotate-45" style={{ width: '12px', height: '12px', backgroundColor: '#3b82f6', border: '2px solid white' }}></div>
-                              <span style={{ color: chartTheme.text.secondary }}>Weights-Optimized</span>
-                            </div>
-                            {tripleOptimizationResults.market_optimized_portfolio && (
-                              <div className="flex items-center gap-2">
-                                <svg width="14" height="14" viewBox="0 0 16 16">
-                                  <polygon points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6" fill="#22c55e" stroke="#fff" strokeWidth="0.5"/>
-                                </svg>
-                                <span style={{ color: chartTheme.text.secondary }}>Market-Optimized</span>
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            {mvoResults.current_portfolio && (
-                              <div className="flex items-center gap-2">
-                                <div className="w-4 h-4 rounded-full bg-loss border-2 border-white shadow"></div>
-                                <span style={{ color: chartTheme.text.secondary }}>Current Portfolio</span>
-                              </div>
-                            )}
-                            {mvoResults.optimized_portfolio && (
-                              <div className="flex items-center gap-2">
-                                <div className="w-4 h-4 rotate-45 bg-warning border-2 border-white shadow"></div>
-                                <span style={{ color: chartTheme.text.secondary }}>Optimized Portfolio</span>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      
+                </div>
+              </ChartPanel>
+
+              {mvoResults && (efficientFrontier.length > 0 || randomPortfolios.length > 0) ? (
+                <section className="space-y-6 rounded-lg border bg-card p-4 shadow-card sm:p-5">
                       {/* Portfolio Comparison Table - Three Columns */}
                       {tripleOptimizationResults ? (
-                        <div className="mt-6 pt-6" style={{ borderTop: `1px solid ${chartTheme.border}` }}>
-                          <h5 className="font-semibold text-center mb-4" style={{ color: chartTheme.text.primary }}>
-                            Portfolio Comparison
-                          </h5>
+                        <div>
+                          <SectionHeader
+                            title="Portfolio Comparison"
+                            description="Current holdings versus the two optimized alternatives. Differences are shown against your current portfolio."
+                          />
                           
-                          <div className="overflow-x-auto rounded-md">
-                            <table className="w-full min-w-[640px] text-sm border-collapse">
+                          <div className="overflow-x-auto rounded-md border">
+                            <table className={`w-full min-w-[640px] text-[13px] border-collapse ${tripleOptimizationResults.optimization_metadata?.recommendation === 'current' ? '[&_tr>*:nth-child(2)]:bg-primary/5' : tripleOptimizationResults.optimization_metadata?.recommendation === 'weights' ? '[&_tr>*:nth-child(3)]:bg-primary/5' : tripleOptimizationResults.optimization_metadata?.recommendation === 'market' ? '[&_tr>*:nth-child(4)]:bg-primary/5' : ''}`}>
                               <thead>
-                                <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <th className="sticky left-0 z-10 bg-card text-left py-3 px-2 font-medium" style={{ color: chartTheme.text.secondary }}>Metric</th>
-                                  <th className="text-center py-3 px-2" style={{ 
-                                    borderLeft: tripleOptimizationResults.optimization_metadata?.recommendation === 'current' ? '3px solid #ef4444' : '1px solid ' + chartTheme.border
-                                  }}>
+                                <tr className="border-b bg-muted/40">
+                                  <th className="sticky left-0 z-10 bg-muted text-left py-2.5 px-3 text-xs font-medium text-muted-foreground">Metric</th>
+                                  <th className="text-center py-2.5 px-3 border-l">
                                     <div className="flex flex-col items-center gap-1">
-                                      <div className="w-3 h-3 rounded-full bg-loss border border-white shadow-sm"></div>
-                                      <span className="font-medium text-sm" style={{ color: chartTheme.text.primary }}>Current</span>
+                                      <SeriesMarker shape="circle" color={portfolioColors.current.fill} />
+                                      <span className="font-medium text-sm text-foreground">Current</span>
                                       {tripleOptimizationResults.optimization_metadata?.recommendation === 'current' && (
-                                        <span className="text-xs font-medium" style={{ color: '#ef4444' }}>Recommended</span>
+                                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Recommended</span>
                                       )}
                                     </div>
                                   </th>
-                                  <th className="text-center py-3 px-2" style={{ 
-                                    borderLeft: tripleOptimizationResults.optimization_metadata?.recommendation === 'weights' ? '3px solid #3b82f6' : '1px solid ' + chartTheme.border
-                                  }}>
+                                  <th className="text-center py-2.5 px-3 border-l">
                                     <div className="flex flex-col items-center gap-1">
-                                      <div className="w-3 h-3 rotate-45" style={{ width: '12px', height: '12px', backgroundColor: '#3b82f6', border: '2px solid white' }}></div>
-                                      <span className="font-medium text-sm" style={{ color: chartTheme.text.primary }}>Weights-Opt</span>
+                                      <SeriesMarker shape="diamond" color={portfolioColors.weights.fill} />
+                                      <span className="font-medium text-sm text-foreground">Weights-Opt</span>
                                       {tripleOptimizationResults.optimization_metadata?.recommendation === 'weights' && (
-                                        <span className="text-xs font-medium" style={{ color: '#3b82f6' }}>Recommended</span>
+                                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Recommended</span>
                                       )}
                                     </div>
                                   </th>
                                   {/* Market-Opt column - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <th className="text-center py-3 px-2" style={{ 
-                                      borderLeft: tripleOptimizationResults.optimization_metadata?.recommendation === 'market' ? '3px solid #22c55e' : '1px solid ' + chartTheme.border
-                                    }}>
-                                      <div className="flex flex-col items-center gap-1">
-                                        <svg width="14" height="14" viewBox="0 0 16 16">
-                                          <polygon points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6" fill="#22c55e" stroke="#fff" strokeWidth="0.5"/>
-                                        </svg>
-                                        <TooltipProvider>
+                                    <th className="text-center py-2.5 px-3 border-l">
+                                    <div className="flex flex-col items-center gap-1">
+                                      <SeriesMarker shape="star" color={portfolioColors.market.fill} />
+                                      <TooltipProvider>
                                           <Tooltip>
                                             <TooltipTrigger asChild>
-                                              <span className="font-medium text-sm cursor-help" style={{ color: chartTheme.text.primary }}>Market-Opt</span>
+                                              <span className="font-medium text-sm text-foreground cursor-help underline decoration-dotted underline-offset-4">Market-Opt</span>
                                             </TooltipTrigger>
                                             <TooltipContent>
                                               <p className="max-w-xs">Explores the entire market to find the best stocks and allocations, potentially replacing some of your current holdings for better risk-adjusted returns.</p>
                                             </TooltipContent>
                                           </Tooltip>
                                         </TooltipProvider>
-                                        {tripleOptimizationResults.optimization_metadata?.recommendation === 'market' && (
-                                          <span className="text-xs font-medium" style={{ color: '#22c55e' }}>Recommended</span>
-                                        )}
-                                      </div>
-                                    </th>
+                                      {tripleOptimizationResults.optimization_metadata?.recommendation === 'market' && (
+                                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Recommended</span>
+                                      )}
+                                    </div>
+                                  </th>
                                   )}
                                 </tr>
                               </thead>
                               <tbody>
                                 {/* Expected Return Row */}
-                                <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                <tr className="border-b">
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">
                                     Expected Return
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="tabular font-semibold text-foreground">
                                       {(tripleOptimizationResults.current_portfolio.metrics.expected_return * 100).toFixed(1)}%
                                     </span>
                                   </td>
-                                  <td className="text-center py-3 px-2">
+                                  <td className="text-center py-2.5 px-3 border-l">
                                     <div>
-                                      <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                      <span className="tabular font-semibold text-foreground">
                                         {(tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.expected_return * 100).toFixed(1)}%
                                       </span>
                                       {tripleOptimizationResults.comparison?.weights_vs_current && (
@@ -3825,9 +3567,9 @@ export const PortfolioOptimization = ({
                                   </td>
                                   {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
+                                    <td className="text-center py-2.5 px-3 border-l">
                                       <div>
-                                        <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                        <span className="tabular font-semibold text-foreground">
                                           {(tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.expected_return * 100).toFixed(1)}%
                                         </span>
                                         {tripleOptimizationResults.comparison?.market_vs_current && (
@@ -3840,18 +3582,18 @@ export const PortfolioOptimization = ({
                                   )}
                                 </tr>
                                 {/* Risk Row */}
-                                <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                <tr className="border-b">
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">
                                     Risk (Volatility)
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="tabular font-semibold text-foreground">
                                       {(tripleOptimizationResults.current_portfolio.metrics.risk * 100).toFixed(1)}%
                                     </span>
                                   </td>
-                                  <td className="text-center py-3 px-2">
+                                  <td className="text-center py-2.5 px-3 border-l">
                                     <div>
-                                      <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                      <span className="tabular font-semibold text-foreground">
                                         {(tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.risk * 100).toFixed(1)}%
                                       </span>
                                       {tripleOptimizationResults.comparison?.weights_vs_current && (
@@ -3863,9 +3605,9 @@ export const PortfolioOptimization = ({
                                   </td>
                                   {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
+                                    <td className="text-center py-2.5 px-3 border-l">
                                       <div>
-                                        <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                        <span className="tabular font-semibold text-foreground">
                                           {(tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.risk * 100).toFixed(1)}%
                                         </span>
                                         {tripleOptimizationResults.comparison?.market_vs_current && (
@@ -3878,18 +3620,18 @@ export const PortfolioOptimization = ({
                                   )}
                                 </tr>
                                 {/* Sharpe Ratio Row */}
-                                <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                <tr className="border-b">
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">
                                     Sharpe Ratio
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="tabular font-semibold text-foreground">
                                       {tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio.toFixed(2)}
                                     </span>
                                   </td>
-                                  <td className="text-center py-3 px-2">
+                                  <td className="text-center py-2.5 px-3 border-l">
                                     <div>
-                                      <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                      <span className="tabular font-semibold text-foreground">
                                         {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(2)}
                                       </span>
                                       {tripleOptimizationResults.comparison?.weights_vs_current && (
@@ -3901,9 +3643,9 @@ export const PortfolioOptimization = ({
                                   </td>
                                   {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
+                                    <td className="text-center py-2.5 px-3 border-l">
                                       <div>
-                                        <span className="tabular font-semibold" style={{ color: chartTheme.text.primary }}>
+                                        <span className="tabular font-semibold text-foreground">
                                           {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(2)}
                                         </span>
                                         {tripleOptimizationResults.comparison?.market_vs_current && (
@@ -3916,24 +3658,24 @@ export const PortfolioOptimization = ({
                                   )}
                                 </tr>
                                 {/* Tickers Row */}
-                                <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                <tr className="border-b">
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">
                                     Tickers
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="text-xs" style={{ color: chartTheme.text.secondary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="text-xs text-muted-foreground">
                                       {tripleOptimizationResults.current_portfolio.tickers.join(', ') || 'N/A'}
                                     </span>
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="text-xs" style={{ color: chartTheme.text.secondary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="text-xs text-muted-foreground">
                                       {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.tickers.join(', ') || 'N/A'}
                                     </span>
                                   </td>
                                   {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <span className="text-xs" style={{ color: chartTheme.text.secondary }}>
+                                    <td className="text-center py-2.5 px-3 border-l">
+                                      <span className="text-xs text-muted-foreground">
                                         {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.tickers.slice(0, 5).join(', ')}
                                         {(tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.tickers.length > 5) && '...'}
                                       </span>
@@ -3941,12 +3683,12 @@ export const PortfolioOptimization = ({
                                   )}
                                 </tr>
                                 {/* Top 3 Weights Row */}
-                                <tr className="border-b" style={{ borderColor: chartTheme.border }}>
-                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                <tr className="border-b">
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">
                                     Top 3 Weights
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="text-xs" style={{ color: chartTheme.text.secondary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="text-xs text-muted-foreground">
                                       {Object.entries(tripleOptimizationResults.current_portfolio.weights || {})
                                         .sort(([,a], [,b]) => (b as number) - (a as number))
                                         .slice(0, 3)
@@ -3954,8 +3696,8 @@ export const PortfolioOptimization = ({
                                         .join(', ') || 'Equal'}
                                     </span>
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span className="text-xs" style={{ color: chartTheme.text.secondary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <span className="text-xs text-muted-foreground">
                                       {Object.entries(tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.weights || {})
                                         .sort(([,a], [,b]) => (b as number) - (a as number))
                                         .slice(0, 3)
@@ -3965,8 +3707,8 @@ export const PortfolioOptimization = ({
                                   </td>
                                   {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <span className="text-xs" style={{ color: chartTheme.text.secondary }}>
+                                    <td className="text-center py-2.5 px-3 border-l">
+                                      <span className="text-xs text-muted-foreground">
                                         {Object.entries(tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.weights || {})
                                           .sort(([,a], [,b]) => (b as number) - (a as number))
                                           .slice(0, 3)
@@ -3978,17 +3720,17 @@ export const PortfolioOptimization = ({
                                 </tr>
                                 {/* Key Strengths Row */}
                                 <tr>
-                                  <td className="sticky left-0 z-10 bg-card py-3 px-2 font-medium" style={{ color: chartTheme.text.primary }}>
+                                  <td className="sticky left-0 z-10 bg-card py-2.5 px-3 font-medium text-foreground">
                                     Key Strengths
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div className="text-xs space-y-1" style={{ color: chartTheme.text.secondary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <div className="text-xs space-y-1 text-muted-foreground">
                                       <div>• Your actual holdings</div>
                                       <div>• Familiar stocks</div>
                                     </div>
                                   </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div className="text-xs space-y-1" style={{ color: chartTheme.text.secondary }}>
+                                  <td className="text-center py-2.5 px-3 border-l">
+                                    <div className="text-xs space-y-1 text-muted-foreground">
                                       {tripleOptimizationResults.comparison.weights_vs_current.risk_difference < 0 && (
                                         <div>• Lower risk</div>
                                       )}
@@ -4001,8 +3743,8 @@ export const PortfolioOptimization = ({
                                   </td>
                                   {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
                                   {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <div className="text-xs space-y-1" style={{ color: chartTheme.text.secondary }}>
+                                    <td className="text-center py-2.5 px-3 border-l">
+                                      <div className="text-xs space-y-1 text-muted-foreground">
                                         {tripleOptimizationResults.comparison.market_vs_current && tripleOptimizationResults.comparison.market_vs_current.return_difference > 0 && (
                                           <div>• Higher return</div>
                                         )}
@@ -4020,7 +3762,7 @@ export const PortfolioOptimization = ({
                           </div>
 
                           {/* Choose your portfolio - same three options and handlers as before */}
-                          <div className="mt-6 rounded-lg border bg-card p-4">
+                          <div className="rounded-lg border bg-muted/30 p-4">
                             <SectionHeader
                               title="Choose your portfolio"
                               description="Your choice unlocks the Recommendations tab and is carried into the stress test."
@@ -4028,14 +3770,10 @@ export const PortfolioOptimization = ({
                             />
                             <div className={`grid gap-3 ${tripleOptimizationResults.market_optimized_portfolio ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} role="radiogroup" aria-label="Choose your portfolio">
                               {([
-                                { key: 'current', label: 'Current', marker: <span className="h-3 w-3 rounded-full bg-[#ef4444]" /> },
-                                { key: 'weights', label: 'Weights-Opt', marker: <span className="h-3 w-3 rotate-45 bg-[#3b82f6]" /> },
+                                { key: 'current', label: 'Current', marker: <SeriesMarker shape="circle" color={portfolioColors.current.fill} size={14} /> },
+                                { key: 'weights', label: 'Weights-Opt', marker: <SeriesMarker shape="diamond" color={portfolioColors.weights.fill} size={14} /> },
                                 ...(tripleOptimizationResults.market_optimized_portfolio
-                                  ? [{ key: 'market', label: 'Market-Opt', marker: (
-                                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                                        <polygon points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6" fill="#22c55e" />
-                                      </svg>
-                                    ) }]
+                                  ? [{ key: 'market', label: 'Market-Opt', marker: <SeriesMarker shape="star" color={portfolioColors.market.fill} size={15} /> }]
                                   : []),
                               ] as { key: 'current' | 'weights' | 'market'; label: string; marker: React.ReactNode }[]).map(option => {
                                 const isSelected = selectedPortfolio === option.key;
@@ -4066,38 +3804,32 @@ export const PortfolioOptimization = ({
                         </div>
                       ) : mvoResults?.optimized_portfolio ? (
                         // Fallback to old two-column table for backward compatibility
-                        <div className="mt-6 pt-6" style={{ borderTop: `1px solid ${chartTheme.border}` }}>
-                          <h5 className="font-semibold text-center mb-4" style={{ color: chartTheme.text.primary }}>
-                            Portfolio Comparison
-                          </h5>
+                        <div>
+                          <SectionHeader
+                            title="Portfolio Comparison"
+                            description="Current holdings versus the two optimized alternatives. Differences are shown against your current portfolio."
+                          />
                           
                           {/* Data Quality Warning */}
                           {dualOptimizationResults?.comparison?.current_metrics_unreliable && (
-                            <div className="mb-4 p-3 rounded-lg bg-muted/40 border border-warning/30">
-                              <div className="flex items-start gap-2">
-                                <svg className="w-5 h-5 text-warning mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                  <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                                </svg>
-                                <div className="flex-1">
-                                  <div className="font-semibold text-warning mb-1">Data Quality Notice</div>
-                                  <div className="text-sm text-warning space-y-1">
-                                    {dualOptimizationResults.comparison.reliability_reasons?.map((reason: string, idx: number) => (
-                                      <div key={idx}>• {reason}</div>
-                                    ))}
-                                    {dualOptimizationResults.comparison.comparison_notes?.map((note: string, idx: number) => (
-                                      <div key={idx} className="mt-2 text-xs italic">{note}</div>
-                                    ))}
-                                  </div>
-                                </div>
+                            <InlineAlert tone="warning" title="Data Quality Notice" className="mb-4">
+                              <div className="space-y-1">
+                                {dualOptimizationResults.comparison.reliability_reasons?.map((reason: string, idx: number) => (
+                                  <div key={idx}>• {reason}</div>
+                                ))}
+                                {dualOptimizationResults.comparison.comparison_notes?.map((note: string, idx: number) => (
+                                  <div key={idx} className="mt-2 text-xs italic">{note}</div>
+                                ))}
                               </div>
-                            </div>
+                            </InlineAlert>
                           )}
                           
                           {/* Interpretation Guide */}
                           {dualOptimizationResults?.comparison && (
-                            <div className="mt-4 p-3 rounded-lg bg-muted/40 border border-border">
-                              <div className="text-xs space-y-2" style={{ color: chartTheme.text.secondary }}>
-                                <div className="font-semibold mb-2" style={{ color: chartTheme.text.primary }}>Understanding This Comparison:</div>
+                            <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+                              <div className="font-semibold text-[13px] mb-2 text-foreground">Understanding This Comparison:</div>
+                              <Expandable>
+                              <div className="text-[13px] space-y-2 text-muted-foreground">
                                 <div>• <strong>Expected Return:</strong> Annualized return based on historical data. Higher is generally better, but unrealistic values (&gt;50%) may indicate data quality issues.</div>
                                 <div>• <strong>Risk (Volatility):</strong> Standard deviation of returns. Lower is generally better for the same return level.</div>
                                 <div>• <strong>Sharpe Ratio:</strong> Risk-adjusted return. Values &gt;1 are good, &gt;2 are excellent, &gt;3 are rare. If current portfolio shows &gt;3, metrics may be unreliable.</div>
@@ -4108,12 +3840,13 @@ export const PortfolioOptimization = ({
                                   </div>
                                 )}
                               </div>
+                              </Expandable>
                             </div>
                           )}
                           
                           {/* Sharpe Ratio Insight Box */}
                           {dualOptimizationResults?.comparison && (
-                            <div className="mt-4 p-3 rounded-lg bg-muted/40 border border-primary/30">
+                            <div className="mt-4 rounded-lg border p-3">
                               {(() => {
                                 const currentSharpe = dualOptimizationResults.current_portfolio?.metrics?.sharpe_ratio ?? 0;
                                 const optimizedSharpe = mvoResults.optimized_portfolio.metrics?.sharpe_ratio ?? 0;
@@ -4137,17 +3870,17 @@ export const PortfolioOptimization = ({
                                       <span className="text-xs text-muted-foreground">Higher = Better</span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-loss/30 bg-loss/5">
-                                        <span className="text-xs text-loss">Current</span>
+                                      <div className="flex-1 flex items-center justify-between px-2.5 py-1.5 rounded-md border bg-card">
+                                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><SeriesMarker shape="circle" color={portfolioColors.current.fill} size={10} />Current</span>
                                         <div className="flex items-center gap-1.5">
-                                          <span className="font-bold text-loss">{currentSharpe.toFixed(2)}</span>
+                                          <span className="tabular font-semibold text-foreground">{currentSharpe.toFixed(2)}</span>
                                           <span className={`text-xs px-1.5 py-0.5 rounded ${currentLevel.bg} ${currentLevel.color}`}>{currentLevel.label}</span>
                                         </div>
                                       </div>
-                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-gain/30 bg-gain/5">
-                                        <span className="text-xs text-gain">Optimized</span>
+                                      <div className="flex-1 flex items-center justify-between px-2.5 py-1.5 rounded-md border bg-card">
+                                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><SeriesMarker shape="star" color={portfolioColors.market.fill} size={11} />Optimized</span>
                                         <div className="flex items-center gap-1.5">
-                                          <span className="font-bold text-gain">{optimizedSharpe.toFixed(2)}</span>
+                                          <span className="tabular font-semibold text-foreground">{optimizedSharpe.toFixed(2)}</span>
                                           <span className={`text-xs px-1.5 py-0.5 rounded ${optimizedLevel.bg} ${optimizedLevel.color}`}>{optimizedLevel.label}</span>
                                         </div>
                                       </div>
@@ -4191,45 +3924,44 @@ export const PortfolioOptimization = ({
                         </div>
                       ) : null}
                       
-                      {/* Optimized Portfolio Allocations - GREEN */}
+                      {/* Optimized Portfolio Allocations */}
                       {mvoResults?.optimized_portfolio?.weights && Object.keys(mvoResults.optimized_portfolio.weights).length > 0 && (
-                        <div className="space-y-4 mt-6 pt-6" style={{ borderTop: `1px solid ${chartTheme.border}` }}>
-                          <h5 className="font-semibold flex items-center gap-2" style={{ color: chartTheme.text.primary }}>
-                            <svg width="16" height="16" viewBox="0 0 16 16">
-                              <polygon points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6" fill="#22c55e" stroke="#fff" strokeWidth="1"/>
-                            </svg>
-                            Optimized Portfolio Allocations
-                          </h5>
+                        <div className="space-y-3 border-t pt-6">
+                          <SectionHeader
+                            icon={<SeriesMarker shape="star" color={portfolioColors.market.fill} size={16} />}
+                            title="Optimized Portfolio Allocations"
+                            description="Largest positions of the market-optimized portfolio, with the amount each represents of your capital."
+                            className="mb-1"
+                          />
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {Object.entries(mvoResults.optimized_portfolio.weights)
                               .sort(([,a], [,b]) => (b as number) - (a as number))
                               .slice(0, 6)
                               .map(([ticker, weight], index) => (
-                                <div key={ticker} className="flex items-center justify-between p-3 border rounded-lg bg-muted/40 border-gain/30">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-gain/10 rounded-full flex items-center justify-center">
-                                  <span className="text-sm font-medium text-gain">{index + 1}</span>
+                                <div key={ticker} className="rounded-lg border bg-card p-3">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                      <span className="tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">{index + 1}</span>
+                                      <div className="min-w-0">
+                                        <div className="truncate font-medium text-foreground">{ticker}</div>
+                                        <div className="text-xs text-muted-foreground">Market Selection</div>
+                                      </div>
+                                    </div>
+                                    <div className="text-right">
+                                      <div className="tabular font-semibold text-foreground">{((weight as number) * 100).toFixed(1)}%</div>
+                                      <div className="tabular text-xs text-muted-foreground">{formatSEK((weight as number) * capital)}</div>
+                                    </div>
+                                  </div>
+                                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                                    <div className="h-full rounded-full" style={{ width: `${Math.min(100, (weight as number) * 100)}%`, background: portfolioColors.market.fill }} />
+                                  </div>
                                 </div>
-                                <div>
-                                      <div className="font-medium text-gain">{ticker}</div>
-                                      <div className="text-xs text-gain">Market Selection</div>
-                                </div>
-                              </div>
-                              <div className="text-right">
-                                    <div className="font-semibold text-gain">{((weight as number) * 100).toFixed(1)}%</div>
-                                    <div className="text-xs text-gain">
-                                      {((weight as number) * capital).toLocaleString()} SEK
-                                </div>
-                              </div>
-                            </div>
                           ))}
                           </div>
                         </div>
                       )}
-                      </div>
-                    ) : null}
-              </Card>
-              </div>
+                </section>
+              ) : null}
             </TabsContent>
 
             {/* Recommendations Tab */}
