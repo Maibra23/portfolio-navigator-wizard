@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { formatSEK } from "@/lib/format";
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
@@ -3917,8 +3918,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         Example:
                                       </strong>{" "}
                                       {p5 < 0
-                                        ? `If your portfolio is ${capital.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${Math.round(capital * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more over the period.`
-                                        : `If your portfolio is ${capital.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
+                                        ? `If your portfolio is ${formatSEK(capital)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(capital * Math.abs(p5)))} or more over the period.`
+                                        : `If your portfolio is ${formatSEK(capital)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                                     </p>
                                   </div>
                                 </CollapsibleContent>
@@ -4714,9 +4715,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                               </div>
                               <div className="text-2xl font-bold text-info">
                                 {hypotheticalResults.capital_at_risk
-                                  ? hypotheticalResults.capital_at_risk.toLocaleString()
-                                  : "N/A"}{" "}
-                                SEK
+                                  ? formatSEK(hypotheticalResults.capital_at_risk)
+                                  : "N/A"}
                               </div>
                             </div>
                             <div className="p-4 rounded-lg bg-warning/10 border border-warning/30 min-w-0">
@@ -4907,8 +4907,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           const cap = 500000;
                                           const isLoss = p5 < 0;
                                           return isLoss
-                                            ? `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
-                                            : `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`;
+                                            ? `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
+                                            : `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`;
                                         })()}
                                       </p>
                                     </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { formatSEK } from "@/lib/format";
 import { toast } from "sonner";
 import { useDebounce } from "@/hooks/useDebounce";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -198,7 +199,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
       <div className="space-y-0.5">
         <p className="font-semibold text-xs">{data.displayName}</p>
         <p className="text-[10px] text-muted-foreground">
-          {data.annualTax.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK · {data.effectiveRate.toFixed(2)}%
+          {formatSEK(data.annualTax)} · {data.effectiveRate.toFixed(2)}%
         </p>
       </div>
     );
@@ -325,7 +326,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
             Tax-Free Investing
           </p>
           <p className="text-xs text-muted-foreground">
-            With your capital of {capital.toLocaleString("sv-SE")} SEK and tax
+            With your capital of {formatSEK(capital)} and tax
             year {taxYear}, you're below the tax-free level for ISK/KF accounts.
             This means <strong>zero tax</strong> on your investments!
           </p>
@@ -358,7 +359,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
               <p className="mb-2">
                 This chart compares the estimated annual tax you would pay under
                 each account type, based on your capital of{" "}
-                {capital.toLocaleString("sv-SE")} SEK and tax year {taxYear}.
+                {formatSEK(capital)} and tax year {taxYear}.
               </p>
               <p className="font-semibold mb-1">Calculation Methods:</p>
               <ul className="space-y-1 list-disc ml-4">
@@ -376,7 +377,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
           </UITooltip>
         </CardTitle>
         <p className="text-xs text-muted-foreground mt-1">
-          Based on your capital of {capital.toLocaleString("sv-SE")} SEK and tax
+          Based on your capital of {formatSEK(capital)} and tax
           year {taxYear}
         </p>
       </CardHeader>

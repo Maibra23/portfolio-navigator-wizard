@@ -173,7 +173,7 @@ export const WelcomeStep = ({
             <ul className="space-y-1.5 text-sm md:text-base text-muted-foreground">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" aria-hidden />
-                How much you want to invest (minimum 1,000 SEK)
+                How much you want to invest (minimum 1 000 SEK)
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" aria-hidden />

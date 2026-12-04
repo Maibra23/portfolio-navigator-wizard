@@ -1,4 +1,5 @@
 import React from "react";
+import { formatSEK } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shield, TrendingUp, Info } from "lucide-react";
 import {
@@ -58,7 +59,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
               <p className="text-xs mb-1">
                 ISK/KF: first portion of capital is exempt; only the amount
                 above the level is subject to schablonbeskattning. 2025: 150,000
-                SEK; 2026: 300,000 SEK.
+                SEK; 2026: 300 000 SEK.
               </p>
             </TooltipContent>
           </Tooltip>
@@ -127,7 +128,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
               {taxFreePercentage.toFixed(1)}% of your capital
             </p>
             <p className="text-[10px] text-muted-foreground mt-1">
-              Up to {taxFreeLevel.toLocaleString("sv-SE")} SEK limit
+              Up to {formatSEK(taxFreeLevel)} limit
             </p>
           </div>
 
@@ -175,9 +176,9 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
                   Your entire portfolio is tax-free!
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Since your capital ({capital.toLocaleString("sv-SE")} SEK) is
+                  Since your capital ({formatSEK(capital)}) is
                   below the {taxYear} tax-free level (
-                  {taxFreeLevel.toLocaleString("sv-SE")} SEK), you won't pay any
+                  {formatSEK(taxFreeLevel)}), you won't pay any
                   tax on this {accountType} account. This is a great opportunity
                   for tax-free growth!
                 </p>
@@ -195,8 +196,8 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
                   2026 Tax-Free Level Increase
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  In 2026, the tax-free level increases to 300,000 SEK. With
-                  your current capital of {capital.toLocaleString("sv-SE")} SEK,
+                  In 2026, the tax-free level increases to 300 000 SEK. With
+                  your current capital of {formatSEK(capital)},
                   switching to tax year 2026 could
                   {capital <= 300000
                     ? " eliminate"
@@ -219,7 +220,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
                 <p className="text-xs text-muted-foreground">
                   Only the{" "}
                   <strong className="text-destructive">
-                    {taxableAmount.toLocaleString("sv-SE")} SEK
+                    {formatSEK(taxableAmount)}
                   </strong>{" "}
                   above the tax-free level is used to calculate your annual tax.
                   The formula: Taxable amount × Schablonränta × 30%.

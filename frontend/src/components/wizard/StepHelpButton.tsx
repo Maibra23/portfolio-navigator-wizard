@@ -19,7 +19,7 @@ const STEP_HELP: Record<
     points: [
       "This wizard guides you from risk assessment to a ready-to-use portfolio.",
       "Your progress is saved automatically so you can leave and come back.",
-      "You'll need: investment amount (min 1,000 SEK), your risk comfort, and investment horizon.",
+      "You'll need: investment amount (min 1 000 SEK), your risk comfort, and investment horizon.",
     ],
   },
   risk: {
@@ -33,7 +33,7 @@ const STEP_HELP: Record<
   capital: {
     title: "Capital Input",
     points: [
-      "Enter how much you plan to invest (in SEK). Minimum is 1,000 SEK.",
+      "Enter how much you plan to invest (in SEK). Minimum is 1 000 SEK.",
       "This amount is used to size your portfolio and for tax estimates later.",
     ],
   },

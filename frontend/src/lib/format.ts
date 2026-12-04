@@ -1,9 +1,10 @@
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-/** sv-SE grouping with a " SEK" suffix; 0 decimals at or above 1 000, otherwise 2. */
+/** sv-SE grouping with a " SEK" suffix ("50 000 SEK"). Whole kronor, except amounts under
+ *  100 SEK that have a fractional part (e.g. courtage "39,50 SEK"). */
 export function formatSEK(n: number | null | undefined): string {
   if (!isNum(n)) return '—';
-  const decimals = Math.abs(n) >= 1000 ? 0 : 2;
+  const decimals = Math.abs(n) >= 100 || Number.isInteger(n) ? 0 : 2;
   const s = new Intl.NumberFormat('sv-SE', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,

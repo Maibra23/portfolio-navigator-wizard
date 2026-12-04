@@ -1,4 +1,5 @@
 import React from "react";
+import { formatSEK } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Tooltip,
@@ -57,11 +58,7 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
             <div>
               <div className="text-sm text-muted-foreground">Setup Cost</div>
               <div className="font-medium">
-                {(transactionCosts.setupCost || 0).toLocaleString("sv-SE", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}{" "}
-                SEK
+                {formatSEK(transactionCosts.setupCost || 0)}
               </div>
             </div>
           </div>
@@ -101,7 +98,7 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
               <p className="text-xs">
                 You have 4 holdings and choose Medium class. Setup cost is the
                 total fee for placing 4 buy orders when you first invest (e.g.
-                500,000 SEK across 4 stocks might give a one-time setup of a few
+                500 000 SEK across 4 stocks might give a one-time setup of a few
                 hundred SEK, depending on the broker&apos;s per-order rules).
                 This one-time cost is included in the 5-year projection as a
                 drag in year 1.

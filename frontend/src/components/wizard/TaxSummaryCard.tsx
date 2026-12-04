@@ -1,4 +1,5 @@
 import React from "react";
+import { formatSEK } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Tooltip,
@@ -57,11 +58,7 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
             Your annual tax:
           </span>
           <span className="font-semibold text-lg">
-            {(taxCalculation.annualTax || 0).toLocaleString("sv-SE", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}{" "}
-            SEK
+            {formatSEK(taxCalculation.annualTax || 0)}
           </span>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -141,7 +138,7 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
                     </Tooltip>
                   </div>
                   <div className="font-medium">
-                    {taxCalculation.capitalUnderlag.toLocaleString("sv-SE")} SEK
+                    {formatSEK(taxCalculation.capitalUnderlag)}
                   </div>
                 </div>
               )}
@@ -161,13 +158,13 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-xs">
                         Amount of capital not subject to tax (ISK/KF). 2025:
-                        150,000 SEK; 2026: 300,000 SEK. Only the part above this
+                        150 000 SEK; 2026: 300 000 SEK. Only the part above this
                         is taxed.
                       </TooltipContent>
                     </Tooltip>
                   </div>
                   <div className="font-medium">
-                    {taxCalculation.taxFreeLevel.toLocaleString("sv-SE")} SEK
+                    {formatSEK(taxCalculation.taxFreeLevel)}
                   </div>
                 </div>
               )}
@@ -190,11 +187,7 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
                 </Tooltip>
               </div>
               <div className="font-medium text-lg">
-                {(taxCalculation.annualTax || 0).toLocaleString("sv-SE", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}{" "}
-                SEK
+                {formatSEK(taxCalculation.annualTax || 0)}
               </div>
             </div>
             <div>
@@ -234,8 +227,8 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
               if (marginal <= 0) return null;
               return (
                 <div className="pt-3 border-t text-xs text-muted-foreground">
-                  Adding {MARGINAL_CAPITAL.toLocaleString("sv-SE")} SEK would
-                  add approximately {marginal.toLocaleString("sv-SE")} SEK in
+                  Adding {formatSEK(MARGINAL_CAPITAL)} would
+                  add approximately {formatSEK(marginal)} in
                   annual tax ({taxCalculation.accountType} schablon).
                 </div>
               );
@@ -274,8 +267,8 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
               </p>
               <p className="font-semibold mb-1">Example</p>
               <p className="text-xs">
-                You have 500,000 SEK in an ISK and tax year 2026 (tax-free level
-                300,000 SEK). Your tax base is 500,000 SEK; the part above
+                You have 500 000 SEK in an ISK and tax year 2026 (tax-free level
+                300 000 SEK). Your tax base is 500 000 SEK; the part above
                 300,000 is taxed at the imputed rate. Your annual tax and
                 effective rate reflect that. In an AF account, tax would be on
                 realized gains and dividends instead.

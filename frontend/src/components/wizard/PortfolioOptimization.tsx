@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { formatSEK } from "@/lib/format";
 import React, {
   useState,
   useEffect,
@@ -3305,7 +3306,7 @@ export const PortfolioOptimization = ({
         <StepCardHeader
           icon={<StepHeaderIcon icon={BarChart3} size="md" />}
           title="Portfolio Optimization"
-          subtitle={`Optimize your ${capital ? capital.toLocaleString() : "0"} SEK portfolio for better risk-return balance`}
+          subtitle={`Optimize your ${formatSEK(capital || 0)} portfolio for better risk-return balance`}
           metadata={
             <>
               <Shield className="h-4 w-4 text-muted-foreground" />
@@ -3425,13 +3426,7 @@ export const PortfolioOptimization = ({
                                 {stock.allocation}%
                               </div>
                               <div className="text-xs text-muted-foreground">
-                                {capital
-                                  ? (
-                                      (stock.allocation / 100) *
-                                      capital
-                                    ).toLocaleString()
-                                  : "0"}{" "}
-                                SEK
+                                {formatSEK(capital ? (stock.allocation / 100) * capital : 0)}
                               </div>
                             </div>
                           </div>
@@ -6637,10 +6632,7 @@ export const PortfolioOptimization = ({
                                         {((weight as number) * 100).toFixed(1)}%
                                       </div>
                                       <div className="text-xs text-gain">
-                                        {(
-                                          (weight as number) * capital
-                                        ).toLocaleString()}{" "}
-                                        SEK
+                                        {formatSEK((weight as number) * capital)}
                                       </div>
                                     </div>
                                   </div>
@@ -7460,7 +7452,7 @@ export const PortfolioOptimization = ({
                                   Same definitions as in the Example below: 5th
                                   = worst 5% of outcomes, 50th = median, 95th =
                                   best 5%. Expand &quot;How to read this&quot;
-                                  for the 500,000 SEK example for each
+                                  for the 500 000 SEK example for each
                                   portfolio.
                                 </p>
                               </>
@@ -7986,7 +7978,7 @@ export const PortfolioOptimization = ({
                                       <strong className="text-foreground">
                                         Example:
                                       </strong>{" "}
-                                      Using 500,000 SEK and the 5th percentile
+                                      Using 500 000 SEK and the 5th percentile
                                       (worst 5% of outcomes) for each portfolio:
                                     </p>
                                     {tripleOptimizationResults &&
@@ -8042,7 +8034,7 @@ export const PortfolioOptimization = ({
                                             return (
                                               <p>
                                                 {isLoss
-                                                  ? `With 5th percentile ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
+                                                  ? `With 5th percentile ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
                                                   : `With 5th percentile ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                                               </p>
                                             );
@@ -8057,7 +8049,7 @@ export const PortfolioOptimization = ({
                                                       {label}:
                                                     </strong>{" "}
                                                     {isLoss
-                                                      ? `5th percentile ${(p5 * 100).toFixed(1)}%. In about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
+                                                      ? `5th percentile ${(p5 * 100).toFixed(1)}%. In about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
                                                       : `5th percentile ${(p5 * 100).toFixed(1)}%. In the worst 5% of outcomes you would still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                                                   </li>
                                                 );
@@ -8074,8 +8066,8 @@ export const PortfolioOptimization = ({
                                           return (
                                             <p>
                                               {isLoss
-                                                ? `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
-                                                : `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
+                                                ? `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
+                                                : `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                                             </p>
                                           );
                                         })()}
