@@ -64,6 +64,8 @@ import { Reorder } from "framer-motion";
 import { colors, bgColors, borderColors, getValueColor } from "@/utils/semanticColors";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 import { StickyNav } from "@/components/ui/sticky-nav";
+import { StatCard } from "@/components/app/StatCard";
+import { Expandable } from "@/components/app/Expandable";
 
 interface StockSelectionProps {
   onNext: () => void;
@@ -2728,50 +2730,44 @@ export const StockSelection = ({
                       <CardContent className="pt-0">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {/* Expected Return */}
-                          <div className="relative overflow-hidden rounded-lg bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-16 h-16 bg-gain/20 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-1.5 mb-1.5">
-                                <TrendingUp className="h-4 w-4 text-gain" />
-                                <span className="text-xs font-medium text-gain flex items-center gap-1">
-                                  Expected Return
-                                  <FinanceTooltip term="expected_return" />
-                                </span>
-                              </div>
-                              <div className="text-2xl font-bold text-gain mb-0.5">
-                                {(customPortfolio.return * 100).toFixed(1)}%
-                              </div>
-                              <div className="text-xs text-gain">
-                                Annualized projection
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label={
+                              <span className="inline-flex items-center gap-1">
+                                Expected Return
+                                <FinanceTooltip term="expected_return" />
+                              </span>
+                            }
+                            icon={<TrendingUp aria-hidden="true" />}
+                            tone={
+                              customPortfolio.return > 0
+                                ? "gain"
+                                : customPortfolio.return < 0
+                                  ? "loss"
+                                  : "default"
+                            }
+                            value={`${(customPortfolio.return * 100).toFixed(1)}%`}
+                            caption="Annualized projection"
+                          />
 
                           {/* Risk Level */}
-                          <div className="relative overflow-hidden rounded-lg bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-16 h-16 bg-warning/20 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-1.5 mb-1.5">
-                                <Shield className="h-4 w-4 text-warning" />
-                                <span className="text-xs font-medium text-warning flex items-center gap-1">
-                                  Risk (Volatility)
-                                  <FinanceTooltip term="volatility" />
-                                </span>
-                              </div>
-                              <div className="text-2xl font-bold text-warning mb-0.5">
-                                {(customPortfolio.risk * 100).toFixed(1)}%
-                              </div>
-                              <div className="text-xs text-warning">
-                                Volatility measure
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label={
+                              <span className="inline-flex items-center gap-1">
+                                Risk (Volatility)
+                                <FinanceTooltip term="volatility" />
+                              </span>
+                            }
+                            icon={<Shield aria-hidden="true" />}
+                            value={`${(customPortfolio.risk * 100).toFixed(1)}%`}
+                            caption="Volatility measure"
+                          />
                         </div>
                       </CardContent>
                     </Card>
 
                     {/* Educational Info - Compact */}
                     <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
+                      <Expandable collapsedHeight={44}>
                       <div className="text-xs text-muted-foreground space-y-2">
                         <div className="flex items-start gap-2">
                           <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
@@ -2804,6 +2800,7 @@ export const StockSelection = ({
                           </div>
                         </div>
                       </div>
+                      </Expandable>
                     </div>
                   </div>
                 ) : (
@@ -2832,15 +2829,15 @@ export const StockSelection = ({
               </div>
 
               {isLoadingRecommendations ? (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <PortfolioCardSkeleton />
-                  <PortfolioCardSkeleton />
-                  <PortfolioCardSkeleton />
+                <div className="flex flex-wrap justify-center gap-4">
+                  <div className="w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]"><PortfolioCardSkeleton /></div>
+                  <div className="w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]"><PortfolioCardSkeleton /></div>
+                  <div className="w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]"><PortfolioCardSkeleton /></div>
                 </div>
               ) : (
                 <div
                   ref={recommendationsGridRef}
-                  className="grid grid-cols-1 md:grid-cols-3 gap-4"
+                  className="flex flex-wrap items-stretch justify-center gap-4"
                 >
                   {(dynamicRecommendations.length > 0
                     ? dynamicRecommendations
@@ -2848,10 +2845,10 @@ export const StockSelection = ({
                   ).map((recommendation, index) => (
                     <Card
                       key={index}
-                      className={`relative overflow-hidden transition-all duration-200 cursor-pointer ${
+                      className={`relative flex flex-col overflow-hidden bg-card cursor-pointer transition-colors w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)] ${
                         selectedPortfolioIndex === index
-                          ? "ring-2 ring-primary shadow-lg scale-105"
-                          : "hover:shadow-md"
+                          ? "border-primary ring-2 ring-primary/20"
+                          : "border-border hover:border-primary/40"
                       }`}
                       onClick={() =>
                         acceptRecommendation(recommendation, index)
@@ -2864,7 +2861,7 @@ export const StockSelection = ({
                           </CardTitle>
                           <div className="flex shrink-0 items-center gap-1.5">
                             {selectedPortfolioIndex === index && (
-                              <Badge className="bg-gain text-gain-foreground text-xs hover:bg-gain">
+                              <Badge className="bg-primary text-primary-foreground text-xs hover:bg-primary">
                                 <CheckCircle className="h-3 w-3 mr-1" />
                                 Selected
                               </Badge>
@@ -2881,31 +2878,39 @@ export const StockSelection = ({
                           {recommendation.description}
                         </p>
                       </CardHeader>
-                      <CardContent className="space-y-3 pt-0">
-                        <div className="grid grid-cols-2 gap-3 text-xs">
+                      <CardContent className="flex flex-1 flex-col space-y-3 pt-0">
+                        <dl className="grid grid-cols-2 gap-3">
                           <div>
-                            <div className="text-muted-foreground mb-0.5">
+                            <dt className="text-xs text-muted-foreground mb-0.5">
                               Expected Return
-                            </div>
-                            <div className="font-semibold text-gain">
+                            </dt>
+                            <dd
+                              className={`tabular text-lg font-semibold leading-tight ${
+                                recommendation.expectedReturn > 0
+                                  ? "text-gain"
+                                  : recommendation.expectedReturn < 0
+                                    ? "text-loss"
+                                    : "text-foreground"
+                              }`}
+                            >
                               {(recommendation.expectedReturn * 100).toFixed(1)}
                               %
-                            </div>
+                            </dd>
                           </div>
                           <div>
-                            <div className="text-muted-foreground mb-0.5">
+                            <dt className="text-xs text-muted-foreground mb-0.5">
                               Risk Level
-                            </div>
-                            <div className="font-semibold text-warning">
+                            </dt>
+                            <dd className="tabular text-lg font-semibold leading-tight text-foreground">
                               {(recommendation.risk * 100).toFixed(1)}%
-                            </div>
+                            </dd>
                           </div>
-                        </div>
+                        </dl>
 
                         <div>
                           <div className="flex justify-between text-xs mb-1">
-                            <span>Diversification Score</span>
-                            <span>{recommendation.diversificationScore}%</span>
+                            <span className="text-muted-foreground">Diversification Score</span>
+                            <span className="tabular font-medium text-foreground">{recommendation.diversificationScore}%</span>
                           </div>
                           <Progress
                             value={recommendation.diversificationScore}
@@ -2919,45 +2924,48 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Total Allocation:
                             </span>
-                            <span className="font-medium">100%</span>
+                            <span className="tabular font-medium text-foreground">100%</span>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">
                               Number of Assets:
                             </span>
-                            <span className="font-medium">
+                            <span className="tabular font-medium text-foreground">
                               {recommendation.allocations.length}
                             </span>
                           </div>
                         </div>
 
-                        <div className="space-y-1.5 pt-1 border-t border-border/30">
-                          <div className="text-xs font-medium mb-1">
+                        <div className="border-t border-border pt-2">
+                          <div className="text-xs font-medium text-foreground mb-1.5">
                             Allocations:
                           </div>
-                          {recommendation.allocations
-                            .slice(0, 3)
-                            .map((allocation, idx) => (
-                              <div
-                                key={idx}
-                                className="flex justify-between text-xs"
-                              >
-                                <span className="text-muted-foreground">
-                                  {allocation.symbol}
-                                </span>
-                                <span className="font-medium">
-                                  {allocation.allocation}%
-                                </span>
-                              </div>
-                            ))}
+                          <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+                            {recommendation.allocations
+                              .slice(0, 3)
+                              .map((allocation, idx) => (
+                                <li
+                                  key={idx}
+                                  className="flex justify-between gap-2 text-xs"
+                                >
+                                  <span className="text-muted-foreground truncate">
+                                    {allocation.symbol}
+                                  </span>
+                                  <span className="tabular font-medium text-foreground">
+                                    {allocation.allocation}%
+                                  </span>
+                                </li>
+                              ))}
+                          </ul>
                           {recommendation.allocations.length > 3 && (
-                            <div className="text-xs text-muted-foreground">
+                            <div className="mt-1 text-xs text-muted-foreground">
                               +{recommendation.allocations.length - 3} more
                               stocks
                             </div>
                           )}
                         </div>
 
+                        <div className="flex-1" aria-hidden="true" />
                         <Button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -3068,77 +3076,65 @@ export const StockSelection = ({
                       ) : portfolioMetrics ? (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                           {/* Expected Return */}
-                          <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-gain/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-2 mb-2">
-                                <TrendingUp className="h-5 w-5 text-gain" />
-                                <span className="text-sm font-medium text-gain">
-                                  Expected Return
-                                </span>
-                              </div>
-                              <div className="text-3xl font-bold text-gain mb-1">
-                                <AnimatedNumber
-                                  value={portfolioMetrics.expectedReturn}
-                                  format="percent"
-                                  decimals={1}
-                                />
-                              </div>
-                              <div className="text-xs text-gain">
-                                Annualized projection
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label="Expected Return"
+                            icon={<TrendingUp aria-hidden="true" />}
+                            tone={
+                              portfolioMetrics.expectedReturn > 0
+                                ? "gain"
+                                : portfolioMetrics.expectedReturn < 0
+                                  ? "loss"
+                                  : "default"
+                            }
+                            value={
+                              <AnimatedNumber
+                                value={portfolioMetrics.expectedReturn}
+                                format="percent"
+                                decimals={1}
+                              />
+                            }
+                            caption="Annualized projection"
+                          />
 
                           {/* Risk Level */}
-                          <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-warning/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Shield className="h-5 w-5 text-warning" />
-                                <span className="text-sm font-medium text-warning flex items-center gap-1">
-                                  Risk Level
-                                  <FinanceTooltip term="volatility" />
-                                </span>
-                              </div>
-                              <div className="text-3xl font-bold text-warning mb-1">
-                                <AnimatedNumber
-                                  value={portfolioMetrics.risk}
-                                  format="percent"
-                                  decimals={1}
-                                />
-                              </div>
-                              <div className="text-xs text-warning">
-                                Volatility measure
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label={
+                              <span className="inline-flex items-center gap-1">
+                                Risk Level
+                                <FinanceTooltip term="volatility" />
+                              </span>
+                            }
+                            icon={<Shield aria-hidden="true" />}
+                            value={
+                              <AnimatedNumber
+                                value={portfolioMetrics.risk}
+                                format="percent"
+                                decimals={1}
+                              />
+                            }
+                            caption="Volatility measure"
+                          />
 
                           {/* Diversification Score */}
-                          <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-series-market/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-2 mb-2">
-                                <PieChart className="h-5 w-5 text-series-market" />
-                                <span className="text-sm font-medium text-series-market flex items-center gap-1">
-                                  Diversification
-                                  <FinanceTooltip term="diversification" />
-                                </span>
-                              </div>
-                              <div className="text-3xl font-bold text-series-market mb-1">
-                                <AnimatedNumber
-                                  value={
-                                    portfolioMetrics.diversificationScore / 100
-                                  }
-                                  format="percent"
-                                  decimals={0}
-                                />
-                              </div>
-                              <div className="text-xs text-series-market">
-                                Portfolio balance
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label={
+                              <span className="inline-flex items-center gap-1">
+                                Diversification
+                                <FinanceTooltip term="diversification" />
+                              </span>
+                            }
+                            icon={<PieChart aria-hidden="true" />}
+                            value={
+                              <AnimatedNumber
+                                value={
+                                  portfolioMetrics.diversificationScore / 100
+                                }
+                                format="percent"
+                                decimals={0}
+                              />
+                            }
+                            caption="Portfolio balance"
+                          />
                         </div>
                       ) : (
                         <div className="flex items-center justify-center py-4">
@@ -3210,77 +3206,65 @@ export const StockSelection = ({
                       ) : portfolioMetrics ? (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                           {/* Expected Return */}
-                          <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-gain/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-2 mb-2">
-                                <TrendingUp className="h-5 w-5 text-gain" />
-                                <span className="text-sm font-medium text-gain">
-                                  Expected Return
-                                </span>
-                              </div>
-                              <div className="text-3xl font-bold text-gain mb-1">
-                                <AnimatedNumber
-                                  value={portfolioMetrics.expectedReturn}
-                                  format="percent"
-                                  decimals={1}
-                                />
-                              </div>
-                              <div className="text-xs text-gain">
-                                Annualized projection
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label="Expected Return"
+                            icon={<TrendingUp aria-hidden="true" />}
+                            tone={
+                              portfolioMetrics.expectedReturn > 0
+                                ? "gain"
+                                : portfolioMetrics.expectedReturn < 0
+                                  ? "loss"
+                                  : "default"
+                            }
+                            value={
+                              <AnimatedNumber
+                                value={portfolioMetrics.expectedReturn}
+                                format="percent"
+                                decimals={1}
+                              />
+                            }
+                            caption="Annualized projection"
+                          />
 
                           {/* Risk Level */}
-                          <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-warning/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Shield className="h-5 w-5 text-warning" />
-                                <span className="text-sm font-medium text-warning flex items-center gap-1">
-                                  Risk Level
-                                  <FinanceTooltip term="volatility" />
-                                </span>
-                              </div>
-                              <div className="text-3xl font-bold text-warning mb-1">
-                                <AnimatedNumber
-                                  value={portfolioMetrics.risk}
-                                  format="percent"
-                                  decimals={1}
-                                />
-                              </div>
-                              <div className="text-xs text-warning">
-                                Volatility measure
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label={
+                              <span className="inline-flex items-center gap-1">
+                                Risk Level
+                                <FinanceTooltip term="volatility" />
+                              </span>
+                            }
+                            icon={<Shield aria-hidden="true" />}
+                            value={
+                              <AnimatedNumber
+                                value={portfolioMetrics.risk}
+                                format="percent"
+                                decimals={1}
+                              />
+                            }
+                            caption="Volatility measure"
+                          />
 
                           {/* Diversification Score */}
-                          <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-series-market/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
-                            <div className="relative z-10">
-                              <div className="flex items-center gap-2 mb-2">
-                                <PieChart className="h-5 w-5 text-series-market" />
-                                <span className="text-sm font-medium text-series-market flex items-center gap-1">
-                                  Diversification
-                                  <FinanceTooltip term="diversification" />
-                                </span>
-                              </div>
-                              <div className="text-3xl font-bold text-series-market mb-1">
-                                <AnimatedNumber
-                                  value={
-                                    portfolioMetrics.diversificationScore / 100
-                                  }
-                                  format="percent"
-                                  decimals={0}
-                                />
-                              </div>
-                              <div className="text-xs text-series-market">
-                                Portfolio balance
-                              </div>
-                            </div>
-                          </div>
+                          <StatCard
+                            label={
+                              <span className="inline-flex items-center gap-1">
+                                Diversification
+                                <FinanceTooltip term="diversification" />
+                              </span>
+                            }
+                            icon={<PieChart aria-hidden="true" />}
+                            value={
+                              <AnimatedNumber
+                                value={
+                                  portfolioMetrics.diversificationScore / 100
+                                }
+                                format="percent"
+                                decimals={0}
+                              />
+                            }
+                            caption="Portfolio balance"
+                          />
                         </div>
                       ) : (
                         <div className="flex items-center justify-center py-4">
