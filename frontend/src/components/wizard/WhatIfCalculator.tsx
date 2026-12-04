@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatSEK } from "@/lib/format";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
@@ -149,7 +150,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium">Capital</label>
               <span className="text-xs font-semibold text-primary">
-                {simulatedCapital.toLocaleString("sv-SE")} SEK
+                {formatSEK(simulatedCapital)}
               </span>
             </div>
             <Slider
@@ -162,7 +163,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
             />
             <div className="flex justify-between text-[10px] text-muted-foreground">
               <span>50,000</span>
-              <span>2,000,000 SEK</span>
+              <span>2 000 000 SEK</span>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -247,7 +248,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
               simulatedTaxYear !== initialTaxYear) && (
               <p className="text-[10px] text-muted-foreground">
                 Simulated. Your settings:{" "}
-                {initialCapital.toLocaleString("sv-SE")} SEK, {initialTaxYear}.
+                {formatSEK(initialCapital)}, {initialTaxYear}.
               </p>
             )}
           </div>

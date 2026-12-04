@@ -3,6 +3,7 @@
  * Shared Final Analysis components: Performance Summary, Quality Score, Monte Carlo.
  * Used in FinalizePortfolio Tab 3 (Final Analysis) and aligned with PortfolioOptimization Recommendations tab.
  */
+import { formatSEK } from "@/lib/format";
 import React, { useState } from "react";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 import { mergeHistograms } from "@/lib/histogram";
@@ -852,7 +853,7 @@ export const MonteCarloCard = ({
           <p className="text-xs text-muted-foreground">
             5th = worst 5% of outcomes, 50th = median, 95th = best 5%. Click a
             percentile below to show it for all portfolio distributions in the
-            chart. Expand &quot;How to read this&quot; for the 500,000 SEK
+            chart. Expand &quot;How to read this&quot; for the 500 000 SEK
             example for each portfolio.
           </p>
           <div className="flex flex-wrap gap-2 justify-center">
@@ -1290,7 +1291,7 @@ export const MonteCarloCard = ({
                 )}
                 <p>
                   <strong className="text-foreground">Example:</strong> Using
-                  500,000 SEK and the 5th percentile (worst 5% of outcomes) for
+                  500 000 SEK and the 5th percentile (worst 5% of outcomes) for
                   each portfolio:
                 </p>
                 {isTriple
@@ -1319,8 +1320,8 @@ export const MonteCarloCard = ({
                         return (
                           <p>
                             {isLoss
-                              ? `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
-                              : `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
+                              ? `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
+                              : `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                           </p>
                         );
                       }
@@ -1335,7 +1336,7 @@ export const MonteCarloCard = ({
                                   {label}:
                                 </strong>{" "}
                                 {isLoss
-                                  ? `5th percentile ${(p5 * 100).toFixed(1)}%. In about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
+                                  ? `5th percentile ${(p5 * 100).toFixed(1)}%. In about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
                                   : `5th percentile ${(p5 * 100).toFixed(1)}%. In the worst 5% of outcomes you would still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                               </li>
                             );
@@ -1350,8 +1351,8 @@ export const MonteCarloCard = ({
                       return (
                         <p>
                           {isLoss
-                            ? `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${Math.round(cap * Math.abs(p5)).toLocaleString("sv-SE")} SEK or more.`
-                            : `If your portfolio is ${cap.toLocaleString("sv-SE")} SEK and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
+                            ? `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
+                            : `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
                         </p>
                       );
                     })()}

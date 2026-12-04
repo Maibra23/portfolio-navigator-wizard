@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { formatSEK } from "@/lib/format";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
@@ -2328,7 +2329,7 @@ export const StockSelection = ({
       <Card className="shadow-sm border-t-2 border-t-primary/30">
         <StepCardHeader
           title="Portfolio Construction"
-          subtitle={`Build your portfolio with ${capital.toLocaleString()} SEK · Risk profile: ${getRiskProfileDisplay()}`}
+          subtitle={`Build your portfolio with ${formatSEK(capital)} · Risk profile: ${getRiskProfileDisplay()}`}
         />
 
         <CardContent>

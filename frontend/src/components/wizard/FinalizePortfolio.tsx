@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { formatSEK } from "@/lib/format";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -207,7 +208,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     const best = data.find((d: { annualTax: number }) => d.annualTax === low);
     if (cur && best && cur.annualTax > low) {
       const savings = cur.annualTax - low;
-      return `${best.accountType} saves you ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK/year vs ${cur.accountType}.`;
+      return `${best.accountType} saves you ${formatSEK(savings)}/year vs ${cur.accountType}.`;
     }
     if (low === 0) return "You're in the tax-free zone for ISK/KF.";
     return null;
@@ -768,7 +769,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       const currentTax = taxCalculation.annualTax || 0;
       if (currentTax > 0) {
         recommendations.push(
-          `Tax Year Optimization: Consider switching to 2026 tax year. With your capital (${capital.toLocaleString("sv-SE")} SEK) below the 2026 tax-free level (300,000 SEK), you could significantly reduce or eliminate taxes.`,
+          `Tax Year Optimization: Consider switching to 2026 tax year. With your capital (${formatSEK(capital)}) below the 2026 tax-free level (300 000 SEK), you could significantly reduce or eliminate taxes.`,
         );
       }
     }
@@ -789,7 +790,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       ) {
         const savings = currentAccountTax.annualTax - lowestTax;
         recommendations.push(
-          `Account Type Optimization: Switching from ${state.taxSettings.accountType} to ${lowestTaxAccount.accountType} could save approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK per year (${(savings * 5).toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK over 5 years).`,
+          `Account Type Optimization: Switching from ${state.taxSettings.accountType} to ${lowestTaxAccount.accountType} could save approximately ${formatSEK(savings)} per year (${formatSEK((savings * 5))} over 5 years).`,
         );
       }
     }
@@ -1989,13 +1990,13 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                             Tax rates by year (ISK/KF)
                           </p>
                           <p className="text-xs mb-1">
-                            <strong>2025:</strong> Tax-free level 150,000 SEK;
+                            <strong>2025:</strong> Tax-free level 150 000 SEK;
                             schablonränta 2.96%; effective rate about 0.89% on
                             capital above the free amount.
                           </p>
                           <p className="text-xs">
                             {" "}
-                            <strong>2026:</strong> Tax-free level 300,000 SEK;
+                            <strong>2026:</strong> Tax-free level 300 000 SEK;
                             schablonränta 3.55%; effective rate about 1.07%.
                             Choosing 2026 lowers tax if your capital is under
                             300k and changes the 5-year projection.
@@ -2038,7 +2039,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                             calculated
                           </p>
                           <p className="text-xs mb-1">
-                            <strong>Start:</strong> Up to 50,000 SEK or 500 free
+                            <strong>Start:</strong> Up to 50 000 SEK or 500 free
                             trades; after that 0 SEK per trade.
                           </p>
                           <p className="text-xs mb-1">
@@ -2047,11 +2048,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                           </p>
                           <p className="text-xs mb-1">
                             <strong>Small:</strong> 39 SEK or 0.15% (orders up
-                            to 26,000 SEK = 39 SEK).
+                            to 26 000 SEK = 39 SEK).
                           </p>
                           <p className="text-xs mb-1">
                             <strong>Medium:</strong> 69 SEK or 0.069% (orders up
-                            to 100,000 SEK = 69 SEK).
+                            to 100 000 SEK = 69 SEK).
                           </p>
                           <p className="text-xs mb-1">
                             <strong>Fast Pris:</strong> Fixed 99 SEK per order.

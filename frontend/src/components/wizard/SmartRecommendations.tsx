@@ -1,3 +1,4 @@
+import { formatSEK } from "@/lib/format";
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,7 +82,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
                 type: "success",
                 icon: <CheckCircle className="h-4 w-4 text-gain" />,
                 title: "Switch to 2026 Tax Year for Significant Savings",
-                description: `Your capital (${capital.toLocaleString("sv-SE")} SEK) is below the 2026 tax-free level (300,000 SEK). By switching to tax year 2026, you could save approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK per year. Over 5 years, that's ${(savings * 5).toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK more for your investments!`,
+                description: `Your capital (${formatSEK(capital)}) is below the 2026 tax-free level (300 000 SEK). By switching to tax year 2026, you could save approximately ${formatSEK(savings)} per year. Over 5 years, that's ${formatSEK((savings * 5))} more for your investments!`,
                 savings: savings * 5,
                 why: "Capital below 300k and 2026 tax-free level → lower or zero tax.",
               });
@@ -163,7 +164,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
                   type: "info",
                   icon: <Coins className="h-4 w-4 text-info" />,
                   title: `Consider ${bestOption.class.charAt(0).toUpperCase() + bestOption.class.slice(1)} Courtage Class`,
-                  description: `With your capital and trading pattern, switching from ${courtagClass} to ${bestOption.class} courtage could save you approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK over 5 years in transaction costs.`,
+                  description: `With your capital and trading pattern, switching from ${courtagClass} to ${bestOption.class} courtage could save you approximately ${formatSEK(savings)} over 5 years in transaction costs.`,
                   savings,
                   why: `Estimated 5-year cost with ${bestOption.class} is lower than with ${courtagClass}.`,
                 });
@@ -203,7 +204,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
               type: "success",
               icon: <DollarSign className="h-4 w-4 text-gain" />,
               title: "Great Choice for High-Return Portfolio",
-              description: `With your expected return of ${(expectedReturn * 100).toFixed(1)}%, using ${accountType} is optimal. If you were using AF instead, you'd pay approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK more per year in taxes on realized gains. You're saving money with schablonbeskattning!`,
+              description: `With your expected return of ${(expectedReturn * 100).toFixed(1)}%, using ${accountType} is optimal. If you were using AF instead, you'd pay approximately ${formatSEK(savings)} more per year in taxes on realized gains. You're saving money with schablonbeskattning!`,
               savings,
               why: "Expected return above schablonränta → ISK/KF schablon tax is lower than 30% on gains.",
             });
@@ -221,9 +222,9 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
               type: "info",
               icon: <Sparkles className="h-4 w-4 text-series-market" />,
               title: "Near Tax-Free Threshold",
-              description: `Your capital (${capital.toLocaleString("sv-SE")} SEK) is just above the tax-free level (${taxFreeLevel.toLocaleString("sv-SE")} SEK). Consider this when adding more capital - staying below the threshold means zero tax!`,
+              description: `Your capital (${formatSEK(capital)}) is just above the tax-free level (${formatSEK(taxFreeLevel)}). Consider this when adding more capital - staying below the threshold means zero tax!`,
               savings: undefined,
-              why: `Capital within 20% of tax-free level (${taxFreeLevel.toLocaleString("sv-SE")} SEK) for ${taxYear}.`,
+              why: `Capital within 20% of tax-free level (${formatSEK(taxFreeLevel)}) for ${taxYear}.`,
             });
           }
         }
@@ -234,7 +235,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
             type: "warning",
             icon: <AlertTriangle className="h-4 w-4 text-warning" />,
             title: "Start Courtage Free Trade Limit",
-            description: `You're using Start courtage with ${capital.toLocaleString("sv-SE")} SEK. Remember that Start class provides free trades up to 50,000 SEK or 500 trades. After that, each trade costs money. Plan your trades carefully or consider upgrading to a class with better rates for your capital level.`,
+            description: `You're using Start courtage with ${formatSEK(capital)}. Remember that Start class provides free trades up to 50 000 SEK or 500 trades. After that, each trade costs money. Plan your trades carefully or consider upgrading to a class with better rates for your capital level.`,
             savings: undefined,
             why: "Start class: free up to 50k SEK or 500 trades; your capital may exceed that.",
           });

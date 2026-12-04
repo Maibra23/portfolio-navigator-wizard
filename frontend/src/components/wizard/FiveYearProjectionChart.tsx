@@ -11,6 +11,7 @@
  * X-axis: Year (0-5) or monthly resolution for smooth charts
  * Y-axis: Portfolio value in SEK with confidence bands
  */
+import { formatSEK } from "@/lib/format";
 import React, { useEffect, useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -308,7 +309,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   }
 
   // Y-axis formatter
-  const formatSEK = (value: number) =>
+  const formatSEKAxis = (value: number) =>
     value >= 1e6
       ? `${(value / 1e6).toFixed(1)}M`
       : value >= 1e3
@@ -348,15 +349,15 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           <div className="space-y-0.5 text-[10px]">
             <div className="flex justify-between gap-2">
               <span style={{ color: optimisticColor }}>95th:</span>
-              <span className="font-medium">{formatSEK(point.p95)}</span>
+              <span className="font-medium">{formatSEKAxis(point.p95)}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span style={{ color: medianColor }}>Median:</span>
-              <span>{formatSEK(point.base)}</span>
+              <span>{formatSEKAxis(point.base)}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span style={{ color: pessimisticColor }}>5th:</span>
-              <span className="font-medium">{formatSEK(point.p5!)}</span>
+              <span className="font-medium">{formatSEKAxis(point.p5!)}</span>
             </div>
           </div>
         )}
@@ -475,7 +476,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   </p>
                 </div>
                 <p className="text-xl font-bold text-gain">
-                  {finalOptimisticValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
+                  {formatSEK(finalOptimisticValue)}
                 </p>
                 <p className="text-xs text-gain mt-0.5">
                   +{totalGrowthPercentOptimistic.toFixed(1)}% over 5 years
@@ -492,7 +493,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   </p>
                 </div>
                 <p className="text-xl font-bold text-info">
-                  {finalBaseValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
+                  {formatSEK(finalBaseValue)}
                 </p>
                 <p className="text-xs text-info mt-0.5">
                   {totalGrowthPercentBase >= 0 ? "+" : ""}
@@ -510,7 +511,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   </p>
                 </div>
                 <p className="text-xl font-bold text-loss">
-                  {finalPessimisticValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
+                  {formatSEK(finalPessimisticValue)}
                 </p>
                 <p className="text-xs text-loss mt-0.5">
                   {totalGrowthPercentPessimistic >= 0 ? "+" : ""}
@@ -541,7 +542,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">5th percentile (worst case):</span>
                   <span className="font-medium">
-                    {statistics.p5_final.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
+                    {formatSEK(statistics.p5_final)}
                   </span>
                 </div>
               )}
@@ -573,7 +574,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   />
                   <YAxis
                     tick={{ fontSize: 10 }}
-                    tickFormatter={formatSEK}
+                    tickFormatter={formatSEKAxis}
                     domain={["auto", "auto"]}
                     label={{
                       value: "Portfolio Value (SEK)",
@@ -683,7 +684,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   />
                   <YAxis
                     tick={{ fontSize: 10 }}
-                    tickFormatter={formatSEK}
+                    tickFormatter={formatSEKAxis}
                     label={{
                       value: "Portfolio Value (SEK)",
                       angle: -90,
