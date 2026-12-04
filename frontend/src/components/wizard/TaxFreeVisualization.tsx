@@ -119,10 +119,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
               </p>
             </div>
             <p className="text-lg font-bold text-foreground">
-              {taxFreeAmount.toLocaleString("sv-SE", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              SEK
+              {formatSEK(taxFreeAmount)}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {taxFreePercentage.toFixed(1)}% of your capital
@@ -148,10 +145,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
             <p
               className={`text-lg font-bold ${taxableAmount > 0 ? "text-destructive" : "text-muted-foreground"}`}
             >
-              {taxableAmount.toLocaleString("sv-SE", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              SEK
+              {formatSEK(taxableAmount)}
             </p>
             <p
               className={`text-xs mt-0.5 ${taxableAmount > 0 ? "text-destructive" : "text-muted-foreground"}`}

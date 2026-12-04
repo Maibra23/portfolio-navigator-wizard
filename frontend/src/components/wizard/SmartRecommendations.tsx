@@ -360,10 +360,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
                 {rec.savings != null && rec.savings > 0 && (
                   <p className="text-xs font-semibold text-gain mt-2">
                     Potential 5-year savings:{" "}
-                    {rec.savings.toLocaleString("sv-SE", {
-                      maximumFractionDigits: 0,
-                    })}{" "}
-                    SEK
+                    {formatSEK(rec.savings)}
                   </p>
                 )}
               </div>
