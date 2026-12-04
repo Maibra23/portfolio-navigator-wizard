@@ -780,7 +780,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       </div>
 
                                       <div className="mb-2">
-                                        <strong>📈 Projection Types:</strong>
+                                        <strong>Projection Types:</strong>
                                       </div>
                                       <div className="mb-1 text-gain">
                                         <strong>Positive Values:</strong>{" "}
@@ -793,14 +793,14 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         continued decline
                                       </div>
                                       <div className="mb-3 text-muted-foreground">
-                                        ⚠️ Negative projections indicate the
+                                        Negative projections indicate the
                                         portfolio may lose value at this
                                         annualized rate if current trends
                                         continue
                                       </div>
 
                                       <div className="mb-2">
-                                        <strong>🎯 Scenarios:</strong>
+                                        <strong>Scenarios:</strong>
                                       </div>
                                       <div className="mb-1">
                                         <strong className="text-gain">
@@ -822,7 +822,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       </div>
 
                                       <div className="text-muted-foreground italic mt-3 border-t border-border pt-2">
-                                        <strong>💡 Insight:</strong> Use these
+                                        <strong>Insight:</strong> Use these
                                         projections to understand risk and plan
                                         rebalancing. Negative trends may signal
                                         need for portfolio adjustments.
@@ -2092,7 +2092,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       </div>
 
                                       <div className="mb-2">
-                                        <strong>📈 Projection Types:</strong>
+                                        <strong>Projection Types:</strong>
                                       </div>
                                       <div className="mb-1 text-gain">
                                         <strong>Positive Values:</strong>{" "}
@@ -2105,14 +2105,14 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         continued decline
                                       </div>
                                       <div className="mb-3 text-muted-foreground">
-                                        ⚠️ Negative projections indicate the
+                                        Negative projections indicate the
                                         portfolio may lose value at this
                                         annualized rate if current trends
                                         continue
                                       </div>
 
                                       <div className="mb-2">
-                                        <strong>🎯 Scenarios:</strong>
+                                        <strong>Scenarios:</strong>
                                       </div>
                                       <div className="mb-1">
                                         <strong className="text-gain">
@@ -2134,7 +2134,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       </div>
 
                                       <div className="text-muted-foreground italic mt-3 border-t border-border pt-2">
-                                        <strong>💡 Insight:</strong> Use these
+                                        <strong>Insight:</strong> Use these
                                         projections to understand risk and plan
                                         rebalancing. Negative trends may signal
                                         need for portfolio adjustments.

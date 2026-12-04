@@ -2857,30 +2857,25 @@ export const StockSelection = ({
                         acceptRecommendation(recommendation, index)
                       }
                     >
-                      {/* Selection indicator */}
-                      {selectedPortfolioIndex === index && (
-                        <div className="absolute top-2 right-2 z-10">
-                          <Badge
-                            variant="default"
-                            className="bg-gain text-xs"
-                          >
-                            <CheckCircle className="h-3 w-3 mr-1" />
-                            Selected
-                          </Badge>
-                        </div>
-                      )}
-
                       <CardHeader className="pb-3">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-start justify-between gap-2">
                           <CardTitle className="text-base">
                             {recommendation.name}
                           </CardTitle>
-                          <Badge
-                            variant={index === 0 ? "default" : "secondary"}
-                            className="text-xs"
-                          >
-                            {index === 0 ? "Top Pick" : "Alt " + (index + 1)}
-                          </Badge>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {selectedPortfolioIndex === index && (
+                              <Badge className="bg-gain text-gain-foreground text-xs hover:bg-gain">
+                                <CheckCircle className="h-3 w-3 mr-1" />
+                                Selected
+                              </Badge>
+                            )}
+                            <Badge
+                              variant={index === 0 ? "default" : "secondary"}
+                              className="text-xs"
+                            >
+                              {index === 0 ? "Top Pick" : "Alt " + (index + 1)}
+                            </Badge>
+                          </div>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">
                           {recommendation.description}

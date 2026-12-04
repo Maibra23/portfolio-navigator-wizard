@@ -465,60 +465,46 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
             </p>
           )}
 
-          {/* Summary Cards */}
+          {/* Summary Cards: neutral surfaces; only the change carries direction (sign + color) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <Card className="border-gain/30 bg-gain/10">
-              <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <TrendingUp className="h-3.5 w-3.5 text-gain" />
-                  <p className="text-xs font-medium text-gain">
-                    {hasConfidenceBands ? "75th Percentile" : "Optimistic"}
+            {[
+              {
+                label: hasConfidenceBands ? "75th Percentile" : "Optimistic",
+                icon: TrendingUp,
+                value: finalOptimisticValue,
+                growth: totalGrowthPercentOptimistic,
+                suffix: "over 5 years",
+              },
+              {
+                label: hasConfidenceBands ? "Median (50th)" : "Base Scenario",
+                icon: Minus,
+                value: finalBaseValue,
+                growth: totalGrowthPercentBase,
+                suffix: `(${annualizedReturnBase.toFixed(1)}%/yr)`,
+                emphasis: true,
+              },
+              {
+                label: hasConfidenceBands ? "25th Percentile" : "Pessimistic",
+                icon: TrendingDown,
+                value: finalPessimisticValue,
+                growth: totalGrowthPercentPessimistic,
+                suffix: "over 5 years",
+              },
+            ].map(({ label, icon: Icon, value, growth, suffix, emphasis }) => (
+              <Card key={label} className={emphasis ? "border-primary/40" : undefined}>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                    <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                  </div>
+                  <p className="tabular text-xl font-semibold text-foreground">{formatSEK(value)}</p>
+                  <p className={`tabular text-xs mt-0.5 ${growth >= 0 ? "text-gain" : "text-loss"}`}>
+                    {growth >= 0 ? "+" : "\u2212"}
+                    {Math.abs(growth).toFixed(1)}% {suffix}
                   </p>
-                </div>
-                <p className="text-xl font-bold text-gain">
-                  {formatSEK(finalOptimisticValue)}
-                </p>
-                <p className="text-xs text-gain mt-0.5">
-                  +{totalGrowthPercentOptimistic.toFixed(1)}% over 5 years
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-info/30 bg-info/10">
-              <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <Minus className="h-3.5 w-3.5 text-info" />
-                  <p className="text-xs font-medium text-info">
-                    {hasConfidenceBands ? "Median (50th)" : "Base Scenario"}
-                  </p>
-                </div>
-                <p className="text-xl font-bold text-info">
-                  {formatSEK(finalBaseValue)}
-                </p>
-                <p className="text-xs text-info mt-0.5">
-                  {totalGrowthPercentBase >= 0 ? "+" : ""}
-                  {totalGrowthPercentBase.toFixed(1)}% ({annualizedReturnBase.toFixed(1)}%/yr)
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-loss/30 bg-loss/10">
-              <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <TrendingDown className="h-3.5 w-3.5 text-loss" />
-                  <p className="text-xs font-medium text-loss">
-                    {hasConfidenceBands ? "25th Percentile" : "Pessimistic"}
-                  </p>
-                </div>
-                <p className="text-xl font-bold text-loss">
-                  {formatSEK(finalPessimisticValue)}
-                </p>
-                <p className="text-xs text-loss mt-0.5">
-                  {totalGrowthPercentPessimistic >= 0 ? "+" : ""}
-                  {totalGrowthPercentPessimistic.toFixed(1)}% over 5 years
-                </p>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            ))}
           </div>
 
           {/* Probability metrics (Monte Carlo only) */}

@@ -2898,7 +2898,9 @@ export const PortfolioOptimization = ({
         // Insufficient tickers
         if (errorLower.includes("at least") && errorLower.includes("ticker")) {
           throw new Error(
-            `${errorMessage}\n\nPlease ensure you have selected at least 2 tickers for optimization.`,
+            errorLower.includes("price data")
+              ? `${errorMessage}\n\nPrice history is missing for some of your holdings, and optimization needs at least 2 holdings with data. Try different holdings or press Refresh.`
+              : `${errorMessage}\n\nPlease ensure you have selected at least 2 tickers for optimization.`,
           );
         }
 
@@ -6409,7 +6411,7 @@ export const PortfolioOptimization = ({
                                   .current_metrics_unreliable && (
                                   <div className="mt-2 pt-2 border-t border-border">
                                     <div className="font-semibold text-warning">
-                                      ⚠️ Current portfolio metrics appear
+                                      Current portfolio metrics appear
                                       unreliable.
                                     </div>
                                     <div className="mt-1">

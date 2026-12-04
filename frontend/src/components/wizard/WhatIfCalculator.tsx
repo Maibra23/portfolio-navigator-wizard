@@ -215,10 +215,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
                       {result.accountType}
                     </p>
                     <p className="text-sm font-bold text-destructive">
-                      {result.annualTax.toLocaleString("sv-SE", {
-                        maximumFractionDigits: 0,
-                      })}{" "}
-                      SEK
+                      {formatSEK(result.annualTax)}
                     </p>
                     <p className="text-[10px] text-muted-foreground">
                       {result.effectiveRate.toFixed(2)}% eff.
@@ -231,10 +228,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
               <p className="text-[10px] text-muted-foreground">
                 Lowest: <strong>{lowestTaxAccount.accountType}</strong> at{" "}
                 <strong>
-                  {lowestTaxAccount.annualTax.toLocaleString("sv-SE", {
-                    maximumFractionDigits: 0,
-                  })}{" "}
-                  SEK/year
+                  {formatSEK(lowestTaxAccount.annualTax)}/year
                 </strong>
                 {lowestTaxAccount.annualTax === 0 && " (below tax-free level)."}
               </p>

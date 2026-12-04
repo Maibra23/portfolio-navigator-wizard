@@ -1086,10 +1086,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     className="text-xs px-3 py-1 bg-gain/10 border-gain/30 text-gain"
                   >
                     Investment:{" "}
-                    {capital.toLocaleString("sv-SE", {
-                      minimumFractionDigits: 0,
-                    })}{" "}
-                    SEK
+                    {formatSEK(capital)}
                   </Badge>
                   <Badge
                     variant="outline"
