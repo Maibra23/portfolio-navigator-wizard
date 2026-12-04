@@ -114,12 +114,12 @@ export const PortfolioComparisonTable: React.FC<
                 style={{
                   borderLeft:
                     recommendation === "current"
-                      ? "3px solid hsl(var(--loss))"
+                      ? "3px solid hsl(var(--series-current))"
                       : "1px solid " + chartTheme.border,
                 }}
               >
                 <div className="flex flex-col items-center gap-1">
-                  <div className="w-3 h-3 rounded-full bg-loss border border-white shadow-sm"></div>
+                  <div className="w-3 h-3 rounded-full bg-series-current border border-background shadow-sm"></div>
                   <span
                     className="font-medium text-sm"
                     style={{ color: chartTheme.text.primary }}
@@ -129,7 +129,7 @@ export const PortfolioComparisonTable: React.FC<
                   {recommendation === "current" && (
                     <span
                       className="text-xs font-medium"
-                      style={{ color: "hsl(var(--loss))" }}
+                      style={{ color: "hsl(var(--series-current))" }}
                     >
                       Recommended
                     </span>
