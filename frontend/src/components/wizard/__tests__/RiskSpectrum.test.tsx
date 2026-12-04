@@ -37,7 +37,7 @@ describe('RiskSpectrum', () => {
     expect(screen.getByText('Risk Score: 50')).toBeInTheDocument();
   });
 
-  it('displays category first-word labels', () => {
+  it('displays full category labels (no truncated "Very")', () => {
     render(
       <RiskSpectrum
         score={50}
@@ -46,7 +46,8 @@ describe('RiskSpectrum', () => {
       />
     );
 
-    expect(screen.getAllByText('Very').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTitle('Very Conservative')).toBeInTheDocument();
+    expect(screen.getByTitle('Very Aggressive')).toBeInTheDocument();
     expect(screen.getByText('Conservative')).toBeInTheDocument();
     expect(screen.getByText('Moderate')).toBeInTheDocument();
     expect(screen.getByText('Aggressive')).toBeInTheDocument();

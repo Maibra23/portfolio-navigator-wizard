@@ -15,6 +15,8 @@ interface CategoryCardProps {
   secondaryCategory?: string | null;
   score: number;
   className?: string;
+  /** Mini "You are here" bar; off when the full RiskSpectrum is shown next to the card */
+  showSpectrum?: boolean;
 }
 
 // Category content as specified in task document
@@ -78,11 +80,11 @@ const CATEGORY_CONTENT = {
 
 // Category colors matching RiskSpectrum (more vibrant)
 const CATEGORY_COLORS = {
-  'very-conservative': '#1e40af',
-  'conservative': '#60a5fa',
-  'moderate': '#10b981',
-  'aggressive': '#f59e0b',
-  'very-aggressive': '#ef4444'
+  'very-conservative': '#2357c7',
+  'conservative': '#5c6b85',
+  'moderate': '#0d8378',
+  'aggressive': '#d5770b',
+  'very-aggressive': '#c52626'
 } as const;
 
 const SPECTRUM_ORDER = [
@@ -106,7 +108,8 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
   category,
   secondaryCategory,
   score,
-  className
+  className,
+  showSpectrum = true,
 }) => {
   const content = CATEGORY_CONTENT[category as keyof typeof CATEGORY_CONTENT];
   const color = CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS];
@@ -156,6 +159,8 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
       </CardHeader>
 
       <CardContent className="space-y-3">
+        {showSpectrum && (
+        <>
         {/* Risk spectrum bar - You are here */}
         <div className="space-y-1">
           <div className="flex w-full gap-0.5 rounded-md overflow-hidden h-2 bg-muted">
@@ -180,6 +185,8 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
             You are here
           </p>
         </div>
+        </>
+        )}
 
         {/* Characteristics - Compact Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
