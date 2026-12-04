@@ -587,7 +587,7 @@ export const EfficientFrontierChart = ({
               >
                 <div
                   className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: "#cbd5e1" }}
+                  style={{ backgroundColor: "hsl(var(--chart-grid))" }}
                 />
                 <span className="font-medium">Random</span>
               </button>
@@ -610,7 +610,7 @@ export const EfficientFrontierChart = ({
               >
                 <div
                   className="w-4 h-0.5"
-                  style={{ backgroundColor: "#64748b" }}
+                  style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
                 />
                 <span className="font-medium text-foreground">Efficient</span>
               </button>
@@ -634,11 +634,11 @@ export const EfficientFrontierChart = ({
                 <div className="flex gap-0.5">
                   <div
                     className="w-1.5 h-0.5"
-                    style={{ backgroundColor: "#64748b" }}
+                    style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
                   />
                   <div
                     className="w-1.5 h-0.5"
-                    style={{ backgroundColor: "#64748b" }}
+                    style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
                   />
                 </div>
                 <span className="font-medium text-foreground">Inefficient</span>
@@ -663,11 +663,11 @@ export const EfficientFrontierChart = ({
                 <div className="flex gap-0.5">
                   <div
                     className="w-1 h-0.5"
-                    style={{ backgroundColor: "#9333ea" }}
+                    style={{ backgroundColor: "hsl(var(--series-market))" }}
                   />
                   <div
                     className="w-1 h-0.5"
-                    style={{ backgroundColor: "#9333ea" }}
+                    style={{ backgroundColor: "hsl(var(--series-market))" }}
                   />
                 </div>
                 <span className="font-medium text-foreground">CML</span>
@@ -881,7 +881,7 @@ export const EfficientFrontierChart = ({
                   if (isEfficientFrontierLine) {
                     return (
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-xs" style={{ color: "#64748b" }}>Efficient Frontier</p>
+                        <p className="font-semibold text-xs" style={{ color: "hsl(var(--muted-foreground))" }}>Efficient Frontier</p>
                         <p className="text-[10px] opacity-80" style={{ color: chartTheme.text.secondary }}>Max return for risk level</p>
                         <p className="text-[10px]" style={{ color: chartTheme.text.primary }}>
                           Return {formatPercent(data.return)} · Risk {formatPercent(data.risk)}
@@ -894,7 +894,7 @@ export const EfficientFrontierChart = ({
                   if (isInefficientFrontierLine) {
                     return (
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-xs" style={{ color: "#94a3b8" }}>Inefficient Frontier</p>
+                        <p className="font-semibold text-xs" style={{ color: "hsl(var(--muted-foreground))" }}>Inefficient Frontier</p>
                         <p className="text-[10px] opacity-80" style={{ color: chartTheme.text.secondary }}>Min return for risk level</p>
                         <p className="text-[10px]" style={{ color: chartTheme.text.primary }}>
                           Return {formatPercent(data.return)} · Risk {formatPercent(data.risk)}
@@ -906,7 +906,7 @@ export const EfficientFrontierChart = ({
                   if (isCML) {
                     return (
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-xs" style={{ color: "#9333ea" }}>Capital Market Line</p>
+                        <p className="font-semibold text-xs" style={{ color: "hsl(var(--series-market))" }}>Capital Market Line</p>
                         <p className="text-[10px] opacity-80" style={{ color: chartTheme.text.secondary }}>Risk-free + market portfolio</p>
                       </div>
                     );
@@ -952,9 +952,9 @@ export const EfficientFrontierChart = ({
                   y1={Math.min(selectionStart.y, selectionEnd.y)}
                   y2={Math.max(selectionStart.y, selectionEnd.y)}
                   strokeOpacity={0.3}
-                  fill="#3b82f6"
+                  fill="hsl(var(--info))"
                   fillOpacity={0.1}
-                  stroke="#3b82f6"
+                  stroke="hsl(var(--info))"
                   strokeWidth={1}
                 />
               )}
@@ -964,16 +964,16 @@ export const EfficientFrontierChart = ({
                 <Scatter
                   name="Random Portfolios"
                   data={filteredRandomPortfolios}
-                  fill="#cbd5e1"
+                  fill="hsl(var(--chart-grid))"
                   fillOpacity={0.3}
                   shape={(props: any) => (
                     <circle
                       cx={props.cx}
                       cy={props.cy}
                       r={3}
-                      fill="#cbd5e1"
+                      fill="hsl(var(--chart-grid))"
                       fillOpacity={0.3}
-                      stroke="#94a3b8"
+                      stroke="hsl(var(--muted-foreground))"
                       strokeOpacity={0.2}
                       strokeWidth={0.5}
                     />
@@ -988,14 +988,14 @@ export const EfficientFrontierChart = ({
                   type="monotone"
                   dataKey="return"
                   data={sortedInefficientFrontier}
-                  stroke="#64748b"
+                  stroke="hsl(var(--muted-foreground))"
                   strokeWidth={2.5}
                   strokeDasharray="6 4"
                   strokeOpacity={0.7}
                   dot={false}
                   activeDot={{
                     r: 6,
-                    fill: "#64748b",
+                    fill: "hsl(var(--muted-foreground))",
                     stroke: "#fff",
                     strokeWidth: 2,
                   }}
@@ -1013,12 +1013,12 @@ export const EfficientFrontierChart = ({
                   type="monotone"
                   dataKey="return"
                   data={sortedFrontier}
-                  stroke="#64748b"
+                  stroke="hsl(var(--muted-foreground))"
                   strokeWidth={2.5}
                   dot={false}
                   activeDot={{
                     r: 4,
-                    fill: "#64748b",
+                    fill: "hsl(var(--muted-foreground))",
                     stroke: "#fff",
                     strokeWidth: 2,
                   }}
@@ -1038,13 +1038,13 @@ export const EfficientFrontierChart = ({
                     type="linear"
                     dataKey="return"
                     data={capitalMarketLine.map((p) => ({ ...p, type: "cml" }))}
-                    stroke="#9333ea"
+                    stroke="hsl(var(--series-market))"
                     strokeWidth={2}
                     strokeDasharray="4 3"
                     dot={false}
                     activeDot={{
                       r: 4,
-                      fill: "#9333ea",
+                      fill: "hsl(var(--series-market))",
                       stroke: "#fff",
                       strokeWidth: 2,
                     }}
@@ -1533,7 +1533,7 @@ export const EfficientFrontierChart = ({
           <div className="flex flex-wrap gap-4 text-xs justify-center pt-2">
             {sortedFrontier.length > 0 && (
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-slate-500"></div>
+                <div className="w-3 h-3 rounded-full bg-muted-foreground"></div>
                 <span style={{ color: chartTheme.text.secondary }}>
                   Efficient Frontier
                 </span>
@@ -1541,7 +1541,7 @@ export const EfficientFrontierChart = ({
             )}
             {hasCurrentPortfolio && (
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 rounded-full bg-red-500 border-2 border-background shadow"></div>
+                <div className="w-4 h-4 rounded-full bg-loss border-2 border-background shadow"></div>
                 <span style={{ color: chartTheme.text.secondary }}>
                   Current Portfolio
                 </span>
@@ -1554,7 +1554,7 @@ export const EfficientFrontierChart = ({
                   style={{
                     width: "12px",
                     height: "12px",
-                    backgroundColor: "#3b82f6",
+                    backgroundColor: "hsl(var(--info))",
                     border: "2px solid var(--background)",
                   }}
                 ></div>

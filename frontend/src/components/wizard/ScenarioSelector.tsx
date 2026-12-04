@@ -75,8 +75,8 @@ export function ScenarioSelector({
               key={scenario.id}
               className={`cursor-pointer transition-all ${
                 isSelected
-                  ? "border-2 border-blue-500 bg-blue-50 shadow-md dark:bg-blue-950/30 dark:border-blue-500"
-                  : "border border-gray-200 hover:border-gray-300 hover:shadow-sm dark:border-border"
+                  ? "border-2 border-primary bg-info/10 shadow-md"
+                  : "border border-border hover:border-border hover:shadow-sm dark:border-border"
               }`}
               onClick={() => onSelectScenario(scenario.id)}
             >
@@ -85,17 +85,17 @@ export function ScenarioSelector({
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       {isSelected && (
-                        <CheckCircle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        <CheckCircle className="h-5 w-5 text-info" />
                       )}
-                      <Icon className="h-5 w-5 text-blue-600 dark:text-amber-500" />
+                      <Icon className="h-5 w-5 text-info" />
                       <h3 className="font-semibold text-lg">
                         {scenario.title}
                       </h3>
                     </div>
-                    <p className="text-xs text-gray-600 dark:text-muted-foreground mb-3">
+                    <p className="text-xs text-muted-foreground dark:text-muted-foreground mb-3">
                       {scenario.description}
                     </p>
-                    <div className="space-y-1 text-xs text-gray-500 dark:text-muted-foreground">
+                    <div className="space-y-1 text-xs text-muted-foreground dark:text-muted-foreground">
                       {scenario.details.map((line, i) => (
                         <div key={i}>{line}</div>
                       ))}
