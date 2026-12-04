@@ -34,35 +34,35 @@ const RISK_ZONES = [
     max: 20,
     category: "very-conservative",
     label: "Very Conservative",
-    color: "#1e40af",
+    color: "#2357c7",
   }, // Deep blue
   {
     min: 21,
     max: 40,
     category: "conservative",
     label: "Conservative",
-    color: "#60a5fa",
+    color: "#5c6b85",
   }, // Lighter blue
   {
     min: 41,
     max: 60,
     category: "moderate",
     label: "Moderate",
-    color: "#10b981",
+    color: "#0d8378",
   }, // Emerald green
   {
     min: 61,
     max: 80,
     category: "aggressive",
     label: "Aggressive",
-    color: "#f59e0b",
+    color: "#d5770b",
   }, // Amber
   {
     min: 81,
     max: 100,
     category: "very-aggressive",
     label: "Very Aggressive",
-    color: "#ef4444",
+    color: "#c52626",
   }, // Red
 ] as const;
 
@@ -233,14 +233,15 @@ export const RiskSpectrum: React.FC<RiskSpectrumProps> = ({
           </div>
 
           {/* Category Labels - compact */}
-          <div className="flex justify-between text-[10px] font-medium text-muted-foreground px-1">
+          <div className="grid grid-cols-5 text-caption font-medium text-muted-foreground px-1">
             {RISK_ZONES.map((zone) => (
               <span
                 key={zone.category}
-                className="text-center"
+                className="px-0.5 text-center leading-tight"
                 style={{ color: zone.color }}
+                title={zone.label}
               >
-                {zone.label.split(" ")[0]}
+                {zone.label}
               </span>
             ))}
           </div>
