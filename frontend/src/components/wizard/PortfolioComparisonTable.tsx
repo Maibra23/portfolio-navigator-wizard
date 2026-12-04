@@ -114,12 +114,12 @@ export const PortfolioComparisonTable: React.FC<
                 style={{
                   borderLeft:
                     recommendation === "current"
-                      ? "3px solid #ef4444"
+                      ? "3px solid hsl(var(--loss))"
                       : "1px solid " + chartTheme.border,
                 }}
               >
                 <div className="flex flex-col items-center gap-1">
-                  <div className="w-3 h-3 rounded-full bg-red-500 border border-white shadow-sm"></div>
+                  <div className="w-3 h-3 rounded-full bg-loss border border-white shadow-sm"></div>
                   <span
                     className="font-medium text-sm"
                     style={{ color: chartTheme.text.primary }}
@@ -129,7 +129,7 @@ export const PortfolioComparisonTable: React.FC<
                   {recommendation === "current" && (
                     <span
                       className="text-xs font-medium"
-                      style={{ color: "#ef4444" }}
+                      style={{ color: "hsl(var(--loss))" }}
                     >
                       Recommended
                     </span>
@@ -141,7 +141,7 @@ export const PortfolioComparisonTable: React.FC<
                 style={{
                   borderLeft:
                     recommendation === "weights"
-                      ? "3px solid #3b82f6"
+                      ? "3px solid hsl(var(--info))"
                       : "1px solid " + chartTheme.border,
                 }}
               >
@@ -151,7 +151,7 @@ export const PortfolioComparisonTable: React.FC<
                     style={{
                       width: "12px",
                       height: "12px",
-                      backgroundColor: "#3b82f6",
+                      backgroundColor: "hsl(var(--info))",
                       border: "2px solid var(--background)",
                     }}
                   ></div>
@@ -164,7 +164,7 @@ export const PortfolioComparisonTable: React.FC<
                   {recommendation === "weights" && (
                     <span
                       className="text-xs font-medium"
-                      style={{ color: "#3b82f6" }}
+                      style={{ color: "hsl(var(--info))" }}
                     >
                       Recommended
                     </span>
@@ -178,7 +178,7 @@ export const PortfolioComparisonTable: React.FC<
                   style={{
                     borderLeft:
                       recommendation === "market"
-                        ? "3px solid #22c55e"
+                        ? "3px solid hsl(var(--gain))"
                         : "1px solid " + chartTheme.border,
                   }}
                 >
@@ -186,7 +186,7 @@ export const PortfolioComparisonTable: React.FC<
                     <svg width="14" height="14" viewBox="0 0 16 16">
                       <polygon
                         points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
-                        fill="#22c55e"
+                        fill="hsl(var(--gain))"
                         stroke="#fff"
                         strokeWidth="0.5"
                       />
@@ -213,7 +213,7 @@ export const PortfolioComparisonTable: React.FC<
                     {recommendation === "market" && (
                       <span
                         className="text-xs font-medium"
-                        style={{ color: "#22c55e" }}
+                        style={{ color: "hsl(var(--gain))" }}
                       >
                         Recommended
                       </span>
@@ -256,7 +256,7 @@ export const PortfolioComparisonTable: React.FC<
                   </span>
                   {tripleOptimizationResults.comparison?.weights_vs_current && (
                     <span
-                      className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? "text-green-500 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}
+                      className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
                     >
                       (
                       {tripleOptimizationResults.comparison.weights_vs_current
@@ -289,7 +289,7 @@ export const PortfolioComparisonTable: React.FC<
                       {tripleOptimizationResults.comparison
                         ?.market_vs_current && (
                         <span
-                          className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? "text-green-500 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}
+                          className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
                         >
                           (
                           {tripleOptimizationResults.comparison
@@ -338,7 +338,7 @@ export const PortfolioComparisonTable: React.FC<
                   </span>
                   {tripleOptimizationResults.comparison?.weights_vs_current && (
                     <span
-                      className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.risk_difference <= 0 ? "text-green-500 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}
+                      className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.risk_difference <= 0 ? "text-gain" : "text-loss"}`}
                     >
                       (
                       {tripleOptimizationResults.comparison.weights_vs_current
@@ -371,7 +371,7 @@ export const PortfolioComparisonTable: React.FC<
                       {tripleOptimizationResults.comparison
                         ?.market_vs_current && (
                         <span
-                          className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.risk_difference <= 0 ? "text-green-500 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}
+                          className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.risk_difference <= 0 ? "text-gain" : "text-loss"}`}
                         >
                           (
                           {tripleOptimizationResults.comparison
@@ -423,7 +423,7 @@ export const PortfolioComparisonTable: React.FC<
                   </span>
                   {tripleOptimizationResults.comparison?.weights_vs_current && (
                     <span
-                      className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? "text-green-500 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}
+                      className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
                     >
                       (
                       {tripleOptimizationResults.comparison.weights_vs_current
@@ -458,7 +458,7 @@ export const PortfolioComparisonTable: React.FC<
                       {tripleOptimizationResults.comparison
                         ?.market_vs_current && (
                         <span
-                          className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? "text-green-500 dark:text-green-400" : "text-red-500 dark:text-red-400"}`}
+                          className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
                         >
                           (
                           {tripleOptimizationResults.comparison
@@ -695,7 +695,7 @@ export const PortfolioComparisonTable: React.FC<
                         selectedPortfolio === "current" ? "default" : "outline"
                       }
                       onClick={() => onPortfolioSelect("current")}
-                      className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-red-600 hover:bg-red-700 text-white border-red-600" : "border-border bg-card"}`}
+                      className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-loss hover:bg-loss text-loss-foreground border-loss" : "border-border bg-card"}`}
                     >
                       {selectedPortfolio === "current"
                         ? "Selected"
@@ -706,7 +706,7 @@ export const PortfolioComparisonTable: React.FC<
                         selectedPortfolio === "weights" ? "default" : "outline"
                       }
                       onClick={() => onPortfolioSelect("weights")}
-                      className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-blue-600 hover:bg-blue-700 text-white border-blue-600" : "border-border bg-card"}`}
+                      className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-primary hover:bg-primary text-primary-foreground border-primary" : "border-border bg-card"}`}
                     >
                       {selectedPortfolio === "weights"
                         ? "Selected"
@@ -719,7 +719,7 @@ export const PortfolioComparisonTable: React.FC<
                           selectedPortfolio === "market" ? "default" : "outline"
                         }
                         onClick={() => onPortfolioSelect("market")}
-                        className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-green-600 hover:bg-green-700 text-white border-green-600" : "border-border bg-card"}`}
+                        className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-gain hover:bg-gain text-gain-foreground border-gain" : "border-border bg-card"}`}
                       >
                         {selectedPortfolio === "market"
                           ? "Selected"

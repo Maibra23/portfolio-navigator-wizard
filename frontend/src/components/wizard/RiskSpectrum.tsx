@@ -206,7 +206,7 @@ export const RiskSpectrum: React.FC<RiskSpectrumProps> = ({
                 <motion.div
                   className={cn(
                     "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10",
-                    "w-5 h-5 bg-white rounded-full border-3 border-blue-600 shadow-lg",
+                    "w-5 h-5 bg-card rounded-full border-3 border-primary shadow-lg",
                     getMarkerGlow(visualizationData.gradient_intensity),
                   )}
                   initial={{ left: "0%" }}
@@ -214,7 +214,7 @@ export const RiskSpectrum: React.FC<RiskSpectrumProps> = ({
                   transition={{ type: "spring", stiffness: 80, damping: 18 }}
                 >
                   <motion.div
-                    className="absolute inset-1 bg-blue-600 rounded-full"
+                    className="absolute inset-1 bg-primary rounded-full"
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{

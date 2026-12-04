@@ -31,8 +31,8 @@ export const ScreeningContradiction: React.FC<ScreeningContradictionProps> = ({
     >
       <StepCardHeader
         icon={
-          <div className="mx-auto w-12 h-12 bg-amber-50 dark:bg-amber-950/40 rounded-full flex items-center justify-center">
-            <HelpCircle className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+          <div className="mx-auto w-12 h-12 bg-warning/10 rounded-full flex items-center justify-center">
+            <HelpCircle className="h-6 w-6 text-warning" />
           </div>
         }
         title="Clarify your profile"
@@ -47,7 +47,7 @@ export const ScreeningContradiction: React.FC<ScreeningContradictionProps> = ({
           type="button"
           onClick={onKeepBeginner}
           variant="default"
-          className="w-full bg-amber-600 hover:bg-amber-700 transition-colors"
+          className="w-full bg-warning hover:bg-warning transition-colors"
         >
           {CONTENT.keep}
         </Button>
@@ -55,7 +55,7 @@ export const ScreeningContradiction: React.FC<ScreeningContradictionProps> = ({
           type="button"
           onClick={onReviseKnowledge}
           variant="outline"
-          className="w-full border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
+          className="w-full border-warning/30 text-warning hover:bg-warning/10 transition-colors"
         >
           {CONTENT.revise}
         </Button>

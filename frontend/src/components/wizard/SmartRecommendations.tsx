@@ -79,7 +79,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
             if (savings > 0) {
               recs.push({
                 type: "success",
-                icon: <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />,
+                icon: <CheckCircle className="h-4 w-4 text-gain" />,
                 title: "Switch to 2026 Tax Year for Significant Savings",
                 description: `Your capital (${capital.toLocaleString("sv-SE")} SEK) is below the 2026 tax-free level (300,000 SEK). By switching to tax year 2026, you could save approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK per year. Over 5 years, that's ${(savings * 5).toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK more for your investments!`,
                 savings: savings * 5,
@@ -161,7 +161,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
               if (savings > 100) {
                 recs.push({
                   type: "info",
-                  icon: <Coins className="h-4 w-4 text-blue-600 dark:text-blue-400" />,
+                  icon: <Coins className="h-4 w-4 text-info" />,
                   title: `Consider ${bestOption.class.charAt(0).toUpperCase() + bestOption.class.slice(1)} Courtage Class`,
                   description: `With your capital and trading pattern, switching from ${courtagClass} to ${bestOption.class} courtage could save you approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK over 5 years in transaction costs.`,
                   savings,
@@ -179,7 +179,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
         ) {
           recs.push({
             type: "warning",
-            icon: <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+            icon: <AlertTriangle className="h-4 w-4 text-warning" />,
             title: "Consider AF Account for Lower Expected Returns",
             description: `Your expected return (${(expectedReturn * 100).toFixed(1)}%) is below the current schablonränta (~3.5%). With AF (Aktie- och Fondkonto), you'd only pay tax on actual gains, which could be more favorable for conservative portfolios or if you plan to hold long-term without rebalancing.`,
             savings: undefined,
@@ -201,7 +201,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
           if (savings > 1000) {
             recs.push({
               type: "success",
-              icon: <DollarSign className="h-4 w-4 text-green-600 dark:text-green-400" />,
+              icon: <DollarSign className="h-4 w-4 text-gain" />,
               title: "Great Choice for High-Return Portfolio",
               description: `With your expected return of ${(expectedReturn * 100).toFixed(1)}%, using ${accountType} is optimal. If you were using AF instead, you'd pay approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK more per year in taxes on realized gains. You're saving money with schablonbeskattning!`,
               savings,
@@ -219,7 +219,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
           if (capital > taxFreeLevel && percentDiff < 20) {
             recs.push({
               type: "info",
-              icon: <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />,
+              icon: <Sparkles className="h-4 w-4 text-series-market" />,
               title: "Near Tax-Free Threshold",
               description: `Your capital (${capital.toLocaleString("sv-SE")} SEK) is just above the tax-free level (${taxFreeLevel.toLocaleString("sv-SE")} SEK). Consider this when adding more capital - staying below the threshold means zero tax!`,
               savings: undefined,
@@ -232,7 +232,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
         if (courtagClass === "start" && capital > 50000) {
           recs.push({
             type: "warning",
-            icon: <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+            icon: <AlertTriangle className="h-4 w-4 text-warning" />,
             title: "Start Courtage Free Trade Limit",
             description: `You're using Start courtage with ${capital.toLocaleString("sv-SE")} SEK. Remember that Start class provides free trades up to 50,000 SEK or 500 trades. After that, each trade costs money. Plan your trades carefully or consider upgrading to a class with better rates for your capital level.`,
             savings: undefined,
@@ -295,7 +295,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
       <Card className="border border-border bg-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-base flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
+            <CheckCircle className="h-4 w-4 text-gain" />
             Smart Recommendations
           </CardTitle>
         </CardHeader>
@@ -325,10 +325,10 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
             key={index}
             className={`rounded-lg border p-3 ${
               rec.type === "success"
-                ? "bg-green-500/10 border-green-500/30 dark:bg-green-500/5 dark:border-green-500/20"
+                ? "bg-gain/10 border-gain/30"
                 : rec.type === "info"
                   ? "bg-primary/5 border-primary/20 dark:bg-primary/10 dark:border-primary/30"
-                  : "bg-amber-500/10 border-amber-500/30 dark:bg-amber-500/5 dark:border-amber-500/20"
+                  : "bg-warning/10 border-warning/30"
             }`}
           >
             <div className="flex items-start gap-2">
@@ -343,7 +343,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
                   {rec.priority === 1 &&
                     rec.savings != null &&
                     rec.savings > 0 && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-green-500/20 text-green-700 dark:text-green-400">
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gain/20 text-gain">
                         #1 by savings
                       </span>
                     )}
@@ -357,7 +357,7 @@ export const SmartRecommendations: React.FC<SmartRecommendationsProps> = ({
                   </p>
                 )}
                 {rec.savings != null && rec.savings > 0 && (
-                  <p className="text-xs font-semibold text-green-600 dark:text-green-400 mt-2">
+                  <p className="text-xs font-semibold text-gain mt-2">
                     Potential 5-year savings:{" "}
                     {rec.savings.toLocaleString("sv-SE", {
                       maximumFractionDigits: 0,

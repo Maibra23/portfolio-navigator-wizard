@@ -446,9 +446,9 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           )}
 
           {activeShock && (
-            <Alert className="bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800">
-              <AlertTriangle className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-              <AlertDescription className="text-xs text-orange-900 dark:text-orange-100">
+            <Alert className="bg-warning/10 border-warning/30">
+              <AlertTriangle className="h-4 w-4 text-warning" />
+              <AlertDescription className="text-xs text-warning">
                 <strong>{activeShock.name}:</strong> {activeShock.description}
                 <br />
                 Duration: {activeShock.duration_months} months | Severity:{" "}
@@ -458,7 +458,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           )}
 
           {accountType === "AF" && (
-            <p className="text-xs text-muted-foreground rounded-lg border border-amber-200 bg-amber-50/50 dark:bg-amber-950/20 dark:border-amber-800 px-3 py-2">
+            <p className="text-xs text-muted-foreground rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
               We assume gains are realized each year (e.g. rebalancing); actual AF tax
               depends on when you sell.
             </p>
@@ -466,53 +466,53 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
 
           {/* Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <Card className="border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-950/40">
+            <Card className="border-gain/30 bg-gain/10">
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-center gap-1.5 mb-1">
-                  <TrendingUp className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
-                  <p className="text-xs font-medium text-green-700 dark:text-green-400">
+                  <TrendingUp className="h-3.5 w-3.5 text-gain" />
+                  <p className="text-xs font-medium text-gain">
                     {hasConfidenceBands ? "75th Percentile" : "Optimistic"}
                   </p>
                 </div>
-                <p className="text-xl font-bold text-green-700 dark:text-green-400">
+                <p className="text-xl font-bold text-gain">
                   {finalOptimisticValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
                 </p>
-                <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">
+                <p className="text-xs text-gain mt-0.5">
                   +{totalGrowthPercentOptimistic.toFixed(1)}% over 5 years
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/40">
+            <Card className="border-info/30 bg-info/10">
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-center gap-1.5 mb-1">
-                  <Minus className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                  <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                  <Minus className="h-3.5 w-3.5 text-info" />
+                  <p className="text-xs font-medium text-info">
                     {hasConfidenceBands ? "Median (50th)" : "Base Scenario"}
                   </p>
                 </div>
-                <p className="text-xl font-bold text-blue-700 dark:text-blue-400">
+                <p className="text-xl font-bold text-info">
                   {finalBaseValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
                 </p>
-                <p className="text-xs text-blue-600 dark:text-blue-400 mt-0.5">
+                <p className="text-xs text-info mt-0.5">
                   {totalGrowthPercentBase >= 0 ? "+" : ""}
                   {totalGrowthPercentBase.toFixed(1)}% ({annualizedReturnBase.toFixed(1)}%/yr)
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="border-red-200 dark:border-red-800 bg-red-50/50 dark:bg-red-950/40">
+            <Card className="border-loss/30 bg-loss/10">
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-center gap-1.5 mb-1">
-                  <TrendingDown className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                  <p className="text-xs font-medium text-red-700 dark:text-red-400">
+                  <TrendingDown className="h-3.5 w-3.5 text-loss" />
+                  <p className="text-xs font-medium text-loss">
                     {hasConfidenceBands ? "25th Percentile" : "Pessimistic"}
                   </p>
                 </div>
-                <p className="text-xl font-bold text-red-700 dark:text-red-400">
+                <p className="text-xl font-bold text-loss">
                   {finalPessimisticValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
                 </p>
-                <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
+                <p className="text-xs text-loss mt-0.5">
                   {totalGrowthPercentPessimistic >= 0 ? "+" : ""}
                   {totalGrowthPercentPessimistic.toFixed(1)}% over 5 years
                 </p>

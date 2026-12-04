@@ -146,13 +146,13 @@ export const RiskReturnChart: React.FC<RiskReturnChartProps> = ({
     const getTypeColor = () => {
       switch (pointType) {
         case "frontier":
-          return "#60a5fa";
+          return "hsl(var(--info))";
         case "optimal":
-          return "#fb923c";
+          return "hsl(var(--warning))";
         case "current":
-          return "#f87171";
+          return "hsl(var(--loss))";
         case "asset":
-          return "#4ade80";
+          return "hsl(var(--gain))";
         default:
           return chartTheme.text.primary;
       }
@@ -178,24 +178,24 @@ export const RiskReturnChart: React.FC<RiskReturnChartProps> = ({
   };
 
   const getPerformanceColor = (sharpeRatio: number) => {
-    if (sharpeRatio >= 1.0) return "bg-green-500 dark:bg-green-400";
-    if (sharpeRatio >= 0.5) return "bg-blue-500 dark:bg-blue-400";
-    if (sharpeRatio >= 0.0) return "bg-yellow-500 dark:bg-yellow-400";
-    return "bg-red-500 dark:bg-red-400";
+    if (sharpeRatio >= 1.0) return "bg-gain";
+    if (sharpeRatio >= 0.5) return "bg-primary";
+    if (sharpeRatio >= 0.0) return "bg-warning";
+    return "bg-loss";
   };
 
   const getRiskColor = (risk: number) => {
-    if (risk <= 0.15) return "bg-green-500 dark:bg-green-400";
-    if (risk <= 0.25) return "bg-yellow-500 dark:bg-yellow-400";
-    if (risk <= 0.35) return "bg-orange-500 dark:bg-orange-400";
-    return "bg-red-500 dark:bg-red-400";
+    if (risk <= 0.15) return "bg-gain";
+    if (risk <= 0.25) return "bg-warning";
+    if (risk <= 0.35) return "bg-warning";
+    return "bg-loss";
   };
 
   const getDiversificationColor = (score: number) => {
-    if (score >= 0.7) return "bg-green-500 dark:bg-green-400";
-    if (score >= 0.4) return "bg-blue-500 dark:bg-blue-400";
-    if (score >= 0.2) return "bg-yellow-500 dark:bg-yellow-400";
-    return "bg-red-500 dark:bg-red-400";
+    if (score >= 0.7) return "bg-gain";
+    if (score >= 0.4) return "bg-primary";
+    if (score >= 0.2) return "bg-warning";
+    return "bg-loss";
   };
 
   return (
@@ -273,7 +273,7 @@ export const RiskReturnChart: React.FC<RiskReturnChartProps> = ({
                     type="monotone"
                     dataKey="return"
                     data={frontierData}
-                    stroke="#60a5fa"
+                    stroke="hsl(var(--info))"
                     strokeWidth={2}
                     dot={false}
                     name="Efficient Frontier"
@@ -284,7 +284,7 @@ export const RiskReturnChart: React.FC<RiskReturnChartProps> = ({
                 <Scatter
                   dataKey="return"
                   data={assetData}
-                  fill="#4ade80"
+                  fill="hsl(var(--gain))"
                   name="Individual Assets"
                 />
 
@@ -293,7 +293,7 @@ export const RiskReturnChart: React.FC<RiskReturnChartProps> = ({
                   <Scatter
                     dataKey="return"
                     data={optimalData}
-                    fill="#fb923c"
+                    fill="hsl(var(--warning))"
                     name="Optimal Portfolio"
                   />
                 )}
@@ -302,7 +302,7 @@ export const RiskReturnChart: React.FC<RiskReturnChartProps> = ({
                 <Scatter
                   dataKey="return"
                   data={currentPortfolioData}
-                  fill="#f87171"
+                  fill="hsl(var(--loss))"
                   name="Current Portfolio"
                 />
               </ComposedChart>

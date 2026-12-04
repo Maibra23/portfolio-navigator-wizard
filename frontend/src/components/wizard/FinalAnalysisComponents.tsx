@@ -240,7 +240,7 @@ export const PerformanceSummaryCard = ({
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Return</span>
                 <span
-                  className={`font-semibold text-sm ${returnDiff >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+                  className={`font-semibold text-sm ${returnDiff >= 0 ? "text-gain" : "text-loss"}`}
                 >
                   {returnDiff >= 0 ? "+" : ""}
                   {(returnDiff * 100).toFixed(1)}%
@@ -249,7 +249,7 @@ export const PerformanceSummaryCard = ({
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Risk</span>
                 <span
-                  className={`font-semibold text-sm ${riskDiff <= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+                  className={`font-semibold text-sm ${riskDiff <= 0 ? "text-gain" : "text-loss"}`}
                 >
                   {riskDiff <= 0 ? "" : "+"}
                   {(riskDiff * 100).toFixed(1)}%
@@ -258,7 +258,7 @@ export const PerformanceSummaryCard = ({
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Sharpe</span>
                 <span
-                  className={`font-semibold text-sm ${sharpeDiff >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+                  className={`font-semibold text-sm ${sharpeDiff >= 0 ? "text-gain" : "text-loss"}`}
                 >
                   {sharpeDiff >= 0 ? "+" : ""}
                   {sharpeDiff.toFixed(2)}
@@ -282,7 +282,7 @@ export const PerformanceSummaryCard = ({
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Your Risk</span>
                 <span
-                  className={`font-semibold text-sm ${isCompliant ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+                  className={`font-semibold text-sm ${isCompliant ? "text-gain" : "text-loss"}`}
                 >
                   {(selectedRisk * 100).toFixed(1)}%
                 </span>
@@ -292,7 +292,7 @@ export const PerformanceSummaryCard = ({
                 <Badge
                   variant={isCompliant ? "default" : "destructive"}
                   className={
-                    isCompliant ? "bg-green-600 dark:bg-green-700" : ""
+                    isCompliant ? "bg-gain" : ""
                   }
                 >
                   {isCompliant ? "Compliant" : "Over Limit"}
@@ -319,17 +319,17 @@ export const PerformanceSummaryCard = ({
 // ---------------------------------------------------------------------------
 
 const getScoreColor = (score: number) => {
-  if (score >= 80) return "text-green-500 dark:text-green-400";
-  if (score >= 60) return "text-blue-500 dark:text-blue-400";
-  if (score >= 40) return "text-amber-500 dark:text-amber-400";
-  return "text-red-500 dark:text-red-400";
+  if (score >= 80) return "text-gain";
+  if (score >= 60) return "text-info";
+  if (score >= 40) return "text-warning";
+  return "text-loss";
 };
 
 const getScoreBarColor = (score: number) => {
-  if (score >= 80) return "#22c55e";
-  if (score >= 60) return "#3b82f6";
-  if (score >= 40) return "#f59e0b";
-  return "#ef4444";
+  if (score >= 80) return "hsl(var(--gain))";
+  if (score >= 60) return "hsl(var(--info))";
+  if (score >= 40) return "hsl(var(--warning))";
+  return "hsl(var(--loss))";
 };
 
 export const QualityScoreCard = ({
@@ -405,7 +405,7 @@ export const QualityScoreCard = ({
   ];
 
   return (
-    <Card className="border-2 border-purple-200 dark:border-purple-700">
+    <Card className="border-2 border-series-market/30">
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Award className={`h-5 w-5 ${colors.secondary}`} />
@@ -481,7 +481,7 @@ export const QualityScoreCard = ({
                     <TooltipProvider>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Info className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity cursor-help" />
+                          <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-help" />
                         </TooltipTrigger>
                         <TooltipContent side="top" className="max-w-xs">
                           {factor.description}
@@ -518,7 +518,7 @@ export const QualityScoreCard = ({
             </h4>
             <div className="grid grid-cols-3 gap-3">
               <div
-                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "current" ? "border-red-500 dark:border-red-400 bg-red-500/10 dark:bg-red-950/40" : "border-border"}`}
+                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "current" ? "border-loss bg-loss/10" : "border-border"}`}
               >
                 <div className="text-xs text-muted-foreground mb-1">
                   Current
@@ -528,7 +528,7 @@ export const QualityScoreCard = ({
                 </div>
               </div>
               <div
-                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "weights" ? "border-blue-500 dark:border-blue-400 bg-blue-500/10 dark:bg-blue-950/40" : "border-border"}`}
+                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "weights" ? "border-primary bg-primary/10" : "border-border"}`}
               >
                 <div className="text-xs text-muted-foreground mb-1">
                   Weights-Opt
@@ -538,7 +538,7 @@ export const QualityScoreCard = ({
                 </div>
               </div>
               <div
-                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "market" ? "border-green-500 dark:border-green-400 bg-green-500/10 dark:bg-green-950/40" : "border-border"}`}
+                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "market" ? "border-gain bg-gain/10" : "border-border"}`}
               >
                 <div className="text-xs text-muted-foreground mb-1">
                   Market-Opt
@@ -667,7 +667,7 @@ export const MonteCarloCard = ({
   };
 
   return (
-    <Card className="border-2 border-blue-200 dark:border-blue-700">
+    <Card className="border-2 border-info/30">
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Activity className={`h-5 w-5 ${colors.info}`} />
@@ -706,14 +706,14 @@ export const MonteCarloCard = ({
                     <th className="text-left p-2 font-medium border-b border-border rounded-tl-lg">
                       Percentile
                     </th>
-                    <th className="text-center p-2 font-medium border-b border-border text-red-500 dark:text-red-400">
+                    <th className="text-center p-2 font-medium border-b border-border text-loss">
                       Current
                     </th>
-                    <th className="text-center p-2 font-medium border-b border-border text-blue-500 dark:text-blue-400">
+                    <th className="text-center p-2 font-medium border-b border-border text-info">
                       Weights-Opt
                     </th>
                     {tripleMonteCarlo.market?.percentiles != null && (
-                      <th className="text-center p-2 font-medium border-b border-border text-green-700 dark:text-green-400 rounded-tr-lg">
+                      <th className="text-center p-2 font-medium border-b border-border text-gain rounded-tr-lg">
                         Market-Opt
                       </th>
                     )}
@@ -724,20 +724,20 @@ export const MonteCarloCard = ({
                     <td className="p-2 text-muted-foreground">
                       5th (worst 5%)
                     </td>
-                    <td className="p-2 text-center font-medium text-red-800 dark:text-red-300">
+                    <td className="p-2 text-center font-medium text-loss">
                       {(
                         (tripleMonteCarlo.current.percentiles?.p5 ?? 0) * 100
                       ).toFixed(1)}
                       %
                     </td>
-                    <td className="p-2 text-center font-medium text-blue-800 dark:text-blue-300">
+                    <td className="p-2 text-center font-medium text-info">
                       {(
                         (tripleMonteCarlo.weights.percentiles?.p5 ?? 0) * 100
                       ).toFixed(1)}
                       %
                     </td>
                     {tripleMonteCarlo.market?.percentiles != null && (
-                      <td className="p-2 text-center font-medium text-green-800 dark:text-green-300">
+                      <td className="p-2 text-center font-medium text-gain">
                         {(
                           (tripleMonteCarlo.market.percentiles?.p5 ?? 0) * 100
                         ).toFixed(1)}
@@ -747,20 +747,20 @@ export const MonteCarloCard = ({
                   </tr>
                   <tr className="border-b border-border">
                     <td className="p-2 text-muted-foreground">50th (median)</td>
-                    <td className="p-2 text-center font-medium text-red-800 dark:text-red-300">
+                    <td className="p-2 text-center font-medium text-loss">
                       {(
                         (tripleMonteCarlo.current.percentiles?.p50 ?? 0) * 100
                       ).toFixed(1)}
                       %
                     </td>
-                    <td className="p-2 text-center font-medium text-blue-800 dark:text-blue-300">
+                    <td className="p-2 text-center font-medium text-info">
                       {(
                         (tripleMonteCarlo.weights.percentiles?.p50 ?? 0) * 100
                       ).toFixed(1)}
                       %
                     </td>
                     {tripleMonteCarlo.market?.percentiles != null && (
-                      <td className="p-2 text-center font-medium text-green-800 dark:text-green-300">
+                      <td className="p-2 text-center font-medium text-gain">
                         {(
                           (tripleMonteCarlo.market.percentiles?.p50 ?? 0) * 100
                         ).toFixed(1)}
@@ -772,20 +772,20 @@ export const MonteCarloCard = ({
                     <td className="p-2 text-muted-foreground rounded-bl-lg">
                       95th (best 5%)
                     </td>
-                    <td className="p-2 text-center font-medium text-red-800 dark:text-red-300">
+                    <td className="p-2 text-center font-medium text-loss">
                       {(
                         (tripleMonteCarlo.current.percentiles?.p95 ?? 0) * 100
                       ).toFixed(1)}
                       %
                     </td>
-                    <td className="p-2 text-center font-medium text-blue-800 dark:text-blue-300">
+                    <td className="p-2 text-center font-medium text-info">
                       {(
                         (tripleMonteCarlo.weights.percentiles?.p95 ?? 0) * 100
                       ).toFixed(1)}
                       %
                     </td>
                     {tripleMonteCarlo.market?.percentiles != null && (
-                      <td className="p-2 text-center font-medium text-green-800 dark:text-green-300 rounded-br-lg">
+                      <td className="p-2 text-center font-medium text-gain rounded-br-lg">
                         {(
                           (tripleMonteCarlo.market.percentiles?.p95 ?? 0) * 100
                         ).toFixed(1)}
@@ -799,45 +799,45 @@ export const MonteCarloCard = ({
           </>
         ) : (
           <div className="grid grid-cols-3 gap-4">
-            <div className="p-4 rounded-lg bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 dark:border-red-800">
+            <div className="p-4 rounded-lg bg-loss/10 border border-loss/30">
               <div className="flex items-center gap-2 mb-2">
-                <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-                <span className="text-xs font-medium text-red-500 dark:text-red-400">
+                <AlertCircle className="h-4 w-4 text-loss" />
+                <span className="text-xs font-medium text-loss">
                   5th percentile return (worst 5%)
                 </span>
               </div>
-              <div className="text-2xl font-bold text-red-800 dark:text-red-300">
+              <div className="text-2xl font-bold text-loss">
                 {(var95 * 100).toFixed(1)}%
               </div>
-              <div className="text-xs text-red-600 dark:text-red-400 mt-1">
+              <div className="text-xs text-loss mt-1">
                 Worst 5% of simulated outcomes
               </div>
             </div>
-            <div className="p-4 rounded-lg bg-blue-500/10 dark:bg-blue-950/40 border border-blue-500/30 dark:border-blue-800">
+            <div className="p-4 rounded-lg bg-primary/10 border border-primary/30">
               <div className="flex items-center gap-2 mb-2">
-                <TrendingUp className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span className="text-xs font-medium text-blue-500 dark:text-blue-400">
+                <TrendingUp className="h-4 w-4 text-info" />
+                <span className="text-xs font-medium text-info">
                   Median return (50th percentile)
                 </span>
               </div>
-              <div className="text-2xl font-bold text-blue-800 dark:text-blue-300">
+              <div className="text-2xl font-bold text-info">
                 {(expectedReturn * 100).toFixed(1)}%
               </div>
-              <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+              <div className="text-xs text-info mt-1">
                 Center of simulated outcomes
               </div>
             </div>
-            <div className="p-4 rounded-lg bg-green-500/10 dark:bg-green-950/40 border border-green-200 dark:border-green-800">
+            <div className="p-4 rounded-lg bg-gain/10 border border-gain/30">
               <div className="flex items-center gap-2 mb-2">
-                <Activity className="h-4 w-4 text-green-600 dark:text-green-400" />
-                <span className="text-xs font-medium text-green-700 dark:text-green-400">
+                <Activity className="h-4 w-4 text-gain" />
+                <span className="text-xs font-medium text-gain">
                   Best Case (95%)
                 </span>
               </div>
-              <div className="text-2xl font-bold text-green-800 dark:text-green-300">
+              <div className="text-2xl font-bold text-gain">
                 {(bestCase * 100).toFixed(1)}%
               </div>
-              <div className="text-xs text-green-600 dark:text-green-400 mt-1">
+              <div className="text-xs text-gain mt-1">
                 Optimistic scenario
               </div>
             </div>
@@ -858,11 +858,11 @@ export const MonteCarloCard = ({
           <div className="flex flex-wrap gap-2 justify-center">
             {(
               [
-                { key: "p5" as const, label: "5th", color: "#ef4444" },
-                { key: "p25" as const, label: "25th", color: "#f59e0b" },
-                { key: "p50" as const, label: "50th", color: "#3b82f6" },
-                { key: "p75" as const, label: "75th", color: "#22c55e" },
-                { key: "p95" as const, label: "95th", color: "#10b981" },
+                { key: "p5" as const, label: "5th", color: "hsl(var(--loss))" },
+                { key: "p25" as const, label: "25th", color: "hsl(var(--warning))" },
+                { key: "p50" as const, label: "50th", color: "hsl(var(--info))" },
+                { key: "p75" as const, label: "75th", color: "hsl(var(--gain))" },
+                { key: "p95" as const, label: "95th", color: "hsl(var(--gain))" },
               ] as const
             ).map((p) => {
               const isSelected = selectedReturnScenario === p.key;
@@ -875,7 +875,7 @@ export const MonteCarloCard = ({
                   }
                   className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
                     isSelected
-                      ? "border-blue-400 dark:border-blue-500 bg-blue-500/10 dark:bg-blue-950/40 text-foreground"
+                      ? "border-info/60 bg-primary/10 text-foreground"
                       : "border-border bg-muted/50 text-muted-foreground hover:bg-muted opacity-70 hover:opacity-100"
                   }`}
                   title={
@@ -917,7 +917,7 @@ export const MonteCarloCard = ({
                     parts.push({
                       label: "Current",
                       value: v,
-                      color: "#ef4444",
+                      color: "hsl(var(--loss))",
                     });
                 }
                 if (returnScenarioVisibility.weights) {
@@ -927,7 +927,7 @@ export const MonteCarloCard = ({
                     parts.push({
                       label: "Weights-Opt",
                       value: v,
-                      color: "#3b82f6",
+                      color: "hsl(var(--info))",
                     });
                 }
                 if (
@@ -939,7 +939,7 @@ export const MonteCarloCard = ({
                     parts.push({
                       label: "Market-Opt",
                       value: v,
-                      color: "#22c55e",
+                      color: "hsl(var(--gain))",
                     });
                 }
                 if (parts.length === 0) return null;
@@ -1173,7 +1173,7 @@ export const MonteCarloCard = ({
                               (tripleMonteCarlo.current.percentiles[key] ?? 0) *
                               100
                             }
-                            stroke="#ef4444"
+                            stroke="hsl(var(--loss))"
                             strokeWidth={2}
                             strokeDasharray="5 5"
                           />,
@@ -1190,7 +1190,7 @@ export const MonteCarloCard = ({
                               (tripleMonteCarlo.weights.percentiles[key] ?? 0) *
                               100
                             }
-                            stroke="#3b82f6"
+                            stroke="hsl(var(--info))"
                             strokeWidth={2}
                             strokeDasharray="5 5"
                           />,
@@ -1207,7 +1207,7 @@ export const MonteCarloCard = ({
                               (tripleMonteCarlo.market.percentiles[key] ?? 0) *
                               100
                             }
-                            stroke="#22c55e"
+                            stroke="hsl(var(--gain))"
                             strokeWidth={2}
                             strokeDasharray="5 5"
                           />,
@@ -1367,7 +1367,7 @@ export const MonteCarloCard = ({
               onClick={() => toggleVisibility("current")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                 returnScenarioVisibility.current
-                  ? "border-red-300 dark:border-red-700 bg-red-500/10 dark:bg-red-950/40 hover:bg-red-500/20 dark:hover:bg-red-900/50"
+                  ? "border-loss/40 bg-loss/10 hover:bg-loss/20"
                   : "border-border bg-muted opacity-50"
               }`}
               title={
@@ -1377,19 +1377,19 @@ export const MonteCarloCard = ({
               }
             >
               {returnScenarioVisibility.current ? (
-                <Eye className="h-4 w-4 text-red-600 dark:text-red-400" />
+                <Eye className="h-4 w-4 text-loss" />
               ) : (
                 <EyeOff className="h-4 w-4 text-muted-foreground" />
               )}
-              <div className="w-3 h-3 rounded-full bg-red-600 dark:bg-red-500" />
-              <span className="font-medium text-red-500 dark:text-red-400">Current</span>
+              <div className="w-3 h-3 rounded-full bg-loss" />
+              <span className="font-medium text-loss">Current</span>
             </button>
             <button
               type="button"
               onClick={() => toggleVisibility("weights")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                 returnScenarioVisibility.weights
-                  ? "border-blue-300 dark:border-blue-700 bg-blue-500/10 dark:bg-blue-950/40 hover:bg-blue-500/20 dark:hover:bg-blue-900/50"
+                  ? "border-info/40 bg-primary/10 hover:bg-primary/20"
                   : "border-border bg-muted opacity-50"
               }`}
               title={
@@ -1399,12 +1399,12 @@ export const MonteCarloCard = ({
               }
             >
               {returnScenarioVisibility.weights ? (
-                <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <Eye className="h-4 w-4 text-info" />
               ) : (
                 <EyeOff className="h-4 w-4 text-muted-foreground" />
               )}
-              <div className="w-3 h-3 rounded-full bg-blue-600 dark:bg-blue-500" />
-              <span className="font-medium text-blue-500 dark:text-blue-400">Weights-Opt</span>
+              <div className="w-3 h-3 rounded-full bg-primary" />
+              <span className="font-medium text-info">Weights-Opt</span>
             </button>
             {tripleMonteCarlo.market && (
               <button
@@ -1412,7 +1412,7 @@ export const MonteCarloCard = ({
                 onClick={() => toggleVisibility("market")}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                   returnScenarioVisibility.market
-                    ? "border-green-300 dark:border-green-700 bg-green-500/10 dark:bg-green-950/40 hover:bg-green-100 dark:hover:bg-green-900/50"
+                    ? "border-gain/40 bg-gain/10 hover:bg-gain/15"
                     : "border-border bg-muted opacity-50"
                 }`}
                 title={
@@ -1422,12 +1422,12 @@ export const MonteCarloCard = ({
                 }
               >
                 {returnScenarioVisibility.market ? (
-                  <Eye className="h-4 w-4 text-green-600 dark:text-green-400" />
+                  <Eye className="h-4 w-4 text-gain" />
                 ) : (
                   <EyeOff className="h-4 w-4 text-muted-foreground" />
                 )}
-                <div className="w-3 h-3 rounded-full bg-green-600 dark:bg-green-500" />
-                <span className="font-medium text-green-700 dark:text-green-400">Market-Opt</span>
+                <div className="w-3 h-3 rounded-full bg-gain" />
+                <span className="font-medium text-gain">Market-Opt</span>
               </button>
             )}
           </div>
@@ -1439,7 +1439,7 @@ export const MonteCarloCard = ({
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Info className="h-3 w-3 text-gray-400 cursor-help" />
+                  <Info className="h-3 w-3 text-muted-foreground cursor-help" />
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-xs">
                   Probability of portfolio losses exceeding thresholds over 1
@@ -1449,45 +1449,45 @@ export const MonteCarloCard = ({
             </TooltipProvider>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 rounded-lg bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 dark:border-red-800">
-              <div className="text-xs font-medium text-red-500 dark:text-red-400 mb-2">
+            <div className="p-3 rounded-lg bg-loss/10 border border-loss/30">
+              <div className="text-xs font-medium text-loss mb-2">
                 10% Loss Threshold
               </div>
-              <div className="text-2xl font-bold text-red-800 dark:text-red-300">
+              <div className="text-2xl font-bold text-loss">
                 {selectedMonteCarlo.probability_loss_thresholds?.loss_10pct?.toFixed(
                   1,
                 ) ?? 0}
                 %
               </div>
-              <div className="text-xs text-red-600 dark:text-red-400 mt-1">
+              <div className="text-xs text-loss mt-1">
                 Probability of 10%+ loss
               </div>
             </div>
-            <div className="p-3 rounded-lg bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 dark:border-red-800">
-              <div className="text-xs font-medium text-red-500 dark:text-red-400 mb-2">
+            <div className="p-3 rounded-lg bg-loss/10 border border-loss/30">
+              <div className="text-xs font-medium text-loss mb-2">
                 20% Loss Threshold
               </div>
-              <div className="text-2xl font-bold text-red-800 dark:text-red-300">
+              <div className="text-2xl font-bold text-loss">
                 {selectedMonteCarlo.probability_loss_thresholds?.loss_20pct?.toFixed(
                   1,
                 ) ?? 0}
                 %
               </div>
-              <div className="text-xs text-red-600 dark:text-red-400 mt-1">
+              <div className="text-xs text-loss mt-1">
                 Probability of 20%+ loss
               </div>
             </div>
           </div>
         </div>
 
-        <div className="p-4 rounded-lg bg-blue-500/10 dark:bg-blue-950/40 border border-blue-500/30 dark:border-blue-800">
+        <div className="p-4 rounded-lg bg-primary/10 border border-primary/30">
           <div className="flex items-start gap-3">
-            <Info className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
+            <Info className="h-5 w-5 text-info mt-0.5 flex-shrink-0" />
             <div className="flex-1">
-              <div className="font-medium text-blue-900 dark:text-blue-200 mb-2">
+              <div className="font-medium text-info mb-2">
                 Risk Assessment
               </div>
-              <div className="text-sm text-blue-800 dark:text-blue-300 space-y-1">
+              <div className="text-sm text-info space-y-1">
                 <p>
                   • Probability of positive returns:{" "}
                   <span className="font-semibold">

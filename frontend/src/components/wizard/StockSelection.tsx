@@ -2394,7 +2394,7 @@ export const StockSelection = ({
             <TabsContent value="mini-lesson" className="space-y-4">
               <div className="bg-muted rounded-lg p-4 border border-border">
                 <div className="flex items-center gap-2 mb-3">
-                  <Lightbulb className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                  <Lightbulb className="h-5 w-5 text-info" />
                   <h3 className="text-lg font-semibold text-foreground">
                     How Risk and Return Trade Off
                   </h3>
@@ -2468,13 +2468,13 @@ export const StockSelection = ({
 
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-sm font-medium text-blue-600 dark:text-blue-400">
+                                  <span className="text-sm font-medium text-info">
                                     {pair.ticker1}
                                   </span>
                                   <span className="text-xs text-muted-foreground">
                                     vs
                                   </span>
-                                  <span className="text-sm font-medium text-amber-600 dark:text-amber-400">
+                                  <span className="text-sm font-medium text-warning">
                                     {pair.ticker2}
                                   </span>
                                 </div>
@@ -2549,7 +2549,7 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Annual Return:
                             </span>
-                            <span className="font-medium text-green-600 dark:text-green-400">
+                            <span className="font-medium text-gain">
                               {(
                                 twoAssetAnalysis.asset1_stats
                                   .annualized_return * 100
@@ -2561,7 +2561,7 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Volatility:
                             </span>
-                            <span className="font-medium text-orange-600 dark:text-orange-400">
+                            <span className="font-medium text-warning">
                               {(
                                 twoAssetAnalysis.asset1_stats
                                   .annualized_volatility * 100
@@ -2574,7 +2574,7 @@ export const StockSelection = ({
                               <span className="text-muted-foreground">
                                 Sector:
                               </span>
-                              <span className="font-medium text-blue-600 dark:text-blue-400">
+                              <span className="font-medium text-info">
                                 {twoAssetAnalysis.asset1_stats.sector}
                               </span>
                             </div>
@@ -2603,7 +2603,7 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Annual Return:
                             </span>
-                            <span className="font-medium text-green-600 dark:text-green-400">
+                            <span className="font-medium text-gain">
                               {(
                                 twoAssetAnalysis.asset2_stats
                                   .annualized_return * 100
@@ -2615,7 +2615,7 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Volatility:
                             </span>
-                            <span className="font-medium text-orange-600 dark:text-orange-400">
+                            <span className="font-medium text-warning">
                               {(
                                 twoAssetAnalysis.asset2_stats
                                   .annualized_volatility * 100
@@ -2628,7 +2628,7 @@ export const StockSelection = ({
                               <span className="text-muted-foreground">
                                 Sector:
                               </span>
-                              <span className="font-medium text-blue-600 dark:text-blue-400">
+                              <span className="font-medium text-info">
                                 {twoAssetAnalysis.asset2_stats.sector}
                               </span>
                             </div>
@@ -2716,10 +2716,10 @@ export const StockSelection = ({
                     <Card className="bg-card border border-border">
                       <CardHeader className="pb-3">
                         <CardTitle className="text-base flex items-center gap-2 text-foreground">
-                          <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                          <BarChart3 className="h-5 w-5 text-info" />
                           Your Portfolio Metrics
                         </CardTitle>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                        <p className="text-xs text-muted-foreground mt-1">
                           Real-time metrics based on your current allocation and
                           market data
                         </p>
@@ -2728,19 +2728,19 @@ export const StockSelection = ({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {/* Expected Return */}
                           <div className="relative overflow-hidden rounded-lg bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-16 h-16 bg-emerald-200 dark:bg-emerald-800/40 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-16 h-16 bg-gain/20 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-1.5 mb-1.5">
-                                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                                <TrendingUp className="h-4 w-4 text-gain" />
+                                <span className="text-xs font-medium text-gain flex items-center gap-1">
                                   Expected Return
                                   <FinanceTooltip term="expected_return" />
                                 </span>
                               </div>
-                              <div className="text-2xl font-bold text-emerald-800 dark:text-emerald-200 mb-0.5">
+                              <div className="text-2xl font-bold text-gain mb-0.5">
                                 {(customPortfolio.return * 100).toFixed(1)}%
                               </div>
-                              <div className="text-xs text-emerald-600 dark:text-emerald-400">
+                              <div className="text-xs text-gain">
                                 Annualized projection
                               </div>
                             </div>
@@ -2748,19 +2748,19 @@ export const StockSelection = ({
 
                           {/* Risk Level */}
                           <div className="relative overflow-hidden rounded-lg bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-16 h-16 bg-amber-200 dark:bg-amber-800/40 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-16 h-16 bg-warning/20 rounded-full -translate-y-8 translate-x-8 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-1.5 mb-1.5">
-                                <Shield className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                                <span className="text-xs font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                                <Shield className="h-4 w-4 text-warning" />
+                                <span className="text-xs font-medium text-warning flex items-center gap-1">
                                   Risk (Volatility)
                                   <FinanceTooltip term="volatility" />
                                 </span>
                               </div>
-                              <div className="text-2xl font-bold text-amber-800 dark:text-amber-200 mb-0.5">
+                              <div className="text-2xl font-bold text-warning mb-0.5">
                                 {(customPortfolio.risk * 100).toFixed(1)}%
                               </div>
-                              <div className="text-xs text-amber-600 dark:text-amber-400">
+                              <div className="text-xs text-warning">
                                 Volatility measure
                               </div>
                             </div>
@@ -2861,7 +2861,7 @@ export const StockSelection = ({
                         <div className="absolute top-2 right-2 z-10">
                           <Badge
                             variant="default"
-                            className="bg-green-600 text-xs"
+                            className="bg-gain text-xs"
                           >
                             <CheckCircle className="h-3 w-3 mr-1" />
                             Selected
@@ -2891,7 +2891,7 @@ export const StockSelection = ({
                             <div className="text-muted-foreground mb-0.5">
                               Expected Return
                             </div>
-                            <div className="font-semibold text-green-600 dark:text-green-400">
+                            <div className="font-semibold text-gain">
                               {(recommendation.expectedReturn * 100).toFixed(1)}
                               %
                             </div>
@@ -2900,7 +2900,7 @@ export const StockSelection = ({
                             <div className="text-muted-foreground mb-0.5">
                               Risk Level
                             </div>
-                            <div className="font-semibold text-orange-600 dark:text-orange-400">
+                            <div className="font-semibold text-warning">
                               {(recommendation.risk * 100).toFixed(1)}%
                             </div>
                           </div>
@@ -3052,15 +3052,15 @@ export const StockSelection = ({
                   <Card className="bg-card border border-border">
                     <CardHeader className="pb-4">
                       <CardTitle className="text-xl flex items-center gap-3 text-foreground">
-                        <BarChart3 className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                        <BarChart3 className="h-6 w-6 text-info" />
                         Your Portfolio Performance
                         {isLoadingMetrics && (
                           <div className="ml-2">
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
                           </div>
                         )}
                       </CardTitle>
-                      <p className="text-slate-600 dark:text-slate-400">
+                      <p className="text-muted-foreground">
                         {isLoadingMetrics
                           ? "Calculating metrics..."
                           : "Real-time metrics based on your current allocation and market data"}
@@ -3073,22 +3073,22 @@ export const StockSelection = ({
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                           {/* Expected Return */}
                           <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-emerald-200 dark:bg-emerald-800/40 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-20 h-20 bg-gain/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-2 mb-2">
-                                <TrendingUp className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                                <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                                <TrendingUp className="h-5 w-5 text-gain" />
+                                <span className="text-sm font-medium text-gain">
                                   Expected Return
                                 </span>
                               </div>
-                              <div className="text-3xl font-bold text-emerald-800 dark:text-emerald-200 mb-1">
+                              <div className="text-3xl font-bold text-gain mb-1">
                                 <AnimatedNumber
                                   value={portfolioMetrics.expectedReturn}
                                   format="percent"
                                   decimals={1}
                                 />
                               </div>
-                              <div className="text-xs text-emerald-600 dark:text-emerald-400">
+                              <div className="text-xs text-gain">
                                 Annualized projection
                               </div>
                             </div>
@@ -3096,23 +3096,23 @@ export const StockSelection = ({
 
                           {/* Risk Level */}
                           <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-amber-200 dark:bg-amber-800/40 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-20 h-20 bg-warning/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-2 mb-2">
-                                <Shield className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                                <span className="text-sm font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                                <Shield className="h-5 w-5 text-warning" />
+                                <span className="text-sm font-medium text-warning flex items-center gap-1">
                                   Risk Level
                                   <FinanceTooltip term="volatility" />
                                 </span>
                               </div>
-                              <div className="text-3xl font-bold text-amber-800 dark:text-amber-200 mb-1">
+                              <div className="text-3xl font-bold text-warning mb-1">
                                 <AnimatedNumber
                                   value={portfolioMetrics.risk}
                                   format="percent"
                                   decimals={1}
                                 />
                               </div>
-                              <div className="text-xs text-amber-600 dark:text-amber-400">
+                              <div className="text-xs text-warning">
                                 Volatility measure
                               </div>
                             </div>
@@ -3120,16 +3120,16 @@ export const StockSelection = ({
 
                           {/* Diversification Score */}
                           <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-violet-200 dark:bg-violet-800/40 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-20 h-20 bg-series-market/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-2 mb-2">
-                                <PieChart className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-                                <span className="text-sm font-medium text-violet-700 dark:text-violet-300 flex items-center gap-1">
+                                <PieChart className="h-5 w-5 text-series-market" />
+                                <span className="text-sm font-medium text-series-market flex items-center gap-1">
                                   Diversification
                                   <FinanceTooltip term="diversification" />
                                 </span>
                               </div>
-                              <div className="text-3xl font-bold text-violet-800 dark:text-violet-200 mb-1">
+                              <div className="text-3xl font-bold text-series-market mb-1">
                                 <AnimatedNumber
                                   value={
                                     portfolioMetrics.diversificationScore / 100
@@ -3138,7 +3138,7 @@ export const StockSelection = ({
                                   decimals={0}
                                 />
                               </div>
-                              <div className="text-xs text-violet-600 dark:text-violet-400">
+                              <div className="text-xs text-series-market">
                                 Portfolio balance
                               </div>
                             </div>
@@ -3147,10 +3147,10 @@ export const StockSelection = ({
                       ) : (
                         <div className="flex items-center justify-center py-4">
                           <div className="text-center">
-                            <div className="text-slate-500 dark:text-slate-400 mb-2">
+                            <div className="text-muted-foreground mb-2">
                               No metrics available
                             </div>
-                            <div className="text-sm text-slate-400">
+                            <div className="text-sm text-muted-foreground">
                               Please wait for calculation to complete
                             </div>
                           </div>
@@ -3194,15 +3194,15 @@ export const StockSelection = ({
                   <Card className="bg-card border border-border">
                     <CardHeader className="pb-4">
                       <CardTitle className="text-xl flex items-center gap-3 text-foreground">
-                        <BarChart3 className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                        <BarChart3 className="h-6 w-6 text-info" />
                         Your Portfolio Performance
                         {isLoadingMetrics && (
                           <div className="ml-2">
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
                           </div>
                         )}
                       </CardTitle>
-                      <p className="text-slate-600 dark:text-slate-400">
+                      <p className="text-muted-foreground">
                         {isLoadingMetrics
                           ? "Calculating metrics..."
                           : "Real-time metrics based on your current allocation and market data"}
@@ -3215,22 +3215,22 @@ export const StockSelection = ({
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                           {/* Expected Return */}
                           <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-emerald-200 dark:bg-emerald-800/40 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-20 h-20 bg-gain/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-2 mb-2">
-                                <TrendingUp className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                                <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                                <TrendingUp className="h-5 w-5 text-gain" />
+                                <span className="text-sm font-medium text-gain">
                                   Expected Return
                                 </span>
                               </div>
-                              <div className="text-3xl font-bold text-emerald-800 dark:text-emerald-200 mb-1">
+                              <div className="text-3xl font-bold text-gain mb-1">
                                 <AnimatedNumber
                                   value={portfolioMetrics.expectedReturn}
                                   format="percent"
                                   decimals={1}
                                 />
                               </div>
-                              <div className="text-xs text-emerald-600 dark:text-emerald-400">
+                              <div className="text-xs text-gain">
                                 Annualized projection
                               </div>
                             </div>
@@ -3238,23 +3238,23 @@ export const StockSelection = ({
 
                           {/* Risk Level */}
                           <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-amber-200 dark:bg-amber-800/40 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-20 h-20 bg-warning/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-2 mb-2">
-                                <Shield className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                                <span className="text-sm font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                                <Shield className="h-5 w-5 text-warning" />
+                                <span className="text-sm font-medium text-warning flex items-center gap-1">
                                   Risk Level
                                   <FinanceTooltip term="volatility" />
                                 </span>
                               </div>
-                              <div className="text-3xl font-bold text-amber-800 dark:text-amber-200 mb-1">
+                              <div className="text-3xl font-bold text-warning mb-1">
                                 <AnimatedNumber
                                   value={portfolioMetrics.risk}
                                   format="percent"
                                   decimals={1}
                                 />
                               </div>
-                              <div className="text-xs text-amber-600 dark:text-amber-400">
+                              <div className="text-xs text-warning">
                                 Volatility measure
                               </div>
                             </div>
@@ -3262,16 +3262,16 @@ export const StockSelection = ({
 
                           {/* Diversification Score */}
                           <div className="relative overflow-hidden rounded-xl bg-muted p-4 border border-border">
-                            <div className="absolute top-0 right-0 w-20 h-20 bg-violet-200 dark:bg-violet-800/40 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
+                            <div className="absolute top-0 right-0 w-20 h-20 bg-series-market/20 rounded-full -translate-y-10 translate-x-10 opacity-20"></div>
                             <div className="relative z-10">
                               <div className="flex items-center gap-2 mb-2">
-                                <PieChart className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-                                <span className="text-sm font-medium text-violet-700 dark:text-violet-300 flex items-center gap-1">
+                                <PieChart className="h-5 w-5 text-series-market" />
+                                <span className="text-sm font-medium text-series-market flex items-center gap-1">
                                   Diversification
                                   <FinanceTooltip term="diversification" />
                                 </span>
                               </div>
-                              <div className="text-3xl font-bold text-violet-800 dark:text-violet-200 mb-1">
+                              <div className="text-3xl font-bold text-series-market mb-1">
                                 <AnimatedNumber
                                   value={
                                     portfolioMetrics.diversificationScore / 100
@@ -3280,7 +3280,7 @@ export const StockSelection = ({
                                   decimals={0}
                                 />
                               </div>
-                              <div className="text-xs text-violet-600 dark:text-violet-400">
+                              <div className="text-xs text-series-market">
                                 Portfolio balance
                               </div>
                             </div>
@@ -3289,10 +3289,10 @@ export const StockSelection = ({
                       ) : (
                         <div className="flex items-center justify-center py-4">
                           <div className="text-center">
-                            <div className="text-slate-500 dark:text-slate-400 mb-2">
+                            <div className="text-muted-foreground mb-2">
                               No metrics available
                             </div>
-                            <div className="text-sm text-slate-400">
+                            <div className="text-sm text-muted-foreground">
                               Please wait for calculation to complete
                             </div>
                           </div>
@@ -3379,8 +3379,8 @@ export const StockSelection = ({
                     {/* Error message display */}
                     {error && (
                       <Alert className="alert-error border text-xs">
-                        <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" />
-                        <AlertDescription className="text-red-800 dark:text-red-200">
+                        <AlertTriangle className="h-4 w-4 text-loss" />
+                        <AlertDescription className="text-loss">
                           {error}
                         </AlertDescription>
                       </Alert>
@@ -3388,9 +3388,9 @@ export const StockSelection = ({
 
                     {/* Success message display */}
                     {successMessage && (
-                      <Alert className="bg-green-50 border-green-200 dark:bg-green-950/40 dark:border-green-800 text-xs">
-                        <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
-                        <AlertDescription className="text-green-800 dark:text-green-200">
+                      <Alert className="bg-gain/10 border-gain/30 text-xs">
+                        <CheckCircle className="h-4 w-4 text-gain" />
+                        <AlertDescription className="text-gain">
                           {successMessage}
                         </AlertDescription>
                       </Alert>
@@ -3406,7 +3406,7 @@ export const StockSelection = ({
                             className={`p-3 border rounded-lg cursor-pointer transition-all ${
                               selectedStrategy === "diversification"
                                 ? "border-primary bg-primary/5 ring-2 ring-primary"
-                                : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                                : "border-border hover:border-border"
                             }`}
                             onClick={() =>
                               setSelectedStrategy("diversification")
@@ -3423,7 +3423,7 @@ export const StockSelection = ({
                             className={`p-3 border rounded-lg cursor-pointer transition-all ${
                               selectedStrategy === "risk"
                                 ? "border-primary bg-primary/5 ring-2 ring-primary"
-                                : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                                : "border-border hover:border-border"
                             }`}
                             onClick={() => setSelectedStrategy("risk")}
                           >
@@ -3438,7 +3438,7 @@ export const StockSelection = ({
                             className={`p-3 border rounded-lg cursor-pointer transition-all ${
                               selectedStrategy === "return"
                                 ? "border-primary bg-primary/5 ring-2 ring-primary"
-                                : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                                : "border-border hover:border-border"
                             }`}
                             onClick={() => setSelectedStrategy("return")}
                           >
@@ -3458,7 +3458,7 @@ export const StockSelection = ({
                           <div className="alert-warning border rounded-lg p-3 text-xs">
                             <div className="flex items-start gap-2">
                               <svg
-                                className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0"
+                                className="w-4 h-4 text-warning mt-0.5 flex-shrink-0"
                                 fill="currentColor"
                                 viewBox="0 0 20 20"
                               >
@@ -3469,10 +3469,10 @@ export const StockSelection = ({
                                 />
                               </svg>
                               <div className="flex-1">
-                                <p className="font-medium text-amber-800 dark:text-amber-200 mb-1.5">
+                                <p className="font-medium text-warning mb-1.5">
                                   Generation Limit Reached
                                 </p>
-                                <p className="text-amber-700 dark:text-amber-300 mb-2">
+                                <p className="text-warning mb-2">
                                   You have used all 2 generations for the{" "}
                                   <span className="font-medium">
                                     {selectedStrategy.charAt(0).toUpperCase() +
@@ -3482,11 +3482,11 @@ export const StockSelection = ({
                                   focused set of high-quality portfolio options
                                   to choose from.
                                 </p>
-                                <div className="bg-amber-100/50 dark:bg-amber-900/30 rounded p-2 mt-2">
-                                  <p className="text-amber-800 dark:text-amber-200 font-medium mb-1">
+                                <div className="bg-warning/15 rounded p-2 mt-2">
+                                  <p className="text-warning font-medium mb-1">
                                     What to do next:
                                   </p>
-                                  <ul className="list-disc list-inside space-y-0.5 text-amber-700 dark:text-amber-300">
+                                  <ul className="list-disc list-inside space-y-0.5 text-warning">
                                     <li>
                                       Review the{" "}
                                       {allGeneratedPortfolios[selectedStrategy]
@@ -3517,7 +3517,7 @@ export const StockSelection = ({
                           <div className="alert-info border rounded-lg p-3 text-xs">
                             <div className="flex items-start gap-2">
                               <svg
-                                className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0"
+                                className="w-4 h-4 text-info mt-0.5 flex-shrink-0"
                                 fill="currentColor"
                                 viewBox="0 0 20 20"
                               >
@@ -3528,10 +3528,10 @@ export const StockSelection = ({
                                 />
                               </svg>
                               <div>
-                                <p className="font-medium text-blue-800 dark:text-blue-200 mb-1">
+                                <p className="font-medium text-info mb-1">
                                   One Generation Remaining
                                 </p>
-                                <p className="text-blue-700 dark:text-blue-300">
+                                <p className="text-info">
                                   You have used 1 of 2 generations for this
                                   strategy. You can generate portfolios one more
                                   time before reaching the limit.
@@ -3614,7 +3614,7 @@ export const StockSelection = ({
                             selectedStrategy.slice(1)}{" "}
                           Strategy Portfolios
                           {(generationCounts[selectedStrategy] || 0) >= 2 && (
-                            <span className="ml-2 text-xs text-amber-600 dark:text-amber-400 font-normal">
+                            <span className="ml-2 text-xs text-warning font-normal">
                               ({strategyPortfolios.length} total - Select one to
                               proceed)
                             </span>
@@ -3636,7 +3636,7 @@ export const StockSelection = ({
                               {/* Selection indicator */}
                               {selectedPortfolioIndex === index && (
                                 <div className="absolute top-2 right-2 z-10">
-                                  <div className="bg-green-600 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                                  <div className="bg-gain text-gain-foreground text-xs px-2 py-1 rounded flex items-center gap-1">
                                     <CheckCircle className="h-3 w-3" />
                                     Selected
                                   </div>
@@ -3659,7 +3659,7 @@ export const StockSelection = ({
                                     <div className="text-muted-foreground mb-0.5">
                                       Expected Return
                                     </div>
-                                    <div className="font-semibold text-green-600 dark:text-green-400">
+                                    <div className="font-semibold text-gain">
                                       {(portfolio.expectedReturn * 100).toFixed(
                                         1,
                                       )}
@@ -3670,7 +3670,7 @@ export const StockSelection = ({
                                     <div className="text-muted-foreground mb-0.5">
                                       Risk Level
                                     </div>
-                                    <div className="font-semibold text-orange-600 dark:text-orange-400">
+                                    <div className="font-semibold text-warning">
                                       {(portfolio.risk * 100).toFixed(1)}%
                                     </div>
                                   </div>
@@ -3773,8 +3773,8 @@ export const StockSelection = ({
 
           {/* Success Message Display */}
           {successMessage && (
-            <div className="bg-green-50 border border-green-200 dark:bg-green-950/40 dark:border-green-800 rounded-lg p-4 mb-4">
-              <div className="flex items-center gap-2 text-green-800 dark:text-green-200">
+            <div className="bg-gain/10 border border-gain/30 rounded-lg p-4 mb-4">
+              <div className="flex items-center gap-2 text-gain">
                 <CheckCircle className="h-5 w-5" />
                 <span className="font-medium">{successMessage}</span>
               </div>

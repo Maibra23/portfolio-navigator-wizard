@@ -41,8 +41,8 @@ export const FlagAlerts: React.FC<FlagAlertsProps> = ({
     alerts.push(
       <Alert key="loss_sensitivity" className={cn("relative pr-10", alertStyles.warning)}>
         <AlertTriangle className={cn("h-4 w-4", iconColors.warning)} aria-hidden />
-        <AlertTitle className="text-amber-800 dark:text-amber-200">Loss Sensitivity Warning</AlertTitle>
-        <AlertDescription className="text-amber-700 dark:text-amber-300">
+        <AlertTitle className="text-warning">Loss Sensitivity Warning</AlertTitle>
+        <AlertDescription className="text-warning">
           {getMessage('loss_sensitivity_warning', flagMessages)}
         </AlertDescription>
         <button
@@ -61,8 +61,8 @@ export const FlagAlerts: React.FC<FlagAlertsProps> = ({
     alerts.push(
       <Alert key="extreme_profile" className={cn("relative pr-10", alertStyles.info)}>
         <Info className={cn("h-4 w-4", iconColors.info)} aria-hidden />
-        <AlertTitle className="text-blue-800 dark:text-blue-200">Profile confirmation</AlertTitle>
-        <AlertDescription className="text-blue-700 dark:text-blue-300">
+        <AlertTitle className="text-info">Profile confirmation</AlertTitle>
+        <AlertDescription className="text-info">
           {getMessage('extreme_profile_confirmation', flagMessages)}
         </AlertDescription>
         <button
@@ -81,11 +81,11 @@ export const FlagAlerts: React.FC<FlagAlertsProps> = ({
     alerts.push(
       <Alert key="response_pattern" className={cn("relative pr-10", alertStyles.warning)}>
         <AlertTriangle className={cn("h-4 w-4", iconColors.warning)} aria-hidden />
-        <AlertTitle className="text-amber-800 dark:text-amber-200">Response Pattern Warning</AlertTitle>
-        <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-700 dark:text-amber-300">
+        <AlertTitle className="text-warning">Response Pattern Warning</AlertTitle>
+        <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-warning">
           <p>{getMessage('response_pattern_warning', flagMessages)}</p>
           {onReviewAnswers && (
-            <Button onClick={onReviewAnswers} variant="outline" size="sm" className="text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100/50 dark:hover:bg-amber-900/30 hover:text-amber-900 dark:hover:text-amber-100 shrink-0">
+            <Button onClick={onReviewAnswers} variant="outline" size="sm" className="text-warning border-warning/40 hover:bg-warning/15 hover:text-warning shrink-0">
               Review answers
             </Button>
           )}
@@ -106,8 +106,8 @@ export const FlagAlerts: React.FC<FlagAlertsProps> = ({
     alerts.push(
       <Alert key="high_uncertainty" className={cn("relative pr-10", alertStyles.info)}>
         <Info className={cn("h-4 w-4", iconColors.info)} aria-hidden />
-        <AlertTitle className="text-blue-800 dark:text-blue-200">High Uncertainty</AlertTitle>
-        <AlertDescription className="text-blue-700 dark:text-blue-300">
+        <AlertTitle className="text-info">High Uncertainty</AlertTitle>
+        <AlertDescription className="text-info">
           {getMessage('high_uncertainty', flagMessages)}
         </AlertDescription>
         <button

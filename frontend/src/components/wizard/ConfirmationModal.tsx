@@ -47,8 +47,8 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     >
       <StepCardHeader
         icon={
-          <div className="mx-auto w-12 h-12 bg-blue-50 dark:bg-blue-950/40 rounded-full flex items-center justify-center">
-            <HelpCircle className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+          <div className="mx-auto w-12 h-12 bg-info/10 rounded-full flex items-center justify-center">
+            <HelpCircle className="h-6 w-6 text-info" />
           </div>
         }
         title={ExtremeProfileModalContent.title}
