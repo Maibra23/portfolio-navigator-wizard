@@ -37,6 +37,7 @@ import {
   getRechartsTheme,
 } from "@/utils/chartThemes";
 import { getRechartsTooltipProps, RECHARTS_CURSOR } from "@/utils/rechartsTooltipConfig";
+import { ChartLegend } from "@/components/app/ChartLegend";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 
 interface PortfolioPoint {
@@ -570,182 +571,18 @@ export const EfficientFrontierChart = ({
             className="flex flex-wrap gap-2 justify-center border-t pt-3"
             style={{ borderColor: chartTheme.border }}
           >
-            {/* Random Portfolios Toggle */}
-            {randomPortfolios && randomPortfolios.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("randomPortfolios")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.randomPortfolios
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.randomPortfolios
-                    ? "Hide Random Portfolios"
-                    : "Show Random Portfolios"
-                }
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: "hsl(var(--chart-grid))" }}
-                />
-                <span className="font-medium">Random</span>
-              </button>
-            )}
-
-            {/* Efficient Frontier Toggle */}
-            {efficientFrontier && efficientFrontier.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("efficientFrontier")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.efficientFrontier
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.efficientFrontier
-                    ? "Hide Efficient Frontier"
-                    : "Show Efficient Frontier"
-                }
-              >
-                <div
-                  className="w-4 h-0.5"
-                  style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
-                />
-                <span className="font-medium text-foreground">Efficient</span>
-              </button>
-            )}
-
-            {/* Inefficient Frontier Toggle */}
-            {inefficientFrontier && inefficientFrontier.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("inefficientFrontier")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.inefficientFrontier
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.inefficientFrontier
-                    ? "Hide Inefficient Frontier"
-                    : "Show Inefficient Frontier"
-                }
-              >
-                <div className="flex gap-0.5">
-                  <div
-                    className="w-1.5 h-0.5"
-                    style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
-                  />
-                  <div
-                    className="w-1.5 h-0.5"
-                    style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
-                  />
-                </div>
-                <span className="font-medium text-foreground">Inefficient</span>
-              </button>
-            )}
-
-            {/* CML Toggle */}
-            {capitalMarketLine && capitalMarketLine.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("cml")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.cml
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.cml
-                    ? "Hide Capital Market Line"
-                    : "Show Capital Market Line"
-                }
-              >
-                <div className="flex gap-0.5">
-                  <div
-                    className="w-1 h-0.5"
-                    style={{ backgroundColor: "hsl(var(--series-market))" }}
-                  />
-                  <div
-                    className="w-1 h-0.5"
-                    style={{ backgroundColor: "hsl(var(--series-market))" }}
-                  />
-                </div>
-                <span className="font-medium text-foreground">CML</span>
-              </button>
-            )}
-
-            {/* Current Portfolio Toggle */}
-            {currentPortfolio && (
-              <button
-                onClick={() => toggleSeriesVisibility("currentPortfolio")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.currentPortfolio
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.currentPortfolio
-                    ? "Hide Current Portfolio"
-                    : "Show Current Portfolio"
-                }
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: portfolioColors.current }}
-                />
-                <span className="font-medium text-foreground">Current</span>
-              </button>
-            )}
-
-            {/* Weights-Optimized Toggle */}
-            {weightsOptimizedPortfolio && (
-              <button
-                onClick={() => toggleSeriesVisibility("weightsOptimized")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.weightsOptimized
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.weightsOptimized
-                    ? "Hide Weights-Optimized"
-                    : "Show Weights-Optimized"
-                }
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: portfolioColors.weightsOptimized }}
-                />
-                <span className="font-medium text-foreground">Weights</span>
-              </button>
-            )}
-
-            {/* Market-Optimized Toggle */}
-            {marketOptimizedPortfolio && (
-              <button
-                onClick={() => toggleSeriesVisibility("marketOptimized")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.marketOptimized
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.marketOptimized
-                    ? "Hide Market-Optimized"
-                    : "Show Market-Optimized"
-                }
-              >
-                <svg width="12" height="12" viewBox="0 0 16 16">
-                  <polygon
-                    points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
-                    fill={portfolioColors.marketOptimized}
-                    stroke="#fff"
-                    strokeWidth="0.5"
-                  />
-                </svg>
-                <span className="font-medium text-foreground">Market</span>
-              </button>
-            )}
+            <ChartLegend
+                ariaLabel="Efficient frontier series"
+                items={[
+                          ...((randomPortfolios && randomPortfolios.length > 0) ? [{ key: "randomPortfolios", label: "Random", color: "hsl(var(--chart-grid))", shape: "circle" as const, active: visibleSeries.randomPortfolios, onToggle: () => toggleSeriesVisibility("randomPortfolios") }] : []),
+                          ...((efficientFrontier && efficientFrontier.length > 0) ? [{ key: "efficientFrontier", label: "Efficient", color: "hsl(var(--muted-foreground))", shape: "line" as const, active: visibleSeries.efficientFrontier, onToggle: () => toggleSeriesVisibility("efficientFrontier") }] : []),
+                          ...((inefficientFrontier && inefficientFrontier.length > 0) ? [{ key: "inefficientFrontier", label: "Inefficient", color: "hsl(var(--muted-foreground))", shape: "dashed" as const, active: visibleSeries.inefficientFrontier, onToggle: () => toggleSeriesVisibility("inefficientFrontier") }] : []),
+                          ...((capitalMarketLine && capitalMarketLine.length > 0) ? [{ key: "cml", label: "CML", color: "hsl(var(--series-market))", shape: "dotted" as const, active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") }] : []),
+                          ...((currentPortfolio) ? [{ key: "currentPortfolio", label: "Current", color: portfolioColors.current, shape: "circle" as const, active: visibleSeries.currentPortfolio, onToggle: () => toggleSeriesVisibility("currentPortfolio") }] : []),
+                          ...((weightsOptimizedPortfolio) ? [{ key: "weightsOptimized", label: "Weights", color: portfolioColors.weightsOptimized, shape: "diamond" as const, active: visibleSeries.weightsOptimized, onToggle: () => toggleSeriesVisibility("weightsOptimized") }] : []),
+                          ...((marketOptimizedPortfolio) ? [{ key: "marketOptimized", label: "Market", color: portfolioColors.marketOptimized, shape: "star" as const, active: visibleSeries.marketOptimized, onToggle: () => toggleSeriesVisibility("marketOptimized") }] : []),
+                        ]}
+              />
           </div>
         )}
       </CardHeader>
