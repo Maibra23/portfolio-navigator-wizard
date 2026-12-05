@@ -51,6 +51,9 @@ import { API_ENDPOINTS } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { StickyNav } from "@/components/ui/sticky-nav";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
+import { ChartPanel } from "@/components/app/ChartPanel";
+import { ChartLegend } from "@/components/app/ChartLegend";
+import { DataTable } from "@/components/app/DataTable";
 import { mergeHistograms } from "@/lib/histogram";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
@@ -3580,34 +3583,11 @@ export const PortfolioOptimization = ({
                 </div>
 
                 {/* 2D Risk-Return Graph */}
-                <Card
-                  className="w-full"
-                  style={{
-                    background: chartTheme.cardBackground,
-                    borderColor: chartTheme.border,
-                  }}
-                >
-                  <CardHeader className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 text-center">
-                        <CardTitle
-                          className="text-lg"
-                          style={{
-                            color: chartTheme.text.primary,
-                            fontWeight: 600,
-                            letterSpacing: "-0.01em",
-                          }}
-                        >
-                          Stock Universe
-                        </CardTitle>
-                        <p
-                          className="text-xs mt-1"
-                          style={{ color: chartTheme.text.subtle }}
-                        >
-                          Drag to zoom • Use buttons to navigate
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
+                <ChartPanel
+                  title="Stock Universe"
+                  description="Drag to zoom • Use buttons to navigate"
+                  actions={
+                    <>
                         <Button
                           variant="outline"
                           size="sm"
@@ -3657,17 +3637,21 @@ export const PortfolioOptimization = ({
                             Back
                           </Button>
                         )}
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent
-                    className="min-h-[500px] h-[500px]"
-                    style={{
-                      background: chartTheme.canvas,
-                      borderRadius: layoutConstants.radius,
-                      padding: "8px",
-                    }}
-                  >
+                      </>
+                  }
+                  toolbar={
+                    <ChartLegend
+                      ariaLabel="Stock Universe legend"
+                      items={[
+                        { key: "eligible", label: "Eligible Tickers", color: "hsl(var(--muted-foreground))" },
+                        ...(portfolioTickersDataForScatter.length > 0
+                          ? [{ key: "portfolio", label: "Your Portfolio", color: portfolioIdentity.current.color }]
+                          : []),
+                      ]}
+                    />
+                  }
+                >
+                  <div className="h-[500px] min-h-[500px]">
                     {isLoadingEligibleTickers ? (
                       <div className="flex h-full w-full flex-col gap-4 p-4">
                         <Skeleton className="h-full min-h-[400px] w-full rounded-lg" />
@@ -3806,13 +3790,6 @@ export const PortfolioOptimization = ({
                               return null;
                             }}
                           />
-                          <Legend
-                            wrapperStyle={{
-                              paddingTop: 12,
-                              fontSize: layoutConstants.legend.fontSize,
-                              color: chartTheme.text.secondary,
-                            }}
-                          />
                           {/* All eligible tickers (gray dots); overlapping allowed */}
                           <Scatter
                             name="Eligible Tickers"
@@ -3937,11 +3914,11 @@ export const PortfolioOptimization = ({
                         </Button>
                       </div>
                     )}
-                  </CardContent>
+                  </div>
 
                   {/* Legend and Optimize Button - hidden after successful optimization */}
                   {efficientFrontier.length === 0 && (
-                    <div className="px-6 pb-6 space-y-4">
+                    <div className="px-2 pt-4 space-y-4">
                       {/* Why run Optimize and what to expect (collapsible) */}
                       <Collapsible className="group rounded-lg border border-border bg-muted/30">
                         <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-muted/50 rounded-lg">
@@ -4024,7 +4001,7 @@ export const PortfolioOptimization = ({
                       )}
                     </div>
                   )}
-                </Card>
+                </ChartPanel>
               </div>
             </TabsContent>
 
@@ -4054,34 +4031,11 @@ export const PortfolioOptimization = ({
                   </p>
                 </div>
 
-                <Card
-                  className="w-full"
-                  style={{
-                    background: chartTheme.cardBackground,
-                    borderColor: chartTheme.border,
-                  }}
-                >
-                  <CardHeader className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 text-center">
-                        <CardTitle
-                          className="text-lg"
-                          style={{
-                            color: chartTheme.text.primary,
-                            fontWeight: 600,
-                            letterSpacing: "-0.01em",
-                          }}
-                        >
-                          Efficient Frontier
-                        </CardTitle>
-                        <p
-                          className="text-xs mt-1"
-                          style={{ color: chartTheme.text.subtle }}
-                        >
-                          Drag to zoom • Click legend to toggle series
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
+                <ChartPanel
+                  title="Efficient Frontier"
+                  description="Drag to zoom • Click legend to toggle series"
+                  actions={
+                    <>
                         <Button
                           variant="outline"
                           size="sm"
@@ -4129,221 +4083,23 @@ export const PortfolioOptimization = ({
                           <RotateCcw className="h-3.5 w-3.5 mr-1" />
                           Reset
                         </Button>
-                      </div>
-                    </div>
-
-                    {/* Interactive Legend with Visibility Toggles */}
-                    <div
-                      className="flex flex-wrap gap-2 justify-center border-t pt-3"
-                      style={{ borderColor: chartTheme.border }}
-                    >
-                      {/* Random Portfolios Toggle */}
-                      <button
-                        onClick={() =>
-                          toggleSeriesVisibility("randomPortfolios")
-                        }
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.randomPortfolios
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.randomPortfolios
-                            ? "Hide Random Portfolios"
-                            : "Show Random Portfolios"
-                        }
-                      >
-                        <div
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: "hsl(var(--chart-grid))" }}
-                        />
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          Random
-                        </span>
-                      </button>
-
-                      {/* Efficient Frontier Toggle */}
-                      <button
-                        onClick={() =>
-                          toggleSeriesVisibility("efficientFrontier")
-                        }
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.efficientFrontier
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.efficientFrontier
-                            ? "Hide Efficient Frontier"
-                            : "Show Efficient Frontier"
-                        }
-                      >
-                        <div
-                          className="w-4 h-0.5"
-                          style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
-                        />
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          Efficient
-                        </span>
-                      </button>
-
-                      {/* Inefficient Frontier Toggle */}
-                      <button
-                        onClick={() =>
-                          toggleSeriesVisibility("inefficientFrontier")
-                        }
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.inefficientFrontier
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.inefficientFrontier
-                            ? "Hide Inefficient Frontier"
-                            : "Show Inefficient Frontier"
-                        }
-                      >
-                        <div className="flex gap-0.5">
-                          <div
-                            className="w-1.5 h-0.5"
-                            style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
-                          />
-                          <div
-                            className="w-1.5 h-0.5"
-                            style={{ backgroundColor: "hsl(var(--muted-foreground))" }}
-                          />
-                        </div>
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          Inefficient
-                        </span>
-                      </button>
-
-                      {/* CML Toggle */}
-                      <button
-                        onClick={() => toggleSeriesVisibility("cml")}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.cml
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.cml
-                            ? "Hide Capital Market Line"
-                            : "Show Capital Market Line"
-                        }
-                      >
-                        <div className="flex gap-0.5">
-                          <div
-                            className="w-1 h-0.5"
-                            style={{ backgroundColor: "hsl(var(--series-market))" }}
-                          />
-                          <div
-                            className="w-1 h-0.5"
-                            style={{ backgroundColor: "hsl(var(--series-market))" }}
-                          />
-                        </div>
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          CML
-                        </span>
-                      </button>
-
-                      {/* Current Portfolio Toggle */}
-                      <button
-                        onClick={() =>
-                          toggleSeriesVisibility("currentPortfolio")
-                        }
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.currentPortfolio
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.currentPortfolio
-                            ? "Hide Current Portfolio"
-                            : "Show Current Portfolio"
-                        }
-                      >
-                        <div
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: portfolioColors.current }}
-                        />
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          Current
-                        </span>
-                      </button>
-
-                      {/* Weights-Optimized Toggle */}
-                      <button
-                        onClick={() =>
-                          toggleSeriesVisibility("weightsOptimized")
-                        }
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.weightsOptimized
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.weightsOptimized
-                            ? "Hide Weights-Optimized"
-                            : "Show Weights-Optimized"
-                        }
-                      >
-                        <div
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: portfolioColors.weightsOptimized }}
-                        />
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          Weights
-                        </span>
-                      </button>
-
-                      {/* Market-Optimized Toggle */}
-                      <button
-                        onClick={() =>
-                          toggleSeriesVisibility("marketOptimized")
-                        }
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                          visibleSeries.marketOptimized
-                            ? "border-border bg-card hover:bg-accent text-foreground"
-                            : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                        }`}
-                        title={
-                          visibleSeries.marketOptimized
-                            ? "Hide Market-Optimized"
-                            : "Show Market-Optimized"
-                        }
-                      >
-                        <div
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: portfolioColors.marketOptimized }}
-                        />
-                        <span
-                          className="font-medium"
-                          style={{ color: chartTheme.text.secondary }}
-                        >
-                          Market
-                        </span>
-                      </button>
-                    </div>
-                  </CardHeader>
+                      </>
+                  }
+                  toolbar={
+                    <ChartLegend
+                      ariaLabel="Efficient frontier series"
+                      items={[
+                          { key: "randomPortfolios", label: "Random", color: "hsl(var(--chart-grid))", shape: "circle", active: visibleSeries.randomPortfolios, onToggle: () => toggleSeriesVisibility("randomPortfolios") },
+                          { key: "efficientFrontier", label: "Efficient", color: "hsl(var(--muted-foreground))", shape: "line", active: visibleSeries.efficientFrontier, onToggle: () => toggleSeriesVisibility("efficientFrontier") },
+                          { key: "inefficientFrontier", label: "Inefficient", color: "hsl(var(--muted-foreground))", shape: "dashed", active: visibleSeries.inefficientFrontier, onToggle: () => toggleSeriesVisibility("inefficientFrontier") },
+                          { key: "cml", label: "CML", color: "hsl(var(--series-market))", shape: "dotted", active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") },
+                          { key: "currentPortfolio", label: "Current", color: portfolioColors.current, shape: "circle", active: visibleSeries.currentPortfolio, onToggle: () => toggleSeriesVisibility("currentPortfolio") },
+                          { key: "weightsOptimized", label: "Weights", color: portfolioColors.weightsOptimized, shape: "diamond", active: visibleSeries.weightsOptimized, onToggle: () => toggleSeriesVisibility("weightsOptimized") },
+                          { key: "marketOptimized", label: "Market", color: portfolioColors.marketOptimized, shape: "star", active: visibleSeries.marketOptimized, onToggle: () => toggleSeriesVisibility("marketOptimized") },
+                        ]}
+                    />
+                  }
+                >
 
                   {/* Risk Profile Zone Helper - Outside chart container */}
                   {mvoResults &&
@@ -4362,7 +4118,7 @@ export const PortfolioOptimization = ({
 
                       return (
                         <div
-                          className="mx-6 mb-2 rounded-lg p-3 border"
+                          className="mb-3 rounded-lg p-3 border"
                           style={{
                             background: "hsl(var(--info) / 0.12)",
                             borderColor: "hsl(var(--info) / 0.12)",
@@ -4390,14 +4146,7 @@ export const PortfolioOptimization = ({
                       );
                     })()}
 
-                  <CardContent
-                    className="min-h-[500px] h-[500px]"
-                    style={{
-                      background: chartTheme.canvas,
-                      borderRadius: layoutConstants.radius,
-                      padding: "8px",
-                    }}
-                  >
+                  <div className="h-[500px] min-h-[500px]">
                     {mvoResults &&
                     (efficientFrontier.length > 0 ||
                       randomPortfolios.length > 0) ? (
@@ -5179,10 +4928,10 @@ export const PortfolioOptimization = ({
                         </div>
                       </div>
                     )}
-                  </CardContent>
+                  </div>
 
                   {/* Collapsible educational section: below graph, between chart and portfolio comparison */}
-                  <div className="px-6 pb-4">
+                  <div className="pt-4">
                     <Collapsible
                       open={understandingChartOpen}
                       onOpenChange={handleUnderstandingChartOpenChange}
@@ -6600,51 +6349,34 @@ export const PortfolioOptimization = ({
                               </svg>
                               Optimized Portfolio Allocations
                             </h5>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                              {Object.entries(
-                                mvoResults.optimized_portfolio.weights,
-                              )
-                                .sort(
-                                  ([, a], [, b]) =>
-                                    (b as number) - (a as number),
-                                )
+                            <DataTable
+                              caption="Optimized portfolio allocations"
+                              stickyFirst={false}
+                              minWidth={280}
+                              columns={[
+                                { key: "rank", header: "#", align: "left", className: "w-10 text-muted-foreground" },
+                                { key: "ticker", header: "Ticker", align: "left" },
+                                { key: "weight", header: "Weight" },
+                                { key: "value", header: "Amount" },
+                              ]}
+                              rows={Object.entries(mvoResults.optimized_portfolio.weights)
+                                .sort(([, a], [, b]) => (b as number) - (a as number))
                                 .slice(0, 6)
-                                .map(([ticker, weight], index) => (
-                                  <div
-                                    key={ticker}
-                                    className="flex items-center justify-between p-3 border rounded-lg bg-muted border-border"
-                                  >
-                                    <div className="flex items-center gap-3">
-                                      <div className="w-8 h-8 bg-series-market/15 rounded-full flex items-center justify-center">
-                                        <span className="text-sm font-medium text-series-market tabular">
-                                          {index + 1}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <div className="font-medium text-foreground">
-                                          {ticker}
-                                        </div>
-                                        <div className="text-xs text-muted-foreground">
-                                          Market Selection
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <div className="text-right">
-                                      <div className="font-semibold text-foreground tabular">
-                                        {((weight as number) * 100).toFixed(1)}%
-                                      </div>
-                                      <div className="text-xs text-muted-foreground tabular">
-                                        {formatSEK((weight as number) * capital)}
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
-                            </div>
+                                .map(([ticker, weight], index) => ({
+                                  key: ticker,
+                                  cells: {
+                                    rank: index + 1,
+                                    ticker,
+                                    weight: `${((weight as number) * 100).toFixed(1)}%`,
+                                    value: formatSEK((weight as number) * capital),
+                                  },
+                                }))}
+                            />
                           </div>
                         )}
                     </div>
                   ) : null}
-                </Card>
+                </ChartPanel>
               </div>
             </TabsContent>
 
@@ -7281,7 +7013,7 @@ export const PortfolioOptimization = ({
                         selectedColor === "red"
                           ? "hsl(var(--series-current) / 0.08)"
                           : selectedColor === "blue"
-                            ? "hsl(var(--info) / 0.12)"
+                            ? "hsl(var(--series-weights) / 0.08)"
                             : "hsl(var(--series-market) / 0.08)";
                       const selectedStroke =
                         selectedColor === "red"

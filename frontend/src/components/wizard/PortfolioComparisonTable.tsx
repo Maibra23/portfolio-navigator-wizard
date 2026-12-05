@@ -141,7 +141,7 @@ export const PortfolioComparisonTable: React.FC<
                 style={{
                   borderLeft:
                     recommendation === "weights"
-                      ? "3px solid hsl(var(--info))"
+                      ? "3px solid hsl(var(--series-weights))"
                       : "1px solid " + chartTheme.border,
                 }}
               >
@@ -151,7 +151,7 @@ export const PortfolioComparisonTable: React.FC<
                     style={{
                       width: "12px",
                       height: "12px",
-                      backgroundColor: "hsl(var(--info))",
+                      backgroundColor: "hsl(var(--series-weights))",
                       border: "2px solid var(--background)",
                     }}
                   ></div>
@@ -164,7 +164,7 @@ export const PortfolioComparisonTable: React.FC<
                   {recommendation === "weights" && (
                     <span
                       className="text-xs font-medium"
-                      style={{ color: "hsl(var(--info))" }}
+                      style={{ color: "hsl(var(--series-weights))" }}
                     >
                       Recommended
                     </span>
