@@ -65,7 +65,7 @@ import { ResilienceScore } from "./ResilienceScore";
 import { TimelineScrollReveal } from "./TimelineScrollReveal";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { StickyNav } from "@/components/ui/sticky-nav";
-import { direction as sectorColors } from "@/lib/seriesColors";
+import { direction as sectorColors, eventColor, marker } from "@/lib/seriesColors";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 
@@ -579,13 +579,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                         <CardContent className="space-y-6">
                           {/* Key Metrics - Compact Horizontal Layout */}
                           <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-loss/10 border border-loss/30">
-                              <span className="text-xs text-loss font-medium">
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-muted/50 border border-border">
+                              <span className="text-xs text-muted-foreground font-medium">
                                 Total Return
                               </span>
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-loss cursor-help" />
+                                  <Info className="h-3 w-3 text-muted-foreground cursor-help" />
                                 </TooltipTrigger>
                                 <TooltipContent
                                   side="top"
@@ -596,11 +596,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   indicate portfolio growth despite the crisis.
                                 </TooltipContent>
                               </UITooltip>
-                              <span className="text-sm font-bold text-loss">
-                                {(
-                                  stressTestResults.scenarios.covid19.metrics
-                                    .total_return * 100
-                                ).toFixed(1)}
+                              <span className={`tabular text-sm font-bold ${stressTestResults.scenarios.covid19.metrics.total_return >= 0 ? "text-gain" : "text-loss"}`}>
+                                {stressTestResults.scenarios.covid19.metrics.total_return >= 0 ? "+" : "\u2212"}
+                                {Math.abs(stressTestResults.scenarios.covid19.metrics.total_return * 100).toFixed(1)}
                                 %
                               </span>
                             </div>
@@ -1571,8 +1569,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                     x={peakDate}
                                                     y={peakValue}
                                                     r={5}
-                                                    fill="hsl(var(--gain))"
-                                                    stroke="#fff"
+                                                    fill={marker.peak}
+                                                    stroke="hsl(var(--card))"
                                                     strokeWidth={2}
                                                   />
                                                 )}
@@ -1581,8 +1579,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                     x={troughDate}
                                                     y={troughValue}
                                                     r={5}
-                                                    fill="hsl(var(--loss))"
-                                                    stroke="#fff"
+                                                    fill={marker.trough}
+                                                    stroke="hsl(var(--card))"
                                                     strokeWidth={2}
                                                   />
                                                 )}
@@ -1594,8 +1592,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                               x={recoveryPeakInfo.date}
                                               y={recoveryPeakInfo.value}
                                               r={5}
-                                              fill="hsl(var(--series-market))"
-                                              stroke="#fff"
+                                              fill={marker.recovery}
+                                              stroke="hsl(var(--card))"
                                               strokeWidth={2}
                                             />
                                           )}
@@ -1889,13 +1887,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                         <CardContent className="space-y-6">
                           {/* Key Metrics - Compact Horizontal Layout (matching COVID-19) */}
                           <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-loss/10 border border-loss/30">
-                              <span className="text-xs text-loss font-medium">
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-muted/50 border border-border">
+                              <span className="text-xs text-muted-foreground font-medium">
                                 Total Return
                               </span>
                               <UITooltip>
                                 <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-loss cursor-help" />
+                                  <Info className="h-3 w-3 text-muted-foreground cursor-help" />
                                 </TooltipTrigger>
                                 <TooltipContent
                                   side="top"
@@ -1906,11 +1904,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   indicate portfolio growth despite the crisis.
                                 </TooltipContent>
                               </UITooltip>
-                              <span className="text-sm font-bold text-loss">
-                                {(
-                                  stressTestResults.scenarios["2008_crisis"]
-                                    .metrics.total_return * 100
-                                ).toFixed(1)}
+                              <span className={`tabular text-sm font-bold ${stressTestResults.scenarios["2008_crisis"].metrics.total_return >= 0 ? "text-gain" : "text-loss"}`}>
+                                {stressTestResults.scenarios["2008_crisis"].metrics.total_return >= 0 ? "+" : "\u2212"}
+                                {Math.abs(stressTestResults.scenarios["2008_crisis"].metrics.total_return * 100).toFixed(1)}
                                 %
                               </span>
                             </div>
@@ -2925,8 +2921,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                     x={peakDate}
                                                     y={peakValue}
                                                     r={5}
-                                                    fill="hsl(var(--gain))"
-                                                    stroke="#fff"
+                                                    fill={marker.peak}
+                                                    stroke="hsl(var(--card))"
                                                     strokeWidth={2}
                                                   />
                                                 )}
@@ -2935,8 +2931,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                     x={troughDate}
                                                     y={troughValue}
                                                     r={5}
-                                                    fill="hsl(var(--loss))"
-                                                    stroke="#fff"
+                                                    fill={marker.trough}
+                                                    stroke="hsl(var(--card))"
                                                     strokeWidth={2}
                                                   />
                                                 )}
@@ -2948,8 +2944,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                               x={recoveryPeakInfo.date}
                                               y={recoveryPeakInfo.value}
                                               r={5}
-                                              fill="hsl(var(--series-market))"
-                                              stroke="#fff"
+                                              fill={marker.recovery}
+                                              stroke="hsl(var(--card))"
                                               strokeWidth={2}
                                             />
                                           )}
@@ -4033,19 +4029,12 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     });
 
                                     if (nearbyEvent) {
-                                      const eventColor =
-                                        nearbyEvent.type === "crisis"
-                                          ? "hsl(var(--loss))"
-                                          : nearbyEvent.type === "policy"
-                                            ? "hsl(var(--info))"
-                                            : nearbyEvent.type === "recovery"
-                                              ? "hsl(var(--gain))"
-                                              : "hsl(var(--warning))";
+                                      const nearbyEventColor = eventColor(nearbyEvent.type);
                                       return (
                                         <div className="bg-popover text-popover-foreground p-3 rounded-md shadow-md border text-xs">
                                           <div
                                             className="font-semibold mb-1"
-                                            style={{ color: eventColor }}
+                                            style={{ color: nearbyEventColor }}
                                           >
                                             {nearbyEvent.event}
                                           </div>
@@ -4111,15 +4100,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     <ReferenceLine
                                       key={idx}
                                       x={event.date}
-                                      stroke={
-                                        event.type === "crisis"
-                                          ? "hsl(var(--loss))"
-                                          : event.type === "policy"
-                                            ? "hsl(var(--info))"
-                                            : event.type === "recovery"
-                                              ? "hsl(var(--gain))"
-                                              : "hsl(var(--warning))"
-                                      }
+                                      stroke={eventColor(event.type)}
                                       strokeDasharray={
                                         isSelected ? "3 3" : "5 5"
                                       }
@@ -4215,15 +4196,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                 ]?.map((event, idx) => (
                                   <div
                                     key={idx}
-                                    className={`p-3 rounded-lg border cursor-pointer transition-all hover:shadow-md ${
-                                      event.type === "crisis"
-                                        ? "bg-loss/10 border-loss/30 hover:bg-loss/20"
-                                        : event.type === "policy"
-                                          ? "bg-primary/10 border-primary/30 hover:bg-primary/20"
-                                          : event.type === "recovery"
-                                            ? "bg-gain/10 border-gain/30 hover:bg-gain/20"
-                                            : "bg-warning/10 border-warning/30 hover:bg-warning/20"
-                                    }`}
+                                    className="p-3 rounded-lg border border-border bg-card cursor-pointer transition-colors hover:bg-muted/50"
+                                    style={{ borderLeftColor: eventColor(event.type), borderLeftWidth: 3 }}
                                     onClick={() =>
                                       setSelectedTimelineEvent(event)
                                     }
@@ -4231,15 +4205,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-3">
                                         <div
-                                          className={`w-2 h-2 rounded-full ${
-                                            event.type === "crisis"
-                                              ? "bg-loss"
-                                              : event.type === "policy"
-                                                ? "bg-primary"
-                                                : event.type === "recovery"
-                                                  ? "bg-gain"
-                                                  : "bg-warning"
-                                          }`}
+                                          className="w-2 h-2 rounded-full shrink-0"
+                                          style={{ backgroundColor: eventColor(event.type) }}
+                                          aria-hidden
                                         ></div>
                                         <span className="text-sm font-medium">
                                           {event.event}
@@ -4318,8 +4286,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                 <div
                                   className="p-3 rounded-lg border text-center min-w-0"
                                   style={{
-                                    backgroundColor: "#faf5ff",
-                                    borderColor: "#e9d5ff",
+                                    backgroundColor: "hsl(var(--series-market) / 0.08)",
+                                    borderColor: "hsl(var(--series-market) / 0.3)",
                                   }}
                                 >
                                   <div
@@ -4341,7 +4309,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   </div>
                                   <div
                                     className="text-xs"
-                                    style={{ color: "#a855f7" }}
+                                    style={{ color: "hsl(var(--series-market))" }}
                                   >
                                     {stressTestResults.scenarios[
                                       selectedScenario || "covid19"
