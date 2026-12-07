@@ -1,5 +1,6 @@
 import React from "react";
 import { formatSEK } from "@/lib/format";
+import { StatCard } from "@/components/app/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Tooltip,
@@ -29,9 +30,10 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
         </div>
       ) : transactionCosts ? (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-sm text-muted-foreground flex items-center gap-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <StatCard
+              label={
+              <span className="flex items-center gap-1">
                 Courtage Class
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -50,17 +52,16 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
                     purchases.
                   </TooltipContent>
                 </Tooltip>
-              </div>
-              <div className="font-medium">
-                {transactionCosts.courtageClass}
-              </div>
-            </div>
-            <div>
-              <div className="text-sm text-muted-foreground">Setup Cost</div>
-              <div className="font-medium">
-                {formatSEK(transactionCosts.setupCost || 0)}
-              </div>
-            </div>
+              </span>
+              }
+              value={<span className="capitalize">{transactionCosts.courtageClass}</span>}
+              caption="Selected above"
+            />
+            <StatCard
+              label="Setup Cost"
+              value={formatSEK(transactionCosts.setupCost || 0)}
+              caption="One order per holding"
+            />
           </div>
         </div>
       ) : (
