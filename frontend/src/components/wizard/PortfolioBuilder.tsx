@@ -595,8 +595,8 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-md bg-accent/10">
-                <Wallet className="h-4 w-4 text-accent" />
+              <div className="p-1.5 rounded-md bg-primary/10">
+                <Wallet className="h-4 w-4 text-primary" />
               </div>
               <CardTitle className="text-sm font-semibold">
                 Your Portfolio
@@ -605,7 +605,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
             <div className="flex items-center gap-2">
               <Badge
                 variant={isValidStockCount ? "default" : "secondary"}
-                className={`text-xs ${isValidStockCount ? "bg-accent text-accent-foreground" : ""}`}
+                className={`text-xs ${isValidStockCount ? "bg-primary text-primary-foreground" : ""}`}
               >
                 {selectedStocks.length} of {minStocks}-{maxStocks} stocks
               </Badge>
@@ -619,7 +619,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Stock Selection</span>
                 <span
-                  className={`font-medium ${isValidStockCount ? "text-accent" : "text-muted-foreground"}`}
+                  className={`font-medium ${isValidStockCount ? "text-primary" : "text-muted-foreground"}`}
                 >
                   {selectedStocks.length}/{maxStocks}
                 </span>
@@ -630,7 +630,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Allocation</span>
                 <span
-                  className={`font-medium ${isValidAllocation ? "text-accent" : totalAllocation > 100 ? "text-destructive" : "text-muted-foreground"}`}
+                  className={`font-medium ${isValidAllocation ? "text-primary" : totalAllocation > 100 ? "text-destructive" : "text-muted-foreground"}`}
                 >
                   {totalAllocation.toFixed(1)}%
                 </span>
@@ -796,7 +796,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
               )}
 
               {isValid && (
-                <div className="flex items-center gap-2 text-xs text-accent bg-accent/10 rounded-md px-3 py-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="flex items-center gap-2 text-xs text-primary bg-primary/10 rounded-md px-3 py-2 animate-in fade-in slide-in-from-top-1 duration-200">
                   <CheckCircle className="h-3.5 w-3.5 flex-shrink-0" />
                   <span>
                     Portfolio ready - {selectedStocks.length} stocks, 100%
@@ -830,11 +830,11 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-4 gap-3">
-                <div className="text-center p-3 rounded-lg bg-accent/10 border border-accent/20">
-                  <div className="text-lg font-bold text-accent">
+                <div className="text-center p-3 rounded-lg bg-primary/10 border border-primary/20">
+                  <div className="text-lg font-bold text-primary">
                     {(portfolioMetrics.expectedReturn * 100).toFixed(1)}%
                   </div>
-                  <div className="text-xs text-accent/80">
+                  <div className="text-xs text-primary/80">
                     Expected Return
                   </div>
                 </div>

@@ -1063,7 +1063,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         <TabsContent value="builder" className="space-y-4 mt-3">
           {/* Hero Header with Version B text */}
           <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-            <Card className="bg-gradient-to-br from-primary/5 via-background to-background border-primary/20 overflow-hidden">
+            <Card className="overflow-hidden bg-card border-border shadow-sm">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="space-y-1">
@@ -1224,7 +1224,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         {/* Tab 2: Optimize - single consolidated card */}
         <TabsContent value="optimize" className="space-y-4 mt-3">
           <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-            <Card className="overflow-hidden bg-gradient-to-br from-info/5 via-background to-background border-primary/20 shadow-sm">
+            <Card className="overflow-hidden bg-card border-border shadow-sm">
               {/* Header: title + subtitle */}
               <CardHeader className="pb-4">
                 <div className="flex items-start gap-3">
@@ -1673,7 +1673,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               return (
                 <div className="space-y-4">
                   <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-                    <Card className="overflow-hidden bg-gradient-to-br from-series-market/5 via-background to-background border-series-market/20 shadow-sm">
+                    <Card className="overflow-hidden bg-card border-border shadow-sm">
                       <CardHeader className="pb-4">
                         <div className="flex items-start gap-3">
                           <div className="p-2 rounded-lg bg-series-market/10 shrink-0">
@@ -1887,7 +1887,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             ref={taxCostContentRef}
             className="animate-in fade-in slide-in-from-top-2 duration-300"
           >
-            <Card className="overflow-hidden bg-gradient-to-br from-warning/5 via-background to-background border-warning/20 shadow-sm">
+            <Card className="overflow-hidden bg-card border-border shadow-sm">
               <CardHeader className="pb-4">
                 <div className="flex items-start gap-3">
                   <div className="p-2 rounded-lg bg-warning/10 shrink-0">
@@ -2258,10 +2258,13 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 rounded-md bg-primary/10">
-                    <FileText className="h-4 w-4 text-info" />
+                    <FileText className="h-4 w-4 text-primary" />
                   </div>
                   <CardTitle className="text-base">Export Report</CardTitle>
                 </div>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  A PDF report, or the underlying data as CSV files in a ZIP
+                </p>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
@@ -2280,7 +2283,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   <Button
                     onClick={handleExportPdf}
                     variant="outline"
-                    className="w-full hover:bg-info/10 hover:border-info/40 hover:text-info transition-colors"
+                    className="w-full transition-colors"
                     size="lg"
                     disabled={!state.taxSettings.accountType || isExporting}
                   >
@@ -2299,7 +2302,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   <Button
                     onClick={handleExportCsv}
                     variant="outline"
-                    className="w-full hover:bg-gain/10 hover:border-gain/40 hover:text-gain transition-colors"
+                    className="w-full transition-colors"
                     size="lg"
                     disabled={!state.taxSettings.accountType || isExporting}
                   >
@@ -2316,6 +2319,12 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     )}
                   </Button>
                 </div>
+
+                {!state.taxSettings.accountType && (
+                  <p className="text-xs text-muted-foreground">
+                    Choose an account type above to enable export.
+                  </p>
+                )}
 
                 {validationErrors["tax-cost"] &&
                   validationErrors["tax-cost"].length > 0 && (
