@@ -311,6 +311,8 @@ export const PortfolioWizard = () => {
         return (
           <WizardStepErrorBoundary stepName={stepTitle}>
             <ThankYouStep
+              capital={wizardData.capital}
+              riskProfile={wizardData.riskProfile}
               onBackToSummary={() => {
                 setFinalizeOpenToTab("tax-cost");
                 prevStep();
