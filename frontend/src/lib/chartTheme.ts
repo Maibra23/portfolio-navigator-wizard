@@ -1,23 +1,14 @@
 /**
  * Single source of chart styling for all Recharts surfaces.
  * Structural colors read the --chart-* / surface tokens in src/index.css, so charts
- * follow the active theme. The series palette stays concrete (mid-luminance hues that
+ * follow the active theme. The series palette uses the categorical tokens (both themes).
  * read on both light and dark canvases).
  */
 
-// Series palette — mirrors --chart-s1 … --chart-s10
-export const vividPalette = [
-  '#16a34a', // s1 green
-  '#dc2626', // s2 red
-  '#2563eb', // s3 blue
-  '#ca8a04', // s4 gold
-  '#9333ea', // s5 purple
-  '#ea580c', // s6 orange
-  '#0891b2', // s7 cyan
-  '#be185d', // s8 pink
-  '#65a30d', // s9 lime
-  '#0e7490', // s10 teal
-];
+import { categorical } from '@/lib/seriesColors';
+
+// Series palette: the categorical tokens (--cat-1 … --cat-10)
+export const vividPalette = [...categorical];
 
 export const chartTheme = {
   canvas: 'hsl(var(--chart-canvas))',

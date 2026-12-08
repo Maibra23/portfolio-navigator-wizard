@@ -14,7 +14,7 @@ type Story = StoryObj<typeof FlagAlerts>;
 const noFlags = {
   loss_sensitivity_warning: false,
   response_pattern_warning: false,
-  high_uncertainty: false,
+  high_uncertainty: false, extreme_profile_confirmation: false,
 };
 
 export const NoFlags: Story = {
@@ -44,7 +44,7 @@ export const HighUncertaintyOnly: Story = {
   args: {
     flags: {
       ...noFlags,
-      high_uncertainty: true,
+      high_uncertainty: true, extreme_profile_confirmation: false,
     },
   },
 };
@@ -54,7 +54,7 @@ export const AllFlags: Story = {
     flags: {
       loss_sensitivity_warning: true,
       response_pattern_warning: true,
-      high_uncertainty: true,
+      high_uncertainty: true, extreme_profile_confirmation: false,
     },
     onReviewAnswers: () => {},
   },
@@ -65,7 +65,7 @@ export const CustomFlagMessages: Story = {
     flags: {
       loss_sensitivity_warning: true,
       response_pattern_warning: true,
-      high_uncertainty: true,
+      high_uncertainty: true, extreme_profile_confirmation: false,
     },
     flagMessages: {
       loss_sensitivity_warning: 'Custom: You may be very sensitive to losses.',
