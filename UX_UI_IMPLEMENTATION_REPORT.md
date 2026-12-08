@@ -6,97 +6,107 @@ Defaults: money format `50 000 SEK`. Decisions carried over: D1 portfolio identi
 
 ## Summary
 
-The deployed version was modernized as a presentation-only change.
+The deployed version was modernized as a presentation-only change. Every task in the plan is done, including all the follow-ups the first pass deferred.
 
-- **No logic touched:** no API, state, validation, gating or calculation code changed, and no backend file changed.
-- **Changed outside components:** only the presentation libraries `lib/format`, `lib/seriesColors`, `lib/chartTheme`, `lib/histogram` and `utils/semanticColors`, `utils/chartThemes`, plus the theme config. All of `hooks/`, `services/` and `backend/` are untouched.
-- **Final gates (after V12):**
-  - TypeScript: 47 errors (49 at the start; none new, 2 fixed).
+- **No logic changes:** no API, state, validation, gating or calculation code changed, and no backend file was touched. `hooks/` and `services/` are unchanged.
+- **Changed outside components:** the presentation libraries (`lib/format`, `lib/seriesColors`, `lib/chartTheme`, `lib/histogram`, `lib/tokenColor`, `utils/semanticColors`, `utils/chartThemes`), the theme config, and type-only fixes.
+- **Final gates (HEAD):**
+  - TypeScript: **0 errors**, down from 49 at the start.
   - Vitest: 232/232.
-  - Parity harness: 24/24 checkpoints. Each checkpoint was captured at 1440 light, 1440 dark (via the real theme toggle) and 390 width, with no horizontal overflow.
+  - Production build: OK.
+  - Parity harness (recorded API): 24/24 checkpoints, each captured at 1440 light, 1440 dark and 390 width, with no horizontal overflow.
+  - Live run against the real backend: all 24 checkpoints reached, PDF/CSV downloads work, keyboard and swipe navigation work.
 
 ## What changed, per task
 
+### Main pass
+
 | Task | Commit | Changes |
 |---|---|---|
-| V0 | (harness, not committed) | Parity harness in `.ux-baseline/` (git-excluded). It records the API and replays it. At 24 checkpoints it compares visible numbers and controls, then screenshots 1440 light, dark and 390, with an overflow check. |
-| V1 | a38c8b8b | "Quiet precision" tokens for both themes (gain/loss/warning/info, risk 1–5, series identities, chart tokens) and Inter font. **Root-cause fix:** `darkMode` now targets `.theme-dark`, so the 534 `dark:` variants were dead before. Also adds the shared kit in `components/app/*` and the `lib/format`, `lib/seriesColors` and `lib/chartTheme` libraries. |
-| V2 | 3278241b | Bug and accessibility fixes. U1: toasts moved top-center so they no longer block Continue. U2: Complete is always visible with a hint. U3: a single "Continue to Final Analysis" button. U4: accessible names for prev/next. U5: Monte Carlo hover aligned, using one dataset in both charts. U6: sector bar colors via `<Cell>`. U7: the single-tab bar is hidden. U16: Optimization Continue needed two clicks (stale state); fixed. |
-| V3 | 7928c75e | App shell with header (auto-save, Glossary, Help, Theme). Labelled, clickable stepper ("Step N of 8 · %"). |
-| V4 | 08966f4b | Token sweep across all screens. Raw palette classes went from about 1,560 to 31. |
-| V5 | 903f9650 | One money format, `50 000 SEK`, via `formatSEK`. Removes the "kr"/"(SEK)" duplication. |
-| V6 | 07c81505 | Financial semantics. Red/green is used only for direction; tax shows "0 SEK · Tax-free" with amounts in warning; percentile cards are neutral with a signed change. Badges are in one row, UI emoji are removed, and the U15 data-gap copy is fixed. |
-| V7 | b24a1ca2 | Welcome: 7 numbered tiles, including Finalize/Tax & Export, plus a glossary link. Risk result: full-width stacked cards, full spectrum labels, token risk ramp. |
-| V8 | 2275a712 | Stock Selection: centered 1/2/3-column recommendation grid with neutral cards. StatCard performance tiles. Mini-lesson explainer moved into an Expandable. |
-| V9 | 1f8afb7a | Optimization: D1 identity colors in the comparison, quality, Monte Carlo and toggles. The pink "Current" dot is now slate. Allocations are neutral and tabular, and risk deltas are neutral. |
-| V9b | fea5007d | Optimization: universe and frontier charts in `ChartPanel`. All 7 series toggles use `ChartLegend`. Allocations shown as a `DataTable`. Weights-Opt identity applied in place of `--info`. |
-| V10 | 93e4176b | Stress Test: Total Return is signed and colored by direction (before, it was always red). Timeline events use `eventColor`. Markers use tokens. Recovery tile works in dark mode. **Bug fix:** on phones the rotate hint card was centered in a 3,000px overlay, so it was off-screen and the page just looked blurred. It is now pinned near the top. |
-| V11 | 61c818dc | Finalize: flat section headers, cost StatCards, neutral export buttons with a hint while disabled. **Bug fix:** "success" states used the `accent` token (light-gray hover surface), which made 4/4, 100.0%, "Portfolio ready" and the Tax-Free bar label nearly invisible in light mode. |
-| V12 | f52f5b10 | Complete: summary chips (risk, investment, holdings, account and year); confetti respects reduced motion. Glossary: inside the AppShell, A–Z sections with a letter index. 404: inside the AppShell. |
+| V0 | (harness, git-excluded) | Parity harness in `.ux-baseline/`. It records the API, replays it, compares the visible numbers and controls at 24 checkpoints, and takes screenshots at 1440 light, 1440 dark and 390 width. |
+| V1 | a38c8b8b | "Quiet precision" tokens for both themes, Inter font, and the shared kit in `components/app/*`. Root-cause fix: `darkMode` now targets `.theme-dark`; before this, all 534 `dark:` variants were dead. |
+| V2 | 3278241b | **Bug fixes:** <br>• U1: toasts blocked Continue. <br>• U2: Complete button now always visible. <br>• U3: duplicate CTA removed. <br>• U4: accessible names for prev/next. <br>• U5: Monte Carlo hover aligned. <br>• U6: sector bar colors. <br>• U7: single-tab bar hidden. <br>• U16: Continue needed two clicks. |
+| V3 | 7928c75e | App shell header and a labelled, clickable stepper. |
+| V4 | 08966f4b | Token sweep across all screens. |
+| V5 | 903f9650 | One money format: `50 000 SEK`. |
+| V6 | 07c81505 | Red/green used only for financial direction; tax semantics; badges; copy. |
+| V7 | b24a1ca2 | Welcome tiles, including Finalize/Tax. Risk result layout and labels. |
+| V8 | 2275a712 | Stock Selection: recommendation grid, StatCards, Expandable. |
+| V9 / V9b | 1f8afb7a, fea5007d | Optimization: identity colors; charts in ChartPanel with ChartLegend toggles; allocations as DataTable. |
+| V10 | 93e4176b | Stress Test: Total Return sign and color, event palette. **Bug fix:** the rotate hint was off-screen on phones. |
+| V11 | 61c818dc | Finalize: flat headers, cost StatCards, export card. **Bug fix:** `accent` was used as a "success" color, so it was invisible in light mode. |
+| V12 | f52f5b10 | Complete summary chips, alphabetical glossary, 404 inside the app shell. |
+
+### Follow-up round (no deferrals left)
+
+| Task | Commit | Changes |
+|---|---|---|
+| F1 | 9ef7679e | Comparison tables (Optimization and Finalize) as DataTable with SeriesMarker identity headers. Cell contents moved verbatim. Fixed a red "Current recommended" border and the Weights selected fill. |
+| F2 | f028acc4 | Applied to both copies (Optimization and Final Analysis):<br>• Quality factors as KeyValueList with score bars.<br>• Monte Carlo comparison as DataTable.<br>• Return Scenarios as PercentileStrip.<br>• Single-portfolio fallback as PercentileStrip.<br>• Final Analysis identity colors fixed. |
+| F3 | aef726b1 | Stress Test (full V10 redo):<br>• All charts in ChartPanel; the timeline card is a ChartPanel.<br>• Percentile toggles as ChartLegend; percentile tiles as PercentileStrip.<br>• Insights as ProbabilityList; summary as StatCards.<br>• Neutral chips and risk tiles; only losses read as losses.<br>• Scenario selection uses primary. |
+| F4 | fe2ad6c9, 768c20a6 | Finalize (full V11 redo):<br>• `AllocationStatus` gains a 100%-only mode, used by the builder.<br>• Optimize tab selected buttons use the identity colors.<br>• Risk deltas are neutral; summary tiles are neutral. |
+| F5 | e4b3570d | Remaining hard-coded colors removed:<br>• Categorical tokens `--cat-1..10`.<br>• Risk ramp on tokens.<br>• Confetti colors read from tokens at runtime.<br>• Marker halos use the card color.<br>• CML on its own token.<br>• Auto-save indicator and toast on tokens.<br>• Theme previews updated. |
+| F6 | 476d4d6b | Live verification (see below). Mini-lesson risk and sector values made neutral after checking them with live data. |
+| F7 | e50698e5 | TypeScript 47 → 0 (type-level fixes, plus two latent bugs). The chart helpers (`getChartTheme`, palettes) and the analytics panel (correlation matrix, sector donut, metrics) moved to tokens. |
+
+**Latent bugs found and fixed in F7:**
+- **ReferenceError risk:** module-level helpers in `Portfolio3PartVisualization` referenced a component-scoped `vividPalette`.
+- **Hull outlines never drawn:** cluster hull lines had `lineType` and `lineJointType` swapped.
 
 ## Feature preservation matrix (verification)
 
 | Feature | Result | Verified by |
 |---|---|---|
-| 8 steps, clickable completed steps | Kept (WizardStepper → same `updateStep`) | parity: step titles, stepper buttons (V3 equivalence rule) |
-| Auto-save, welcome-back | Kept; indicator moved to header | `useWizardState` untouched; harness restores via welcome-back Continue on every run |
-| Theme toggle (persisted) | Kept, in header | harness uses the real toggle for every dark capture |
-| Help sheet, glossary link | Kept, in header | screenshots; Glossary page visited (1440/390) |
-| Keyboard / swipe nav | Kept | hooks untouched; not separately re-run |
-| Validation redirects, toasts | Kept; toasts top-center | `wizardValidation` untouched; 232 unit tests |
+| 8 steps, clickable completed steps | Kept | parity (stepper equivalence) |
+| Auto-save, welcome-back | Kept; indicator in header | harness restores via welcome-back on every run |
+| Theme toggle (persisted) | Kept, in header | real toggle used for every dark capture |
+| Help sheet, glossary link | Kept, in header | screenshots; glossary visited at 1440/390 |
+| Keyboard / swipe nav | Kept (Welcome and Complete only, as before) | **live run:** ArrowRight Welcome→Risk, ArrowLeft Complete→Finalize; swipe left Welcome→Risk, swipe right Complete→Finalize |
+| Validation redirects, toasts | Kept; toasts top-center | 232 unit tests |
 | Invalidation on upstream change | Kept | unit tests |
-| Risk questionnaire, flags, contradiction, temporal prompt | Kept, restyled | parity: full questionnaire flow, score and category |
-| Risk result map, spectrum, score range | Kept, re-laid-out | parity values, screenshots |
-| Capital input, validation | Kept; "SEK" suffix | parity: value (placeholder `10 000` accepted, V5) |
-| Mini-lesson, recommendations, Use/Selected, customize, search, advanced options | Kept | parity: controls list |
-| Universe scatter (zoom, nav, refresh), Optimize | Kept, in ChartPanel | parity |
-| Frontier (zoom/reset, 7 series toggles), comparison, Select ×3, allocations | Kept | parity: numbers and controls |
-| Quality score, factors, glossary tooltips, triple Monte Carlo, percentiles | Kept, plus hover fix | parity: numbers |
-| Stress scenarios, run, skip, 4 result tabs, what-if, hypotheticals | Kept | parity: st-select/overview/timeline/montecarlo/scenarios |
-| Finalize 4 tabs and gating, builder, optimize, analysis, stress section | Kept; one CTA instead of two | parity: fin-* checkpoints |
-| Tax settings, comparison, tax-free, costs, 5-yr projection and stress select, probabilities | Kept, semantic colors | parity: numbers (`0,00` removed, V5) |
-| PDF / CSV export, portfolio name | Kept; handlers unchanged | parity: controls present. **Download not re-run** (the harness replays the API offline) |
-| Complete: Back to summary, Start over, confetti | Kept, plus summary chips | parity: complete checkpoint, screenshots |
-| Glossary, 404 | Kept, inside the AppShell | Playwright visit at 1440/390, no overflow |
-| Reduced motion, print styles, landscape hint | Kept; hint card now reachable | screenshots at 390 |
+| Risk questionnaire and result | Kept, restyled | parity: full flow, score, category |
+| Capital input | Kept | parity |
+| Mini-lesson, recommendations, customize, search, advanced options | Kept | parity, plus live screenshots (tiles and Learn-more render with real data) |
+| Universe scatter, Optimize | Kept, in ChartPanel | parity |
+| Frontier (zoom/reset, 7 toggles), comparison, Select ×3, allocations | Kept | parity |
+| Quality score and factors, triple Monte Carlo, percentiles | Kept | parity (percentile buttons renamed, see below) |
+| Stress scenarios, run, skip, 4 tabs, what-if, hypotheticals | Kept | parity |
+| Finalize 4 tabs, gating, builder, optimize, analysis | Kept | parity, plus probe screenshot of the builder analytics panel |
+| Tax settings, comparison, tax-free, costs, 5-yr projection | Kept | parity |
+| PDF / CSV export | Kept | **live run:** PDF ~600–680 KB (`%PDF`), ZIP ~700–740 KB (`PK`) |
+| Complete: Back to summary, Start over, confetti | Kept, plus summary chips; confetti respects reduced motion | parity |
+| Glossary, 404 | Kept, inside the AppShell | visited at 1440/390, no overflow |
+| Reduced motion, print styles, landscape hint | Kept; landscape hint card now reachable | screenshot at 390 |
 
-Accepted baseline differences (all intentional label or format changes):
-- `st-overview`: the single "Overview" tab was removed (U7).
-- `capital`: placeholder changed to `10 000`.
-- `fin-tax`: `0,00` was removed and is now shown as `0 SEK`.
+**Accepted baseline differences (all intentional):**
+- `st-overview`: the single "Overview" tab was removed (U7). A month tick also moved with the chart width: "2020-10" was being read as the number −10.
+- `capital`: placeholder is now `10 000`.
+- `fin-tax`: `0,00` is now shown as `0 SEK`.
+- `opt-recs`, `fin-analysis`: the percentile buttons "5th"…"95th" are now PercentileStrip radios that also show each value (for example "5th −3.4%").
+- `fin-builder`: "100%" now sits in an `InlineAlert` with `role=status`. The harness deliberately skips status regions; the text is visible on screen.
 
-## Metrics (base `82351866` → `f52f5b10`, frontend/src, tests excluded)
+## Metrics (base `82351866` → HEAD, frontend/src, tests excluded)
 
 | Metric | Before | After |
 |---|---|---|
-| Raw Tailwind palette classes (`text-green-600` etc.) | 1,560 | 31 |
-| Hard-coded hex colors in components | 259 | 70 |
-| `dark:` variants (dead before V1) | 534 | 27 |
-| Inline `style={{}}` | 342 | 317 |
-| TypeScript errors (`tsconfig.app.json`) | 49 | 47 |
+| Raw Tailwind palette classes | 1,560 | 2 (in one doc comment) |
+| Hex colors in components | 259 | 2 (confetti fallbacks used only when tokens cannot be read) |
+| Hex + `rgba()` literals, all of `src` | 377 | 16 (fallbacks, shadows, a conversion default, and the scoring engine's `color_code` data field) |
+| `dark:` variants (dead before V1) | 534 | 16 |
+| Inline `style={{}}` | 342 | 268 |
+| TypeScript errors | 49 | **0** |
 | Unit tests | 232 pass | 232 pass |
-| Diff | | 77 files, +3,432 / −2,255 |
-
-Counting method: `git grep -E` over `frontend/src` for `(text|bg|border|…)-(red|green|…)-NNN` and `#RRGGBB`. This regex is broader than the plan's original audit (1,399 / 248), so the "before" numbers differ slightly.
+| Diff | | 86 files, +5,188 / −4,424 |
 
 ## Time limiter and overruns (from `.ux-baseline/timelog.txt`)
 
-Each task had a cap of 1.5× its estimate. From V8 on, each task was run as one fresh agent with a 75-minute hard stop.
+- **V6 and V7 ran over their caps.** The cause was per-turn latency in a very long session, not tool time. The fix was to run one small agent per task, one at a time.
+- **V8–V10 agent runs lost wall time to unanswered permission prompts** for commands in the worktree folder. One command waited 2 h 41 min, another 16.6 h, and another 9.8 h. The agents also under-reported their own time, so wall time was taken from the transcripts. The hard-stop rule held: nothing partial was committed.
+- **From V10 on, work ran in the main session while the user approved prompts.** Agent launches were failing during an auto-mode classifier outage.
+- **The follow-up round (F1–F7) ran without a time cap**, as the user asked.
 
-- **V6, V7 (over cap: 134 and 168 min).** Tool time was under 15 minutes. The cause was per-turn latency on a very long session context. Fix: one small agent per task.
-- **V8 (189 min wall, about 30 min work).** The agent's first command returned 2 h 41 min after it was issued. There were no sleep/wake events in the Windows log. The time was spent waiting at **permission prompts** for commands in the worktree, which is outside the session's working directory.
-- **V9 (96 min), V9b (94 min).** Same cause: individual commands waited 6–46 minutes for approval. The agents' self-reported minutes were wrong (53 and 49), so from then on wall time was taken from the transcripts.
-- **V9b first attempt and V10 first attempt.** These were stopped with no edits after a single command waited 16.6 h and 9.8 h overnight. The hard-stop rule held: nothing partial was committed.
-- **V10–V12.** Run directly in the main session while the user approved prompts; agent launch was failing because of a temporary auto-mode classifier outage. Each took 20–40 minutes of work.
-- **Resource use:** each agent used 3–27 tool calls and about 67k–128k tokens, and none ran in parallel. Long waits cost wall time only.
-- **Recommendation for future runs:** pre-allow the worktree (`/add-dir`) or the repeated read-only and test commands (`/fewer-permission-prompts`).
+## Notes (outside the UI scope; not blocking)
 
-## Known follow-ups
-
-1. Optimization: comparison table as `DataTable` with SeriesMarker headers; quality factors as `KeyValueList` with bars; Monte Carlo `PercentileStrip`. These were deferred in V9b by the time limit.
-2. Stress Test: the charts were not wrapped in `ChartPanel`. They already sit in titled cards, and rewrapping in a 5,000-line file was judged not worth the risk. `ProbabilityList` was not used, because the Monte Carlo "probability statements" are free text.
-3. Finalize: `AllocationStatus` was not used. Its "strategic cash" state (85–90 %) conflicts with the builder's 100 % validation rule.
-4. Mini-lesson tiles (V8): their data did not load in the offline harness, so they were checked by tsc and tests only. Check them visually against a live backend.
-5. Remaining hard-coded colors (70 hex): mostly the confetti palette, the risk ramp in `CategoryCard`/`RiskSpectrum` (kept as hex because CategoryCard builds hex+alpha strings) and the 2-D map. 31 palette classes remain, mainly in `auto-save-indicator` and `ThemeSelector`.
-6. Not re-run in this pass: real PDF/CSV download, and keyboard/swipe navigation. The handlers and hooks are unchanged.
-7. The 47 TypeScript errors were already there before this work (none were added).
+- **`warm-tickers` 503s:** the frontend calls `POST /api/v1/portfolio/warm-tickers` on some screens, as it already did before this work. That is an admin endpoint, and the backend answers 503 "Admin API not configured" when `ADMIN_API_KEY` is unset (locally). It is only best-effort cache warming; nothing in the UI depends on it.
+- **Scoring `color_code`:** `riskUtils` and the scoring engine still put a hex `color_code` in the scoring result. It is data, not used for rendering, and was left unchanged.
+- **Cluster hull outlines:** the fix is checked against the recharts source. The parity flow's portfolios never form a cluster of three or more points, so the outline was not seen on screen.
