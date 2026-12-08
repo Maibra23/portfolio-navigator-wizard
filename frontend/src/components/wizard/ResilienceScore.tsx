@@ -28,7 +28,7 @@ interface ResilienceScoreProps {
 export function ResilienceScore({ score, assessment }: ResilienceScoreProps) {
   const clamped = Math.min(100, Math.max(0, score));
   const strokeColor =
-    clamped >= 70 ? "#22c55e" : clamped >= 50 ? "#f59e0b" : "#ef4444";
+    clamped >= 70 ? "hsl(var(--gain))" : clamped >= 50 ? "hsl(var(--warning))" : "hsl(var(--loss))";
   const circumference = 2 * Math.PI * 56;
   const strokeDash = (clamped / 100) * circumference;
 

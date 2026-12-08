@@ -577,7 +577,7 @@ export const EfficientFrontierChart = ({
                           ...((randomPortfolios && randomPortfolios.length > 0) ? [{ key: "randomPortfolios", label: "Random", color: "hsl(var(--chart-grid))", shape: "circle" as const, active: visibleSeries.randomPortfolios, onToggle: () => toggleSeriesVisibility("randomPortfolios") }] : []),
                           ...((efficientFrontier && efficientFrontier.length > 0) ? [{ key: "efficientFrontier", label: "Efficient", color: "hsl(var(--muted-foreground))", shape: "line" as const, active: visibleSeries.efficientFrontier, onToggle: () => toggleSeriesVisibility("efficientFrontier") }] : []),
                           ...((inefficientFrontier && inefficientFrontier.length > 0) ? [{ key: "inefficientFrontier", label: "Inefficient", color: "hsl(var(--muted-foreground))", shape: "dashed" as const, active: visibleSeries.inefficientFrontier, onToggle: () => toggleSeriesVisibility("inefficientFrontier") }] : []),
-                          ...((capitalMarketLine && capitalMarketLine.length > 0) ? [{ key: "cml", label: "CML", color: "hsl(var(--series-market))", shape: "dotted" as const, active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") }] : []),
+                          ...((capitalMarketLine && capitalMarketLine.length > 0) ? [{ key: "cml", label: "CML", color: "hsl(var(--warning))", shape: "dotted" as const, active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") }] : []),
                           ...((currentPortfolio) ? [{ key: "currentPortfolio", label: "Current", color: portfolioColors.current, shape: "circle" as const, active: visibleSeries.currentPortfolio, onToggle: () => toggleSeriesVisibility("currentPortfolio") }] : []),
                           ...((weightsOptimizedPortfolio) ? [{ key: "weightsOptimized", label: "Weights", color: portfolioColors.weightsOptimized, shape: "diamond" as const, active: visibleSeries.weightsOptimized, onToggle: () => toggleSeriesVisibility("weightsOptimized") }] : []),
                           ...((marketOptimizedPortfolio) ? [{ key: "marketOptimized", label: "Market", color: portfolioColors.marketOptimized, shape: "star" as const, active: visibleSeries.marketOptimized, onToggle: () => toggleSeriesVisibility("marketOptimized") }] : []),
@@ -833,7 +833,7 @@ export const EfficientFrontierChart = ({
                   activeDot={{
                     r: 6,
                     fill: "hsl(var(--muted-foreground))",
-                    stroke: "#fff",
+                    stroke: "hsl(var(--card))",
                     strokeWidth: 2,
                   }}
                   isAnimationActive={true}
@@ -856,7 +856,7 @@ export const EfficientFrontierChart = ({
                   activeDot={{
                     r: 4,
                     fill: "hsl(var(--muted-foreground))",
-                    stroke: "#fff",
+                    stroke: "hsl(var(--card))",
                     strokeWidth: 2,
                   }}
                   isAnimationActive={true}
@@ -875,14 +875,14 @@ export const EfficientFrontierChart = ({
                     type="linear"
                     dataKey="return"
                     data={capitalMarketLine.map((p) => ({ ...p, type: "cml" }))}
-                    stroke="hsl(var(--series-market))"
+                    stroke="hsl(var(--warning))"
                     strokeWidth={2}
                     strokeDasharray="4 3"
                     dot={false}
                     activeDot={{
                       r: 4,
                       fill: "hsl(var(--series-market))",
-                      stroke: "#fff",
+                      stroke: "hsl(var(--card))",
                       strokeWidth: 2,
                     }}
                     isAnimationActive={true}
@@ -917,7 +917,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy - 13} ${props.cx - 7},${props.cy - 3} ${props.cx + 7},${props.cy - 3}`}
                             fill={portfolioColors.current}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -938,7 +938,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy + 13} ${props.cx - 7},${props.cy + 3} ${props.cx + 7},${props.cy + 3}`}
                             fill={portfolioColors.current}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -958,10 +958,10 @@ export const EfficientFrontierChart = ({
                           cy={props.cy}
                           r={10}
                           fill={portfolioColors.current}
-                          stroke="#fff"
+                          stroke="hsl(var(--card))"
                           strokeWidth={3}
                         />
-                        <circle cx={props.cx} cy={props.cy} r={4} fill="#fff" />
+                        <circle cx={props.cx} cy={props.cy} r={4} fill="hsl(var(--card))" />
                       </g>
                     );
                   }}
@@ -995,7 +995,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy - 13} ${props.cx - 7},${props.cy - 3} ${props.cx + 7},${props.cy - 3}`}
                             fill={portfolioColors.weightsOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1016,7 +1016,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy + 13} ${props.cx - 7},${props.cy + 3} ${props.cx + 7},${props.cy + 3}`}
                             fill={portfolioColors.weightsOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1040,7 +1040,7 @@ export const EfficientFrontierChart = ({
                             `${props.cx - size},${props.cy}`,
                           ].join(" ")}
                           fill={portfolioColors.weightsOptimized}
-                          stroke="#fff"
+                          stroke="hsl(var(--card))"
                           strokeWidth={2}
                         />
                       </g>
@@ -1076,7 +1076,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy - 13} ${props.cx - 7},${props.cy - 3} ${props.cx + 7},${props.cy - 3}`}
                             fill={portfolioColors.marketOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1097,7 +1097,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy + 13} ${props.cx - 7},${props.cy + 3} ${props.cx + 7},${props.cy + 3}`}
                             fill={portfolioColors.marketOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1125,7 +1125,7 @@ export const EfficientFrontierChart = ({
                         <polygon
                           points={starPoints.join(" ")}
                           fill={portfolioColors.marketOptimized}
-                          stroke="#fff"
+                          stroke="hsl(var(--card))"
                           strokeWidth={2}
                         />
                       </g>
@@ -1406,7 +1406,7 @@ export const EfficientFrontierChart = ({
                   <polygon
                     points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
                     fill={portfolioColors.marketOptimized}
-                    stroke="#fff"
+                    stroke="hsl(var(--card))"
                     strokeWidth="0.5"
                   />
                 </svg>

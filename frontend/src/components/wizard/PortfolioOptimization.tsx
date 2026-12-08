@@ -50,7 +50,7 @@ import type { TooltipProps, ValueType, NameType } from "recharts";
 import { API_ENDPOINTS } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { StickyNav } from "@/components/ui/sticky-nav";
-import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
+import { portfolio as portfolioIdentity, categorical } from "@/lib/seriesColors";
 import { ChartPanel } from "@/components/app/ChartPanel";
 import { ChartLegend } from "@/components/app/ChartLegend";
 import { DataTable } from "@/components/app/DataTable";
@@ -3833,14 +3833,7 @@ export const PortfolioOptimization = ({
                               fillOpacity={0.85}
                               shape={(props) => {
                                 // Color palette for portfolio tickers - distinct vibrant colors
-                                const colorPalette = [
-                                  { fill: "#2563eb", stroke: "#1e40af" }, // Blue
-                                  { fill: "#dc2626", stroke: "#991b1b" }, // Red
-                                  { fill: "#16a34a", stroke: "#15803d" }, // Green
-                                  { fill: "#9333ea", stroke: "#7e22ce" }, // Purple
-                                  { fill: "#ea580c", stroke: "#c2410c" }, // Orange
-                                  { fill: "#0891b2", stroke: "#0e7490" }, // Cyan
-                                ];
+                                const colorPalette = categorical.map((c) => ({ fill: c, stroke: c }));
                                 const dataIndex = props.index ?? 0;
                                 const colors =
                                   colorPalette[dataIndex % colorPalette.length];
@@ -4095,7 +4088,7 @@ export const PortfolioOptimization = ({
                           { key: "randomPortfolios", label: "Random", color: "hsl(var(--chart-grid))", shape: "circle", active: visibleSeries.randomPortfolios, onToggle: () => toggleSeriesVisibility("randomPortfolios") },
                           { key: "efficientFrontier", label: "Efficient", color: "hsl(var(--muted-foreground))", shape: "line", active: visibleSeries.efficientFrontier, onToggle: () => toggleSeriesVisibility("efficientFrontier") },
                           { key: "inefficientFrontier", label: "Inefficient", color: "hsl(var(--muted-foreground))", shape: "dashed", active: visibleSeries.inefficientFrontier, onToggle: () => toggleSeriesVisibility("inefficientFrontier") },
-                          { key: "cml", label: "CML", color: "hsl(var(--series-market))", shape: "dotted", active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") },
+                          { key: "cml", label: "CML", color: "hsl(var(--warning))", shape: "dotted", active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") },
                           { key: "currentPortfolio", label: "Current", color: portfolioColors.current, shape: "circle", active: visibleSeries.currentPortfolio, onToggle: () => toggleSeriesVisibility("currentPortfolio") },
                           { key: "weightsOptimized", label: "Weights", color: portfolioColors.weightsOptimized, shape: "diamond", active: visibleSeries.weightsOptimized, onToggle: () => toggleSeriesVisibility("weightsOptimized") },
                           { key: "marketOptimized", label: "Market", color: portfolioColors.marketOptimized, shape: "star", active: visibleSeries.marketOptimized, onToggle: () => toggleSeriesVisibility("marketOptimized") },
@@ -4531,7 +4524,7 @@ export const PortfolioOptimization = ({
                                   activeDot={{
                                     r: 4,
                                     fill: "hsl(var(--muted-foreground))",
-                                    stroke: "#fff",
+                                    stroke: "hsl(var(--card))",
                                     strokeWidth: 2,
                                   }}
                                   isAnimationActive={true}
@@ -4618,7 +4611,7 @@ export const PortfolioOptimization = ({
                                   activeDot={{
                                     r: 6,
                                     fill: "hsl(var(--muted-foreground))",
-                                    stroke: "#fff",
+                                    stroke: "hsl(var(--card))",
                                     strokeWidth: 2,
                                   }}
                                   isAnimationActive={true}
@@ -4646,7 +4639,7 @@ export const PortfolioOptimization = ({
                                       type: "cml" as const,
                                     }),
                                   )}
-                                  stroke="hsl(var(--series-market))"
+                                  stroke="hsl(var(--warning))"
                                   strokeWidth={2.5}
                                   strokeDasharray="5 5"
                                   dot={false}
@@ -4667,7 +4660,7 @@ export const PortfolioOptimization = ({
                                   }
                                   r={5}
                                   fill="hsl(var(--series-market))"
-                                  stroke="#fff"
+                                  stroke="hsl(var(--card))"
                                   strokeWidth={2}
                                   xAxisId={0}
                                   yAxisId={0}
@@ -4726,7 +4719,7 @@ export const PortfolioOptimization = ({
                                         cy={props.cy}
                                         r={10}
                                         fill={portfolioColors.current}
-                                        stroke="#fff"
+                                        stroke="hsl(var(--card))"
                                         strokeWidth={3}
                                       />
                                       {/* Inner dot */}
@@ -4734,7 +4727,7 @@ export const PortfolioOptimization = ({
                                         cx={props.cx}
                                         cy={props.cy}
                                         r={4}
-                                        fill="#fff"
+                                        fill="hsl(var(--card))"
                                       />
                                     </g>
                                   );
@@ -4778,7 +4771,7 @@ export const PortfolioOptimization = ({
                                           `${props.cx - size},${props.cy}`,
                                         ].join(" ")}
                                         fill={portfolioColors.weightsOptimized}
-                                        stroke="#fff"
+                                        stroke="hsl(var(--card))"
                                         strokeWidth={2}
                                       />
                                     </g>
@@ -4828,7 +4821,7 @@ export const PortfolioOptimization = ({
                                       <polygon
                                         points={points.join(" ")}
                                         fill={portfolioColors.marketOptimized}
-                                        stroke="#fff"
+                                        stroke="hsl(var(--card))"
                                         strokeWidth={2}
                                       />
                                     </g>
@@ -4875,7 +4868,7 @@ export const PortfolioOptimization = ({
                                       <polygon
                                         points={points.join(" ")}
                                         fill={portfolioColors.marketOptimized}
-                                        stroke="#fff"
+                                        stroke="hsl(var(--card))"
                                         strokeWidth={2}
                                       />
                                     </g>
@@ -5303,7 +5296,7 @@ export const PortfolioOptimization = ({
                                   <polygon
                                     points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
                                     fill={portfolioColors.marketOptimized}
-                                    stroke="#fff"
+                                    stroke="hsl(var(--card))"
                                     strokeWidth="0.5"
                                   />
                                 </svg>
@@ -6277,7 +6270,7 @@ export const PortfolioOptimization = ({
                                 <polygon
                                   points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
                                   fill={portfolioColors.marketOptimized}
-                                  stroke="#fff"
+                                  stroke="hsl(var(--card))"
                                   strokeWidth="1"
                                 />
                               </svg>

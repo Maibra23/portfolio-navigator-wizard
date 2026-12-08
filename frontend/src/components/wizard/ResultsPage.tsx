@@ -72,8 +72,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               borderColor: "hsl(var(--info))",
             }
           : {
-              backgroundColor: "rgba(107, 114, 128, 0.15)",
-              borderColor: "#9ca3af",
+              backgroundColor: "hsl(var(--muted-foreground) / 0.08)",
+              borderColor: "hsl(var(--muted-foreground) / 0.5)",
             };
 
   return (

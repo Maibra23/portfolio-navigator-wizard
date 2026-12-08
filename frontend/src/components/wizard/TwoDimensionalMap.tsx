@@ -61,10 +61,10 @@ export const QUADRANT_EXPLANATIONS = {
 
 // Quadrant colors (subtle tints)
 const QUADRANT_COLORS = {
-  "high-high": "rgba(34, 197, 94, 0.15)", // green tint
-  "low-high": "rgba(234, 179, 8, 0.15)", // yellow tint
-  "high-low": "rgba(59, 130, 246, 0.15)", // blue tint
-  "low-low": "rgba(107, 114, 128, 0.15)", // gray tint
+  "high-high": "hsl(var(--risk-3) / 0.1)",
+  "low-high": "hsl(var(--warning) / 0.1)",
+  "high-low": "hsl(var(--info) / 0.1)",
+  "low-low": "hsl(var(--muted-foreground) / 0.08)",
 } as const;
 
 type QuadrantKey = keyof typeof QUADRANT_EXPLANATIONS;
@@ -160,19 +160,19 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
             />
             <ReferenceLine
               x={50}
-              stroke="#6b7280"
+              stroke="hsl(var(--chart-axis))"
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
             <ReferenceLine
               y={50}
-              stroke="#6b7280"
+              stroke="hsl(var(--chart-axis))"
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
             <Scatter
               data={userPoint}
-              fill="#1e40af"
+              fill="hsl(var(--primary))"
               shape={(props) => {
                 const { cx, cy } = props;
                 return (
@@ -187,8 +187,8 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
                       cx={cx}
                       cy={cy}
                       r={8}
-                      fill="#1e40af"
-                      stroke="#fff"
+                      fill="hsl(var(--primary))"
+                      stroke="hsl(var(--card))"
                       strokeWidth={2.5}
                     />
                   </g>
@@ -243,12 +243,12 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
               backgroundColor: QUADRANT_COLORS[quadrant],
               borderColor:
                 quadrant === "high-high"
-                  ? "#10b981"
+                  ? "hsl(var(--risk-3))"
                   : quadrant === "low-high"
-                    ? "#eab308"
+                    ? "hsl(var(--warning))"
                     : quadrant === "high-low"
-                      ? "#3b82f6"
-                      : "#9ca3af",
+                      ? "hsl(var(--info))"
+                      : "hsl(var(--muted-foreground) / 0.5)",
             }}
           >
             <div className="font-bold text-foreground">{explanation.title}</div>

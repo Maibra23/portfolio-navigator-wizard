@@ -80,11 +80,11 @@ const CATEGORY_CONTENT = {
 
 // Category colors matching RiskSpectrum (more vibrant)
 const CATEGORY_COLORS = {
-  'very-conservative': '#2357c7',
-  'conservative': '#5c6b85',
-  'moderate': '#0d8378',
-  'aggressive': '#d5770b',
-  'very-aggressive': '#c52626'
+  'very-conservative': 'hsl(var(--risk-1))',
+  'conservative': 'hsl(var(--risk-2))',
+  'moderate': 'hsl(var(--risk-3))',
+  'aggressive': 'hsl(var(--risk-4))',
+  'very-aggressive': 'hsl(var(--risk-5))'
 } as const;
 
 const SPECTRUM_ORDER = [
@@ -139,7 +139,7 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
           {IconComponent && (
             <div 
               className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ backgroundColor: `${color}15` }}
+              style={{ backgroundColor: color.replace(/\)$/, ' / 0.08)') }}
             >
               <IconComponent
                 className="w-6 h-6"

@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { categorical } from '@/lib/seriesColors';
 import React, { useState } from 'react';
 import {
   PieChart,
@@ -58,11 +59,7 @@ interface SectorDistributionChartProps {
   totalAssets: number;
 }
 
-const COLORS = [
-  '#4ade80', '#f87171', '#60a5fa', '#fbbf24', '#a78bfa',
-  '#fb923c', '#22d3ee', '#f472b6', '#84cc16', '#06b6d4',
-  '#94a3b8', '#facc15', '#c084fc', '#2dd4bf', '#38bdf8'
-];
+const COLORS = categorical;
 
 const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
   sectorDistribution,
@@ -188,7 +185,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                     labelLine={false}
                     label={({ name, allocation }) => `${name}: ${formatPercentage(allocation)}`}
                     outerRadius={120}
-                    fill="#8884d8"
+                    fill="hsl(var(--info))"
                     dataKey="allocation"
                   >
                     {chartData.map((entry, index) => (
@@ -203,7 +200,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                   <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} />
                   <YAxis tickFormatter={formatPercentage} />
                   <Tooltip content={<CustomTooltip />} {...getRechartsTooltipProps(theme)} />
-                  <Bar dataKey="allocation" fill="#8884d8" />
+                  <Bar dataKey="allocation" fill="hsl(var(--info))" />
                 </BarChart>
               )}
             </ResponsiveContainer>

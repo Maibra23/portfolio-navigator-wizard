@@ -34,7 +34,7 @@ export function Gauge({ value, strong = 70, moderate = 50, caption = 'out of 100
       aria-label={`${label ? label + ': ' : ''}${v.toFixed(0)} out of 100`}
     >
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="#e2e4e9" strokeWidth={stroke} fill="none" />
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="hsl(var(--muted))" strokeWidth={stroke} fill="none" />
         <circle
           cx={size / 2}
           cy={size / 2}

@@ -124,9 +124,12 @@ export const ThemeSelectorInline: React.FC<ThemeSelectorInlineProps> = ({
       name: 'Classic Theme',
       description: 'Bright theme with professional gradients',
       icon: Sun,
-      gradient: 'from-blue-500 to-green-500',
+      gradient: 'from-[hsl(221_70%_46%)] to-[hsl(221_70%_62%)]',
       preview: (
-        <div className="h-20 rounded-lg bg-gradient-to-br from-blue-100 to-green-100 border-2 border-blue-200" />
+        <div className="h-20 rounded-lg border-2 border-[hsl(220_14%_90%)] bg-[hsl(220_20%_98%)] p-2">
+          <div className="h-2 w-10 rounded bg-[hsl(221_70%_46%)]" />
+          <div className="mt-2 h-8 rounded bg-[hsl(0_0%_100%)] shadow-sm" />
+        </div>
       ),
     },
     {
@@ -134,9 +137,12 @@ export const ThemeSelectorInline: React.FC<ThemeSelectorInlineProps> = ({
       name: 'Dark Theme',
       description: 'Minimalist dark theme',
       icon: Moon,
-      gradient: 'from-gray-700 to-gray-900',
+      gradient: 'from-[hsl(222_10%_22%)] to-[hsl(222_10%_8%)]',
       preview: (
-        <div className="h-20 rounded-lg bg-gradient-to-br from-gray-800 to-gray-950 border-2 border-gray-700" />
+        <div className="h-20 rounded-lg border-2 border-[hsl(220_10%_18%)] bg-[hsl(222_10%_5%)] p-2">
+          <div className="h-2 w-10 rounded bg-[hsl(0_0%_85%)]" />
+          <div className="mt-2 h-8 rounded bg-[hsl(222_10%_8%)]" />
+        </div>
       ),
     },
   ];
