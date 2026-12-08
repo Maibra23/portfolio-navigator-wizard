@@ -54,6 +54,7 @@ import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 import { ChartPanel } from "@/components/app/ChartPanel";
 import { ChartLegend } from "@/components/app/ChartLegend";
 import { DataTable } from "@/components/app/DataTable";
+import { SeriesMarker } from "@/components/app/SeriesMarker";
 import { mergeHistograms } from "@/lib/histogram";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
@@ -5353,719 +5354,650 @@ export const PortfolioOptimization = ({
                             Portfolio Comparison
                           </h5>
 
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm border-collapse">
-                              <thead>
-                                <tr
-                                  className="border-b"
-                                  style={{ borderColor: chartTheme.border }}
-                                >
-                                  <th
-                                    className="text-left py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.secondary }}
-                                  >
-                                    Metric
-                                  </th>
-                                  <th
-                                    className="text-center py-3 px-2"
-                                    style={{
-                                      borderLeft:
-                                        tripleOptimizationResults
-                                          .optimization_metadata
-                                          ?.recommendation === "current"
-                                          ? "3px solid hsl(var(--loss))"
-                                          : "1px solid " + chartTheme.border,
-                                    }}
-                                  >
-                                    <div className="flex flex-col items-center gap-1">
-                                      <div className="w-3 h-3 rounded-full bg-series-current border border-background shadow-sm"></div>
-                                      <span
-                                        className="font-medium text-sm"
-                                        style={{
-                                          color: chartTheme.text.primary,
-                                        }}
-                                      >
-                                        Current
-                                      </span>
-                                      {tripleOptimizationResults
-                                        .optimization_metadata
-                                        ?.recommendation === "current" && (
-                                        <span
-                                          className="text-xs font-medium"
-                                          style={{ color: portfolioColors.current }}
-                                        >
-                                          Recommended
-                                        </span>
-                                      )}
-                                    </div>
-                                  </th>
-                                  <th
-                                    className="text-center py-3 px-2"
-                                    style={{
-                                      borderLeft:
-                                        tripleOptimizationResults
-                                          .optimization_metadata
-                                          ?.recommendation === "weights"
-                                          ? `3px solid ${portfolioColors.weightsOptimized}`
-                                          : "1px solid " + chartTheme.border,
-                                    }}
-                                  >
-                                    <div className="flex flex-col items-center gap-1">
-                                      <div
-                                        className="w-3 h-3 rotate-45"
-                                        style={{
-                                          width: "12px",
-                                          height: "12px",
-                                          backgroundColor: portfolioColors.weightsOptimized,
-                                          border: "2px solid white",
-                                        }}
-                                      ></div>
-                                      <span
-                                        className="font-medium text-sm"
-                                        style={{
-                                          color: chartTheme.text.primary,
-                                        }}
-                                      >
-                                        Weights-Opt
-                                      </span>
-                                      {tripleOptimizationResults
-                                        .optimization_metadata
-                                        ?.recommendation === "weights" && (
-                                        <span
-                                          className="text-xs font-medium"
-                                          style={{ color: portfolioColors.weightsOptimized }}
-                                        >
-                                          Recommended
-                                        </span>
-                                      )}
-                                    </div>
-                                  </th>
-                                  {/* Market-Opt column - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <th
-                                      className="text-center py-3 px-2"
-                                      style={{
-                                        borderLeft:
-                                          tripleOptimizationResults
-                                            .optimization_metadata
-                                            ?.recommendation === "market"
-                                            ? `3px solid ${portfolioColors.marketOptimized}`
-                                            : "1px solid " + chartTheme.border,
-                                      }}
-                                    >
-                                      <div className="flex flex-col items-center gap-1">
-                                        <svg
-                                          width="14"
-                                          height="14"
-                                          viewBox="0 0 16 16"
-                                        >
-                                          <polygon
-                                            points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
-                                            fill={portfolioColors.marketOptimized}
-                                            stroke="#fff"
-                                            strokeWidth="0.5"
-                                          />
-                                        </svg>
-                                        <TooltipProvider>
-                                          <Tooltip>
-                                            <TooltipTrigger asChild>
+                          <DataTable
+                            caption="Portfolio comparison: Current, Weights-Optimized and Market-Optimized"
+                            minWidth={tripleOptimizationResults.market_optimized_portfolio ? 640 : 480}
+                            columns={[
+                              { key: "metric", header: "Metric" },
+                              {
+                                key: "current",
+                                align: "center",
+                                highlight: tripleOptimizationResults.optimization_metadata?.recommendation === "current",
+                                header: (
+                              <span className="flex flex-col items-center gap-1">
+                                <SeriesMarker shape={portfolioIdentity.current.shape} color={portfolioIdentity.current.color} />
+                                <span className="font-medium text-foreground">Current</span>
+                                {tripleOptimizationResults.optimization_metadata?.recommendation === "current" && (
+                                  <span className="text-xs font-medium text-primary">Recommended</span>
+                                )}
+                              </span>
+                            ),
+                              },
+                              {
+                                key: "weights",
+                                align: "center",
+                                highlight: tripleOptimizationResults.optimization_metadata?.recommendation === "weights",
+                                header: (
+                              <span className="flex flex-col items-center gap-1">
+                                <SeriesMarker shape={portfolioIdentity.weights.shape} color={portfolioIdentity.weights.color} />
+                                <span className="font-medium text-foreground">Weights-Opt</span>
+                                {tripleOptimizationResults.optimization_metadata?.recommendation === "weights" && (
+                                  <span className="text-xs font-medium text-primary">Recommended</span>
+                                )}
+                              </span>
+                            ),
+                              },
+                              ...(tripleOptimizationResults.market_optimized_portfolio
+                                ? [
+                                    {
+                                      key: "market",
+                                      align: "center" as const,
+                                      highlight: tripleOptimizationResults.optimization_metadata?.recommendation === "market",
+                                      header: (
+                              <span className="flex flex-col items-center gap-1">
+                                <SeriesMarker shape={portfolioIdentity.market.shape} color={portfolioIdentity.market.color} />
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <span className="font-medium text-foreground cursor-help">Market-Opt</span>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs">
+                                      <p>Explores the entire market to find the best stocks and allocations, potentially replacing some of your current holdings for better risk-adjusted returns.</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
+                                {tripleOptimizationResults.optimization_metadata?.recommendation === "market" && (
+                                  <span className="text-xs font-medium text-primary">Recommended</span>
+                                )}
+                              </span>
+                            ),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                            rows={[
+                                    {
+                                      key: "expectedReturn",
+                                      cells: {
+                                        metric: (
+                                          <>
+                                            Expected Return
+
+                                          </>
+                                        ),
+                                        current: (
+                                          <>
+                                            <span
+                                              className="font-semibold tabular"
+                                              style={{ color: chartTheme.text.primary }}
+                                            >
+                                              {(
+                                                tripleOptimizationResults
+                                                  .current_portfolio.metrics
+                                                  .expected_return * 100
+                                              ).toFixed(1)}
+                                              %
+                                            </span>
+
+                                          </>
+                                        ),
+                                        weights: (
+                                          <>
+                                            <div>
                                               <span
-                                                className="font-medium text-sm cursor-help"
+                                                className="font-semibold tabular"
                                                 style={{
-                                                  color:
-                                                    chartTheme.text.primary,
+                                                  color: chartTheme.text.primary,
                                                 }}
                                               >
-                                                Market-Opt
+                                                {(
+                                                  tripleOptimizationResults
+                                                    .weights_optimized_portfolio
+                                                    .optimized_portfolio.metrics
+                                                    .expected_return * 100
+                                                ).toFixed(1)}
+                                                %
                                               </span>
-                                            </TooltipTrigger>
-                                            <TooltipContent className="max-w-xs">
-                                              <p>
-                                                Explores the entire market to
-                                                find the best stocks and
-                                                allocations, potentially
-                                                replacing some of your current
-                                                holdings for better
-                                                risk-adjusted returns.
-                                              </p>
-                                            </TooltipContent>
-                                          </Tooltip>
-                                        </TooltipProvider>
-                                        {tripleOptimizationResults
-                                          .optimization_metadata
-                                          ?.recommendation === "market" && (
-                                          <span
-                                            className="text-xs font-medium"
-                                            style={{ color: portfolioColors.marketOptimized }}
-                                          >
-                                            Recommended
-                                          </span>
-                                        )}
-                                      </div>
-                                    </th>
-                                  )}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {/* Expected Return Row */}
-                                <tr
-                                  className="border-b"
-                                  style={{ borderColor: chartTheme.border }}
+                                              {tripleOptimizationResults.comparison
+                                                ?.weights_vs_current && (
+                                                <span
+                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
+                                                >
+                                                  (
+                                                  {tripleOptimizationResults.comparison
+                                                    .weights_vs_current
+                                                    .return_difference >= 0
+                                                    ? "+"
+                                                    : ""}
+                                                  {(
+                                                    tripleOptimizationResults.comparison
+                                                      .weights_vs_current
+                                                      .return_difference * 100
+                                                  ).toFixed(1)}
+                                                  %)
+                                                </span>
+                                              )}
+                                            </div>
+
+                                          </>
+                                        ),
+                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
+                                          <>
+                                            <div>
+                                              <span
+                                                className="font-semibold tabular"
+                                                style={{
+                                                  color: chartTheme.text.primary,
+                                                }}
+                                              >
+                                                {(
+                                                  tripleOptimizationResults
+                                                    .market_optimized_portfolio
+                                                    .optimized_portfolio.metrics
+                                                    .expected_return * 100
+                                                ).toFixed(1)}
+                                                %
+                                              </span>
+                                              {tripleOptimizationResults.comparison
+                                                ?.market_vs_current && (
+                                                <span
+                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
+                                                >
+                                                  (
+                                                  {tripleOptimizationResults
+                                                    .comparison.market_vs_current
+                                                    .return_difference >= 0
+                                                    ? "+"
+                                                    : ""}
+                                                  {(
+                                                    tripleOptimizationResults
+                                                      .comparison.market_vs_current
+                                                      .return_difference * 100
+                                                  ).toFixed(1)}
+                                                  %)
+                                                </span>
+                                              )}
+                                            </div>
+
+                                          </>
+                                        ) : null,
+                                      },
+                                    },
+                                    {
+                                      key: "risk",
+                                      cells: {
+                                        metric: (
+                                          <>
+                                            Risk (Volatility)
+
+                                          </>
+                                        ),
+                                        current: (
+                                          <>
+                                            <span
+                                              className="font-semibold tabular"
+                                              style={{ color: chartTheme.text.primary }}
+                                            >
+                                              {(
+                                                tripleOptimizationResults
+                                                  .current_portfolio.metrics.risk * 100
+                                              ).toFixed(1)}
+                                              %
+                                            </span>
+
+                                          </>
+                                        ),
+                                        weights: (
+                                          <>
+                                            <div>
+                                              <span
+                                                className="font-semibold tabular"
+                                                style={{
+                                                  color: chartTheme.text.primary,
+                                                }}
+                                              >
+                                                {(
+                                                  tripleOptimizationResults
+                                                    .weights_optimized_portfolio
+                                                    .optimized_portfolio.metrics.risk *
+                                                  100
+                                                ).toFixed(1)}
+                                                %
+                                              </span>
+                                              {tripleOptimizationResults.comparison
+                                                ?.weights_vs_current && (
+                                                <span
+                                                  className="ml-1 text-xs tabular text-muted-foreground"
+                                                >
+                                                  (
+                                                  {tripleOptimizationResults.comparison
+                                                    .weights_vs_current
+                                                    .risk_difference <= 0
+                                                    ? ""
+                                                    : "+"}
+                                                  {(
+                                                    tripleOptimizationResults.comparison
+                                                      .weights_vs_current
+                                                      .risk_difference * 100
+                                                  ).toFixed(1)}
+                                                  %)
+                                                </span>
+                                              )}
+                                            </div>
+
+                                          </>
+                                        ),
+                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
+                                          <>
+                                            <div>
+                                              <span
+                                                className="font-semibold tabular"
+                                                style={{
+                                                  color: chartTheme.text.primary,
+                                                }}
+                                              >
+                                                {(
+                                                  tripleOptimizationResults
+                                                    .market_optimized_portfolio
+                                                    .optimized_portfolio.metrics
+                                                    .risk * 100
+                                                ).toFixed(1)}
+                                                %
+                                              </span>
+                                              {tripleOptimizationResults.comparison
+                                                ?.market_vs_current && (
+                                                <span
+                                                  className="ml-1 text-xs tabular text-muted-foreground"
+                                                >
+                                                  (
+                                                  {tripleOptimizationResults
+                                                    .comparison.market_vs_current
+                                                    .risk_difference <= 0
+                                                    ? ""
+                                                    : "+"}
+                                                  {(
+                                                    tripleOptimizationResults
+                                                      .comparison.market_vs_current
+                                                      .risk_difference * 100
+                                                  ).toFixed(1)}
+                                                  %)
+                                                </span>
+                                              )}
+                                            </div>
+
+                                          </>
+                                        ) : null,
+                                      },
+                                    },
+                                    {
+                                      key: "sharpe",
+                                      cells: {
+                                        metric: (
+                                          <>
+                                            Sharpe Ratio
+
+                                          </>
+                                        ),
+                                        current: (
+                                          <>
+                                            <span
+                                              className="font-semibold tabular"
+                                              style={{ color: chartTheme.text.primary }}
+                                            >
+                                              {tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio.toFixed(
+                                                2,
+                                              )}
+                                            </span>
+
+                                          </>
+                                        ),
+                                        weights: (
+                                          <>
+                                            <div>
+                                              <span
+                                                className="font-semibold tabular"
+                                                style={{
+                                                  color: chartTheme.text.primary,
+                                                }}
+                                              >
+                                                {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(
+                                                  2,
+                                                )}
+                                              </span>
+                                              {tripleOptimizationResults.comparison
+                                                ?.weights_vs_current && (
+                                                <span
+                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
+                                                >
+                                                  (
+                                                  {tripleOptimizationResults.comparison
+                                                    .weights_vs_current
+                                                    .sharpe_difference >= 0
+                                                    ? "+"
+                                                    : ""}
+                                                  {tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference.toFixed(
+                                                    2,
+                                                  )}
+                                                  )
+                                                </span>
+                                              )}
+                                            </div>
+
+                                          </>
+                                        ),
+                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
+                                          <>
+                                            <div>
+                                              <span
+                                                className="font-semibold tabular"
+                                                style={{
+                                                  color: chartTheme.text.primary,
+                                                }}
+                                              >
+                                                {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(
+                                                  2,
+                                                )}
+                                              </span>
+                                              {tripleOptimizationResults.comparison
+                                                ?.market_vs_current && (
+                                                <span
+                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
+                                                >
+                                                  (
+                                                  {tripleOptimizationResults
+                                                    .comparison.market_vs_current
+                                                    .sharpe_difference >= 0
+                                                    ? "+"
+                                                    : ""}
+                                                  {tripleOptimizationResults.comparison.market_vs_current.sharpe_difference.toFixed(
+                                                    2,
+                                                  )}
+                                                  )
+                                                </span>
+                                              )}
+                                            </div>
+
+                                          </>
+                                        ) : null,
+                                      },
+                                    },
+                                    {
+                                      key: "tickers",
+                                      cells: {
+                                        metric: (
+                                          <>
+                                            Tickers
+
+                                          </>
+                                        ),
+                                        current: (
+                                          <>
+                                            <span
+                                              className="text-xs"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {tripleOptimizationResults.current_portfolio.tickers.join(
+                                                ", ",
+                                              ) || "N/A"}
+                                            </span>
+
+                                          </>
+                                        ),
+                                        weights: (
+                                          <>
+                                            <span
+                                              className="text-xs"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.tickers.join(
+                                                ", ",
+                                              ) || "N/A"}
+                                            </span>
+
+                                          </>
+                                        ),
+                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
+                                          <>
+                                            <span
+                                              className="text-xs"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.tickers
+                                                .slice(0, 5)
+                                                .join(", ")}
+                                              {tripleOptimizationResults
+                                                .market_optimized_portfolio
+                                                .optimized_portfolio.tickers.length >
+                                                5 && "..."}
+                                            </span>
+
+                                          </>
+                                        ) : null,
+                                      },
+                                    },
+                                    {
+                                      key: "topWeights",
+                                      cells: {
+                                        metric: (
+                                          <>
+                                            Top 3 Weights
+
+                                          </>
+                                        ),
+                                        current: (
+                                          <>
+                                            <span
+                                              className="text-xs"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {Object.entries(
+                                                tripleOptimizationResults
+                                                  .current_portfolio.weights || {},
+                                              )
+                                                .sort(
+                                                  ([, a], [, b]) =>
+                                                    (b as number) - (a as number),
+                                                )
+                                                .slice(0, 3)
+                                                .map(
+                                                  ([ticker, weight]) =>
+                                                    `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
+                                                )
+                                                .join(", ") || "Equal"}
+                                            </span>
+
+                                          </>
+                                        ),
+                                        weights: (
+                                          <>
+                                            <span
+                                              className="text-xs"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {Object.entries(
+                                                tripleOptimizationResults
+                                                  .weights_optimized_portfolio
+                                                  .optimized_portfolio.weights || {},
+                                              )
+                                                .sort(
+                                                  ([, a], [, b]) =>
+                                                    (b as number) - (a as number),
+                                                )
+                                                .slice(0, 3)
+                                                .map(
+                                                  ([ticker, weight]) =>
+                                                    `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
+                                                )
+                                                .join(", ") || "N/A"}
+                                            </span>
+
+                                          </>
+                                        ),
+                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
+                                          <>
+                                            <span
+                                              className="text-xs"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {Object.entries(
+                                                tripleOptimizationResults
+                                                  .market_optimized_portfolio
+                                                  .optimized_portfolio.weights || {},
+                                              )
+                                                .sort(
+                                                  ([, a], [, b]) =>
+                                                    (b as number) - (a as number),
+                                                )
+                                                .slice(0, 3)
+                                                .map(
+                                                  ([ticker, weight]) =>
+                                                    `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
+                                                )
+                                                .join(", ") || "N/A"}
+                                            </span>
+
+                                          </>
+                                        ) : null,
+                                      },
+                                    },
+                                    {
+                                      key: "strengths",
+                                      cells: {
+                                        metric: (
+                                          <>
+                                            Key Strengths
+
+                                          </>
+                                        ),
+                                        current: (
+                                          <>
+                                            <div
+                                              className="text-xs space-y-1"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              <div>• Your actual holdings</div>
+                                              <div>• Familiar stocks</div>
+                                            </div>
+
+                                          </>
+                                        ),
+                                        weights: (
+                                          <>
+                                            <div
+                                              className="text-xs space-y-1"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {tripleOptimizationResults.comparison
+                                                .weights_vs_current.risk_difference <
+                                                0 && <div>• Lower risk</div>}
+                                              {tripleOptimizationResults.comparison
+                                                .weights_vs_current.sharpe_difference >
+                                                0 && <div>• Better Sharpe</div>}
+                                              <div>• Same tickers</div>
+                                              <div>• Easy transition</div>
+                                            </div>
+
+                                          </>
+                                        ),
+                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
+                                          <>
+                                            <div
+                                              className="text-xs space-y-1"
+                                              style={{
+                                                color: chartTheme.text.secondary,
+                                              }}
+                                            >
+                                              {tripleOptimizationResults.comparison
+                                                .market_vs_current &&
+                                                tripleOptimizationResults.comparison
+                                                  .market_vs_current
+                                                  .return_difference > 0 && (
+                                                  <div>• Higher return</div>
+                                                )}
+                                              {tripleOptimizationResults.comparison
+                                                .best_sharpe === "market" && (
+                                                <div>• Best Sharpe</div>
+                                              )}
+                                              <div>• Market diversity</div>
+                                              <div>• New opportunities</div>
+                                            </div>
+
+                                          </>
+                                        ) : null,
+                                      },
+                                    },
+                            ]}
+                          />
+                          <div className="mt-4">
+                            <div
+                              className={`grid gap-3 ${tripleOptimizationResults.market_optimized_portfolio ? "grid-cols-3" : "grid-cols-2"}`}
+                            >
+                              <Button
+                                variant={
+                                  selectedPortfolio === "current"
+                                    ? "default"
+                                    : "outline"
+                                }
+                                onClick={() =>
+                                  setSelectedPortfolio("current")
+                                }
+                                className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-series-current hover:bg-series-current/90 text-background border-series-current" : "border-border bg-card"}`}
+                              >
+                                {selectedPortfolio === "current"
+                                  ? "Selected"
+                                  : "Select Current"}
+                              </Button>
+                              <Button
+                                variant={
+                                  selectedPortfolio === "weights"
+                                    ? "default"
+                                    : "outline"
+                                }
+                                onClick={() =>
+                                  setSelectedPortfolio("weights")
+                                }
+                                className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-series-weights hover:bg-series-weights/90 text-background border-series-weights" : "border-border bg-card"}`}
+                              >
+                                {selectedPortfolio === "weights"
+                                  ? "Selected"
+                                  : "Select Weights-Opt"}
+                              </Button>
+                              {/* Market-Opt button - only show if market_optimized_portfolio exists */}
+                              {tripleOptimizationResults.market_optimized_portfolio && (
+                                <Button
+                                  variant={
+                                    selectedPortfolio === "market"
+                                      ? "default"
+                                      : "outline"
+                                  }
+                                  onClick={() =>
+                                    setSelectedPortfolio("market")
+                                  }
+                                  className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-series-market hover:bg-series-market/90 text-background border-series-market" : "border-border bg-card"}`}
                                 >
-                                  <td
-                                    className="py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.primary }}
-                                  >
-                                    Expected Return
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="font-semibold tabular"
-                                      style={{ color: chartTheme.text.primary }}
-                                    >
-                                      {(
-                                        tripleOptimizationResults
-                                          .current_portfolio.metrics
-                                          .expected_return * 100
-                                      ).toFixed(1)}
-                                      %
-                                    </span>
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div>
-                                      <span
-                                        className="font-semibold tabular"
-                                        style={{
-                                          color: chartTheme.text.primary,
-                                        }}
-                                      >
-                                        {(
-                                          tripleOptimizationResults
-                                            .weights_optimized_portfolio
-                                            .optimized_portfolio.metrics
-                                            .expected_return * 100
-                                        ).toFixed(1)}
-                                        %
-                                      </span>
-                                      {tripleOptimizationResults.comparison
-                                        ?.weights_vs_current && (
-                                        <span
-                                          className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                        >
-                                          (
-                                          {tripleOptimizationResults.comparison
-                                            .weights_vs_current
-                                            .return_difference >= 0
-                                            ? "+"
-                                            : ""}
-                                          {(
-                                            tripleOptimizationResults.comparison
-                                              .weights_vs_current
-                                              .return_difference * 100
-                                          ).toFixed(1)}
-                                          %)
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <div>
-                                        <span
-                                          className="font-semibold tabular"
-                                          style={{
-                                            color: chartTheme.text.primary,
-                                          }}
-                                        >
-                                          {(
-                                            tripleOptimizationResults
-                                              .market_optimized_portfolio
-                                              .optimized_portfolio.metrics
-                                              .expected_return * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </span>
-                                        {tripleOptimizationResults.comparison
-                                          ?.market_vs_current && (
-                                          <span
-                                            className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                          >
-                                            (
-                                            {tripleOptimizationResults
-                                              .comparison.market_vs_current
-                                              .return_difference >= 0
-                                              ? "+"
-                                              : ""}
-                                            {(
-                                              tripleOptimizationResults
-                                                .comparison.market_vs_current
-                                                .return_difference * 100
-                                            ).toFixed(1)}
-                                            %)
-                                          </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                  )}
-                                </tr>
-                                {/* Risk Row */}
-                                <tr
-                                  className="border-b"
-                                  style={{ borderColor: chartTheme.border }}
-                                >
-                                  <td
-                                    className="py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.primary }}
-                                  >
-                                    Risk (Volatility)
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="font-semibold tabular"
-                                      style={{ color: chartTheme.text.primary }}
-                                    >
-                                      {(
-                                        tripleOptimizationResults
-                                          .current_portfolio.metrics.risk * 100
-                                      ).toFixed(1)}
-                                      %
-                                    </span>
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div>
-                                      <span
-                                        className="font-semibold tabular"
-                                        style={{
-                                          color: chartTheme.text.primary,
-                                        }}
-                                      >
-                                        {(
-                                          tripleOptimizationResults
-                                            .weights_optimized_portfolio
-                                            .optimized_portfolio.metrics.risk *
-                                          100
-                                        ).toFixed(1)}
-                                        %
-                                      </span>
-                                      {tripleOptimizationResults.comparison
-                                        ?.weights_vs_current && (
-                                        <span
-                                          className="ml-1 text-xs tabular text-muted-foreground"
-                                        >
-                                          (
-                                          {tripleOptimizationResults.comparison
-                                            .weights_vs_current
-                                            .risk_difference <= 0
-                                            ? ""
-                                            : "+"}
-                                          {(
-                                            tripleOptimizationResults.comparison
-                                              .weights_vs_current
-                                              .risk_difference * 100
-                                          ).toFixed(1)}
-                                          %)
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <div>
-                                        <span
-                                          className="font-semibold tabular"
-                                          style={{
-                                            color: chartTheme.text.primary,
-                                          }}
-                                        >
-                                          {(
-                                            tripleOptimizationResults
-                                              .market_optimized_portfolio
-                                              .optimized_portfolio.metrics
-                                              .risk * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </span>
-                                        {tripleOptimizationResults.comparison
-                                          ?.market_vs_current && (
-                                          <span
-                                            className="ml-1 text-xs tabular text-muted-foreground"
-                                          >
-                                            (
-                                            {tripleOptimizationResults
-                                              .comparison.market_vs_current
-                                              .risk_difference <= 0
-                                              ? ""
-                                              : "+"}
-                                            {(
-                                              tripleOptimizationResults
-                                                .comparison.market_vs_current
-                                                .risk_difference * 100
-                                            ).toFixed(1)}
-                                            %)
-                                          </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                  )}
-                                </tr>
-                                {/* Sharpe Ratio Row */}
-                                <tr
-                                  className="border-b"
-                                  style={{ borderColor: chartTheme.border }}
-                                >
-                                  <td
-                                    className="py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.primary }}
-                                  >
-                                    Sharpe Ratio
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="font-semibold tabular"
-                                      style={{ color: chartTheme.text.primary }}
-                                    >
-                                      {tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio.toFixed(
-                                        2,
-                                      )}
-                                    </span>
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div>
-                                      <span
-                                        className="font-semibold tabular"
-                                        style={{
-                                          color: chartTheme.text.primary,
-                                        }}
-                                      >
-                                        {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(
-                                          2,
-                                        )}
-                                      </span>
-                                      {tripleOptimizationResults.comparison
-                                        ?.weights_vs_current && (
-                                        <span
-                                          className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                        >
-                                          (
-                                          {tripleOptimizationResults.comparison
-                                            .weights_vs_current
-                                            .sharpe_difference >= 0
-                                            ? "+"
-                                            : ""}
-                                          {tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference.toFixed(
-                                            2,
-                                          )}
-                                          )
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <div>
-                                        <span
-                                          className="font-semibold tabular"
-                                          style={{
-                                            color: chartTheme.text.primary,
-                                          }}
-                                        >
-                                          {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(
-                                            2,
-                                          )}
-                                        </span>
-                                        {tripleOptimizationResults.comparison
-                                          ?.market_vs_current && (
-                                          <span
-                                            className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                          >
-                                            (
-                                            {tripleOptimizationResults
-                                              .comparison.market_vs_current
-                                              .sharpe_difference >= 0
-                                              ? "+"
-                                              : ""}
-                                            {tripleOptimizationResults.comparison.market_vs_current.sharpe_difference.toFixed(
-                                              2,
-                                            )}
-                                            )
-                                          </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                  )}
-                                </tr>
-                                {/* Tickers Row */}
-                                <tr
-                                  className="border-b"
-                                  style={{ borderColor: chartTheme.border }}
-                                >
-                                  <td
-                                    className="py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.primary }}
-                                  >
-                                    Tickers
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="text-xs"
-                                      style={{
-                                        color: chartTheme.text.secondary,
-                                      }}
-                                    >
-                                      {tripleOptimizationResults.current_portfolio.tickers.join(
-                                        ", ",
-                                      ) || "N/A"}
-                                    </span>
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="text-xs"
-                                      style={{
-                                        color: chartTheme.text.secondary,
-                                      }}
-                                    >
-                                      {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.tickers.join(
-                                        ", ",
-                                      ) || "N/A"}
-                                    </span>
-                                  </td>
-                                  {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <span
-                                        className="text-xs"
-                                        style={{
-                                          color: chartTheme.text.secondary,
-                                        }}
-                                      >
-                                        {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.tickers
-                                          .slice(0, 5)
-                                          .join(", ")}
-                                        {tripleOptimizationResults
-                                          .market_optimized_portfolio
-                                          .optimized_portfolio.tickers.length >
-                                          5 && "..."}
-                                      </span>
-                                    </td>
-                                  )}
-                                </tr>
-                                {/* Top 3 Weights Row */}
-                                <tr
-                                  className="border-b"
-                                  style={{ borderColor: chartTheme.border }}
-                                >
-                                  <td
-                                    className="py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.primary }}
-                                  >
-                                    Top 3 Weights
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="text-xs"
-                                      style={{
-                                        color: chartTheme.text.secondary,
-                                      }}
-                                    >
-                                      {Object.entries(
-                                        tripleOptimizationResults
-                                          .current_portfolio.weights || {},
-                                      )
-                                        .sort(
-                                          ([, a], [, b]) =>
-                                            (b as number) - (a as number),
-                                        )
-                                        .slice(0, 3)
-                                        .map(
-                                          ([ticker, weight]) =>
-                                            `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
-                                        )
-                                        .join(", ") || "Equal"}
-                                    </span>
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <span
-                                      className="text-xs"
-                                      style={{
-                                        color: chartTheme.text.secondary,
-                                      }}
-                                    >
-                                      {Object.entries(
-                                        tripleOptimizationResults
-                                          .weights_optimized_portfolio
-                                          .optimized_portfolio.weights || {},
-                                      )
-                                        .sort(
-                                          ([, a], [, b]) =>
-                                            (b as number) - (a as number),
-                                        )
-                                        .slice(0, 3)
-                                        .map(
-                                          ([ticker, weight]) =>
-                                            `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
-                                        )
-                                        .join(", ") || "N/A"}
-                                    </span>
-                                  </td>
-                                  {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <span
-                                        className="text-xs"
-                                        style={{
-                                          color: chartTheme.text.secondary,
-                                        }}
-                                      >
-                                        {Object.entries(
-                                          tripleOptimizationResults
-                                            .market_optimized_portfolio
-                                            .optimized_portfolio.weights || {},
-                                        )
-                                          .sort(
-                                            ([, a], [, b]) =>
-                                              (b as number) - (a as number),
-                                          )
-                                          .slice(0, 3)
-                                          .map(
-                                            ([ticker, weight]) =>
-                                              `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
-                                          )
-                                          .join(", ") || "N/A"}
-                                      </span>
-                                    </td>
-                                  )}
-                                </tr>
-                                {/* Key Strengths Row */}
-                                <tr>
-                                  <td
-                                    className="py-3 px-2 font-medium"
-                                    style={{ color: chartTheme.text.primary }}
-                                  >
-                                    Key Strengths
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div
-                                      className="text-xs space-y-1"
-                                      style={{
-                                        color: chartTheme.text.secondary,
-                                      }}
-                                    >
-                                      <div>• Your actual holdings</div>
-                                      <div>• Familiar stocks</div>
-                                    </div>
-                                  </td>
-                                  <td className="text-center py-3 px-2">
-                                    <div
-                                      className="text-xs space-y-1"
-                                      style={{
-                                        color: chartTheme.text.secondary,
-                                      }}
-                                    >
-                                      {tripleOptimizationResults.comparison
-                                        .weights_vs_current.risk_difference <
-                                        0 && <div>• Lower risk</div>}
-                                      {tripleOptimizationResults.comparison
-                                        .weights_vs_current.sharpe_difference >
-                                        0 && <div>• Better Sharpe</div>}
-                                      <div>• Same tickers</div>
-                                      <div>• Easy transition</div>
-                                    </div>
-                                  </td>
-                                  {/* Market-Opt cell - only show if market_optimized_portfolio exists */}
-                                  {tripleOptimizationResults.market_optimized_portfolio && (
-                                    <td className="text-center py-3 px-2">
-                                      <div
-                                        className="text-xs space-y-1"
-                                        style={{
-                                          color: chartTheme.text.secondary,
-                                        }}
-                                      >
-                                        {tripleOptimizationResults.comparison
-                                          .market_vs_current &&
-                                          tripleOptimizationResults.comparison
-                                            .market_vs_current
-                                            .return_difference > 0 && (
-                                            <div>• Higher return</div>
-                                          )}
-                                        {tripleOptimizationResults.comparison
-                                          .best_sharpe === "market" && (
-                                          <div>• Best Sharpe</div>
-                                        )}
-                                        <div>• Market diversity</div>
-                                        <div>• New opportunities</div>
-                                      </div>
-                                    </td>
-                                  )}
-                                </tr>
-                                {/* Selection Buttons Row - Dynamic based on market_optimized_portfolio */}
-                                <tr>
-                                  <td
-                                    colSpan={
-                                      tripleOptimizationResults.market_optimized_portfolio
-                                        ? 4
-                                        : 3
-                                    }
-                                    className="py-4 px-2"
-                                  >
-                                    <div
-                                      className={`grid gap-3 ${tripleOptimizationResults.market_optimized_portfolio ? "grid-cols-3" : "grid-cols-2"}`}
-                                    >
-                                      <Button
-                                        variant={
-                                          selectedPortfolio === "current"
-                                            ? "default"
-                                            : "outline"
-                                        }
-                                        onClick={() =>
-                                          setSelectedPortfolio("current")
-                                        }
-                                        className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-series-current hover:bg-series-current/90 text-background border-series-current" : "border-border bg-card"}`}
-                                      >
-                                        {selectedPortfolio === "current"
-                                          ? "Selected"
-                                          : "Select Current"}
-                                      </Button>
-                                      <Button
-                                        variant={
-                                          selectedPortfolio === "weights"
-                                            ? "default"
-                                            : "outline"
-                                        }
-                                        onClick={() =>
-                                          setSelectedPortfolio("weights")
-                                        }
-                                        className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-primary hover:bg-primary text-primary-foreground border-primary" : "border-border bg-card"}`}
-                                      >
-                                        {selectedPortfolio === "weights"
-                                          ? "Selected"
-                                          : "Select Weights-Opt"}
-                                      </Button>
-                                      {/* Market-Opt button - only show if market_optimized_portfolio exists */}
-                                      {tripleOptimizationResults.market_optimized_portfolio && (
-                                        <Button
-                                          variant={
-                                            selectedPortfolio === "market"
-                                              ? "default"
-                                              : "outline"
-                                          }
-                                          onClick={() =>
-                                            setSelectedPortfolio("market")
-                                          }
-                                          className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-series-market hover:bg-series-market/90 text-background border-series-market" : "border-border bg-card"}`}
-                                        >
-                                          {selectedPortfolio === "market"
-                                            ? "Selected"
-                                            : "Select Market-Opt"}
-                                        </Button>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              </tbody>
-                            </table>
+                                  {selectedPortfolio === "market"
+                                    ? "Selected"
+                                    : "Select Market-Opt"}
+                                </Button>
+                              )}
+                            </div>
+
                           </div>
                         </div>
                       ) : mvoResults?.optimized_portfolio ? (
