@@ -11,6 +11,7 @@
  * X-axis: Year (0-5) or monthly resolution for smooth charts
  * Y-axis: Portfolio value in SEK with confidence bands
  */
+import { formatSEK } from "@/lib/format";
 import React, { useEffect, useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -35,7 +36,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useTheme } from "@/hooks/useTheme";
-import { getChartTheme, getVisualizationPalette } from "@/utils/chartThemes";
+import { getChartTheme } from "@/utils/chartThemes";
+import { projection } from "@/lib/seriesColors";
 import { getRechartsTooltipProps } from "@/utils/rechartsTooltipConfig";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { DataSourceAttribution } from "./DataSourceAttribution";
@@ -57,6 +59,11 @@ interface FiveYearProjectionChartProps {
   expectedReturn: number;
   risk: number;
   rebalancingFrequency?: string;
+  /** Receives the projection exactly as displayed (used by the PDF/CSV export) */
+  onProjectionChange?: (
+    projection: Record<string, unknown> | null,
+    settings: { shockScenario: string | null; shockLabel: string | null },
+  ) => void;
 }
 
 interface ProjectionDataPoint {
@@ -120,13 +127,13 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   expectedReturn,
   risk,
   rebalancingFrequency = "quarterly",
+  onProjectionChange,
 }) => {
   const { theme } = useTheme();
   const chartTheme = getChartTheme(theme);
-  const palette = getVisualizationPalette(theme);
-  const optimisticColor = palette[0];
-  const medianColor = palette[2];
-  const pessimisticColor = palette[1];
+  const optimisticColor = projection.optimistic;
+  const medianColor = projection.realistic;
+  const pessimisticColor = projection.pessimistic;
   const [data, setData] = useState<ProjectionDataPoint[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -198,6 +205,11 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
         return res.json();
       })
       .then((json: ProjectionResponse) => {
+        const shock = selectedShock && selectedShock !== "none" ? selectedShock : null;
+        onProjectionChange?.(json as unknown as Record<string, unknown>, {
+          shockScenario: shock,
+          shockLabel: shock ? shockScenarios.find((sc) => sc.id === shock)?.name ?? shock : null,
+        });
         setProjectionMode(json.mode || "deterministic");
         setProbabilityLoss(json.probability_loss ?? null);
         setProbabilityLoss20(json.probability_loss_20pct ?? null);
@@ -308,7 +320,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   }
 
   // Y-axis formatter
-  const formatSEK = (value: number) =>
+  const formatSEKAxis = (value: number) =>
     value >= 1e6
       ? `${(value / 1e6).toFixed(1)}M`
       : value >= 1e3
@@ -348,15 +360,15 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           <div className="space-y-0.5 text-[10px]">
             <div className="flex justify-between gap-2">
               <span style={{ color: optimisticColor }}>95th:</span>
-              <span className="font-medium">{formatSEK(point.p95)}</span>
+              <span className="font-medium">{formatSEKAxis(point.p95)}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span style={{ color: medianColor }}>Median:</span>
-              <span>{formatSEK(point.base)}</span>
+              <span>{formatSEKAxis(point.base)}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span style={{ color: pessimisticColor }}>5th:</span>
-              <span className="font-medium">{formatSEK(point.p5!)}</span>
+              <span className="font-medium">{formatSEKAxis(point.p5!)}</span>
             </div>
           </div>
         )}
@@ -446,9 +458,9 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           )}
 
           {activeShock && (
-            <Alert className="bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800">
-              <AlertTriangle className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-              <AlertDescription className="text-xs text-orange-900 dark:text-orange-100">
+            <Alert className="bg-warning/10 border-warning/30">
+              <AlertTriangle className="h-4 w-4 text-warning" />
+              <AlertDescription className="text-xs text-warning">
                 <strong>{activeShock.name}:</strong> {activeShock.description}
                 <br />
                 Duration: {activeShock.duration_months} months | Severity:{" "}
@@ -458,66 +470,52 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           )}
 
           {accountType === "AF" && (
-            <p className="text-xs text-muted-foreground rounded-lg border border-amber-200 bg-amber-50/50 dark:bg-amber-950/20 dark:border-amber-800 px-3 py-2">
+            <p className="text-xs text-muted-foreground rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
               We assume gains are realized each year (e.g. rebalancing); actual AF tax
               depends on when you sell.
             </p>
           )}
 
-          {/* Summary Cards */}
+          {/* Summary Cards: neutral surfaces; only the change carries direction (sign + color) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <Card className="border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-950/40">
-              <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <TrendingUp className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
-                  <p className="text-xs font-medium text-green-700 dark:text-green-400">
-                    {hasConfidenceBands ? "75th Percentile" : "Optimistic"}
+            {[
+              {
+                label: hasConfidenceBands ? "75th Percentile" : "Optimistic",
+                icon: TrendingUp,
+                value: finalOptimisticValue,
+                growth: totalGrowthPercentOptimistic,
+                suffix: "over 5 years",
+              },
+              {
+                label: hasConfidenceBands ? "Median (50th)" : "Base Scenario",
+                icon: Minus,
+                value: finalBaseValue,
+                growth: totalGrowthPercentBase,
+                suffix: `(${annualizedReturnBase.toFixed(1)}%/yr)`,
+                emphasis: true,
+              },
+              {
+                label: hasConfidenceBands ? "25th Percentile" : "Pessimistic",
+                icon: TrendingDown,
+                value: finalPessimisticValue,
+                growth: totalGrowthPercentPessimistic,
+                suffix: "over 5 years",
+              },
+            ].map(({ label, icon: Icon, value, growth, suffix, emphasis }) => (
+              <Card key={label} className={emphasis ? "border-primary/40" : undefined}>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                    <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                  </div>
+                  <p className="tabular text-xl font-semibold text-foreground">{formatSEK(value)}</p>
+                  <p className={`tabular text-xs mt-0.5 ${growth >= 0 ? "text-gain" : "text-loss"}`}>
+                    {growth >= 0 ? "+" : "\u2212"}
+                    {Math.abs(growth).toFixed(1)}% {suffix}
                   </p>
-                </div>
-                <p className="text-xl font-bold text-green-700 dark:text-green-400">
-                  {finalOptimisticValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
-                </p>
-                <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">
-                  +{totalGrowthPercentOptimistic.toFixed(1)}% over 5 years
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/40">
-              <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <Minus className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                  <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
-                    {hasConfidenceBands ? "Median (50th)" : "Base Scenario"}
-                  </p>
-                </div>
-                <p className="text-xl font-bold text-blue-700 dark:text-blue-400">
-                  {finalBaseValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
-                </p>
-                <p className="text-xs text-blue-600 dark:text-blue-400 mt-0.5">
-                  {totalGrowthPercentBase >= 0 ? "+" : ""}
-                  {totalGrowthPercentBase.toFixed(1)}% ({annualizedReturnBase.toFixed(1)}%/yr)
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-red-200 dark:border-red-800 bg-red-50/50 dark:bg-red-950/40">
-              <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <TrendingDown className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                  <p className="text-xs font-medium text-red-700 dark:text-red-400">
-                    {hasConfidenceBands ? "25th Percentile" : "Pessimistic"}
-                  </p>
-                </div>
-                <p className="text-xl font-bold text-red-700 dark:text-red-400">
-                  {finalPessimisticValue.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
-                </p>
-                <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
-                  {totalGrowthPercentPessimistic >= 0 ? "+" : ""}
-                  {totalGrowthPercentPessimistic.toFixed(1)}% over 5 years
-                </p>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            ))}
           </div>
 
           {/* Probability metrics (Monte Carlo only) */}
@@ -541,7 +539,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">5th percentile (worst case):</span>
                   <span className="font-medium">
-                    {statistics.p5_final.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK
+                    {formatSEK(statistics.p5_final)}
                   </span>
                 </div>
               )}
@@ -573,7 +571,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   />
                   <YAxis
                     tick={{ fontSize: 10 }}
-                    tickFormatter={formatSEK}
+                    tickFormatter={formatSEKAxis}
                     domain={["auto", "auto"]}
                     label={{
                       value: "Portfolio Value (SEK)",
@@ -683,7 +681,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   />
                   <YAxis
                     tick={{ fontSize: 10 }}
-                    tickFormatter={formatSEK}
+                    tickFormatter={formatSEKAxis}
                     label={{
                       value: "Portfolio Value (SEK)",
                       angle: -90,
@@ -749,8 +747,12 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
               <strong>Included costs:</strong>
             </p>
             <ul className="list-disc ml-5 space-y-0.5">
-              <li>Annual {accountType} tax based on {taxYear} rates</li>
-              <li>Transaction costs ({courtageClass} courtage class)</li>
+              <li>
+                {accountType === "AF"
+                  ? "AF: values shown as if sold at that date (30% tax on the gain)"
+                  : `Annual ${accountType} standard tax based on ${taxYear} rates`}
+              </li>
+              <li>One-time setup: courtage ({courtageClass} class) and 0.25% currency-exchange fee on foreign holdings</li>
               <li>Quarterly rebalancing costs</li>
             </ul>
           </div>

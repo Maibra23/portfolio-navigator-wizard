@@ -79,9 +79,8 @@ class MonteCarloProjector:
             - statistics: Dict with final value statistics
         """
         try:
-            # Set random seed if provided
-            if seed is not None:
-                np.random.seed(seed)
+            # Local generator: reproducible when seeded, never touches global numpy state
+            rng = np.random.default_rng(seed)
 
             # Guard against invalid inputs
             initial_capital = max(float(initial_capital), 1.0)
@@ -106,7 +105,7 @@ class MonteCarloProjector:
 
             # Generate all random shocks at once (vectorized for performance)
             # Shape: (num_simulations, num_steps)
-            random_shocks = np.random.standard_normal((num_simulations, num_steps))
+            random_shocks = rng.standard_normal((num_simulations, num_steps))
 
             # Calculate log returns for each step
             log_returns = drift + diffusion * random_shocks
@@ -161,6 +160,7 @@ class MonteCarloProjector:
                 'probability_loss_20pct': probability_loss_20pct,
                 'probability_gain_50pct': probability_gain_50pct,
                 'probability_double': probability_double,
+                '_final_values': final_values,
                 'statistics': statistics,
                 'parameters': {
                     'annual_expected_return': annual_expected_return,
@@ -224,6 +224,15 @@ class MonteCarloProjector:
                 seed=seed
             )
 
+            # One-time setup cost (courtage + currency-exchange fee) reduces the invested amount at t0
+            setup_cost = self._calculate_setup_cost(initial_capital, weights, courtage_class)
+            if setup_cost > 0 and initial_capital > 0:
+                setup_factor = max(0.0, initial_capital - setup_cost) / initial_capital
+                base_result['percentiles'] = {
+                    k: [v * setup_factor for v in path] for k, path in base_result['percentiles'].items()
+                }
+                base_result['mean_path'] = [v * setup_factor for v in base_result['mean_path']]
+
             # Apply tax and cost drag to each percentile path
             adjusted_percentiles = {}
 
@@ -253,15 +262,27 @@ class MonteCarloProjector:
             # Recalculate statistics based on adjusted p50 (median)
             adjusted_final = adjusted_percentiles['p50'][-1]
 
-            # Update probability calculations based on adjusted paths
-            # Note: These are approximations since we don't have individual paths
-            # For more accurate probabilities, we'd need to apply drag to all paths
-            probability_loss = self._estimate_probability_below(
-                adjusted_percentiles, initial_capital
-            )
-            probability_loss_20pct = self._estimate_probability_below(
-                adjusted_percentiles, 0.8 * initial_capital
-            )
+            # Probabilities from every simulated outcome. Costs and ISK/KF tax scale outcomes by the
+            # median's drag factor; AF's tax on sale only reduces gains, so it never changes whether an
+            # outcome ends below the amount invested.
+            finals = base_result.get('_final_values')
+            adjusted_finals = None
+            if finals is not None and base_result['percentiles']['p50'][-1] > 0:
+                if account_type.upper() == "AF":
+                    no_tax = self._apply_annual_drag(
+                        path=base_result['percentiles']['p50'], account_type="NONE", tax_year=tax_year,
+                        courtage_class=courtage_class, weights=weights,
+                        rebalancing_frequency=rebalancing_frequency, annual_expected_return=annual_expected_return)
+                    factor = no_tax[-1] / base_result['percentiles']['p50'][-1]
+                else:
+                    factor = adjusted_percentiles['p50'][-1] / base_result['percentiles']['p50'][-1]
+                setup_factor_used = (max(0.0, initial_capital - setup_cost) / initial_capital) if initial_capital > 0 else 1.0
+                adjusted_finals = np.asarray(finals) * setup_factor_used * factor
+                probability_loss = float(np.mean(adjusted_finals < initial_capital) * 100)
+                probability_loss_20pct = float(np.mean(adjusted_finals < 0.8 * initial_capital) * 100)
+            else:
+                probability_loss = self._estimate_probability_below(adjusted_percentiles, initial_capital)
+                probability_loss_20pct = self._estimate_probability_below(adjusted_percentiles, 0.8 * initial_capital)
 
             statistics = {
                 'mean_final': adjusted_mean[-1],
@@ -276,12 +297,15 @@ class MonteCarloProjector:
             return {
                 'time_points': base_result['time_points'],
                 'percentiles': adjusted_percentiles,
+                '_final_values': adjusted_finals,
                 'mean_path': adjusted_mean,
                 'probability_loss': probability_loss,
                 'probability_loss_20pct': probability_loss_20pct,
                 'statistics': statistics,
                 'parameters': {
                     **base_result['parameters'],
+                    'setup_cost': round(setup_cost, 2),
+                    'af_value_basis': 'after_tax_if_sold' if account_type.upper() == 'AF' else None,
                     'account_type': account_type,
                     'tax_year': tax_year,
                     'courtage_class': courtage_class,
@@ -375,18 +399,22 @@ class MonteCarloProjector:
                     shocked_mean[i] = shocked_mean[i] * shock_factor
 
             # Recalculate statistics
-            probability_loss = self._estimate_probability_below(
-                shocked_percentiles, initial_capital
-            )
+            finals = base_result.get('_final_values')
+            base_p50 = (base_result.get('percentiles') or {}).get('p50') or [0]
+            if finals is not None and base_p50[-1] > 0:
+                shocked_finals = np.asarray(finals) * (shocked_percentiles['p50'][-1] / base_p50[-1])
+                probability_loss = float(np.mean(shocked_finals < initial_capital) * 100)
+                probability_loss_20 = float(np.mean(shocked_finals < 0.8 * initial_capital) * 100)
+            else:
+                probability_loss = self._estimate_probability_below(shocked_percentiles, initial_capital)
+                probability_loss_20 = self._estimate_probability_below(shocked_percentiles, 0.8 * initial_capital)
 
             return {
                 'time_points': time_points,
                 'percentiles': shocked_percentiles,
                 'mean_path': shocked_mean,
                 'probability_loss': probability_loss,
-                'probability_loss_20pct': self._estimate_probability_below(
-                    shocked_percentiles, 0.8 * initial_capital
-                ),
+                'probability_loss_20pct': probability_loss_20,
                 'statistics': {
                     'mean_final': shocked_mean[-1],
                     'median_final': shocked_percentiles['p50'][-1],
@@ -430,8 +458,8 @@ class MonteCarloProjector:
             value_at_year_end = adjusted_path[year_end_idx]
             value_at_year_start = adjusted_path[(year - 1) * 12]
 
-            # Calculate tax
-            tax = self._calculate_annual_tax(
+            # ISK/KF: yearly schablon tax. AF: no tax while holding (handled below as tax on sale)
+            tax = 0.0 if account_type.upper() == "AF" else self._calculate_annual_tax(
                 value_at_year_end,
                 value_at_year_start,
                 account_type,
@@ -454,7 +482,22 @@ class MonteCarloProjector:
             for i in range(year_end_idx, len(adjusted_path)):
                 adjusted_path[i] = adjusted_path[i] * drag_factor
 
+        if account_type.upper() == "AF" and adjusted_path:
+            # AF values are shown as if sold at that date: 30% capital gains tax on the gain over cost basis
+            basis = adjusted_path[0]
+            rate = self.tax_calc.AF_CAPITAL_GAINS_TAX_RATE
+            adjusted_path = [v - rate * max(0.0, v - basis) for v in adjusted_path]
+
         return adjusted_path
+
+    def _calculate_setup_cost(self, capital: float, weights: Dict[str, float], courtage_class: str) -> float:
+        """One-time cost to buy the initial positions (courtage + currency-exchange fee)."""
+        try:
+            positions = [{"ticker": t, "value": capital * w} for t, w in (weights or {}).items() if w > 0]
+            return float(self.cost_calc.estimate_setup_cost(positions, courtage_class).get("total_setup_cost", 0.0))
+        except Exception as e:
+            logger.warning(f"Setup cost calculation failed: {e}")
+            return 0.0
 
     def _calculate_annual_tax(
         self,
@@ -509,7 +552,7 @@ class MonteCarloProjector:
             ]
 
             rebal = self.cost_calc.estimate_rebalancing_cost(
-                transactions=[{"value": p["value"]} for p in positions],
+                transactions=[{"ticker": p["ticker"], "value": p["value"]} for p in positions],
                 courtage_class=courtage_class,
                 frequency=rebalancing_frequency,
             )

@@ -11,6 +11,7 @@ import {
   CheckCircle,
   FileText,
   Save,
+  BookOpen,
 } from "lucide-react";
 import { useWizardState } from "@/hooks/useWizardState";
 import { usePortfolioState } from "@/hooks/usePortfolioState";
@@ -37,6 +38,9 @@ import { ThankYouStep } from "./wizard/ThankYouStep";
 import { WizardStepErrorBoundary } from "./wizard/WizardStepErrorBoundary";
 import { StepHelpButton } from "./wizard/StepHelpButton";
 import { ThemeSelector } from "@/components/ThemeSelector";
+import { AppShell } from "@/components/app/AppShell";
+import { WizardStepper } from "@/components/app/WizardStepper";
+import { Link } from "react-router-dom";
 
 export type { RiskProfile, WizardData, PortfolioAllocation, PortfolioMetrics, SelectedPortfolioData };
 
@@ -79,6 +83,9 @@ export const PortfolioWizard = () => {
   } = useWizardState();
   const { clearState: clearPortfolioState } = usePortfolioState();
   const directionRef = useRef(1);
+  // Data submitted in the same click as Continue (e.g. the Optimization selection) is not in
+  // wizardData until the next render; nextStep validates against it too (U16).
+  const pendingDataRef = useRef<Partial<WizardData>>({});
   const stepTitleRef = useRef<HTMLHeadingElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const stepTransition = createStepTransition(prefersReducedMotion);
@@ -104,7 +111,9 @@ export const PortfolioWizard = () => {
   const nextStep = () => {
     if (currentStep >= STEPS.length - 1) return;
     const next = currentStep + 1;
-    const validation = validateStepRequirements(next, wizardData);
+    const dataForValidation = { ...wizardData, ...pendingDataRef.current };
+    pendingDataRef.current = {};
+    const validation = validateStepRequirements(next, dataForValidation);
     if (!validation.valid) {
       toast.error(`Missing: ${validation.missing.join(", ")}`);
       return;
@@ -264,9 +273,10 @@ export const PortfolioWizard = () => {
               capital={wizardData.capital}
               portfolioMetrics={wizardData.portfolioMetrics}
               initialSelectedPortfolio={wizardData.selectedPortfolio}
-              onPortfolioSelection={(portfolio) =>
-                updateWizardData({ selectedPortfolio: portfolio })
-              }
+              onPortfolioSelection={(portfolio) => {
+                pendingDataRef.current = { selectedPortfolio: portfolio };
+                updateWizardData({ selectedPortfolio: portfolio });
+              }}
             />
           </WizardStepErrorBoundary>
         );
@@ -301,6 +311,8 @@ export const PortfolioWizard = () => {
         return (
           <WizardStepErrorBoundary stepName={stepTitle}>
             <ThankYouStep
+              capital={wizardData.capital}
+              riskProfile={wizardData.riskProfile}
               onBackToSummary={() => {
                 setFinalizeOpenToTab("tax-cost");
                 prevStep();
@@ -341,82 +353,62 @@ export const PortfolioWizard = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-background" ref={swipeContainerRef}>
-      <ThemeSelector />
+  const showAutosave = currentStep > 0 && currentStep < STEPS.length - 1;
+  const headerNav = (
+    <>
+      {showAutosave && (
+        <span
+          className="mr-2 hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex"
+          role="status"
+          aria-live="polite"
+        >
+          <Save className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          Progress saved automatically
+        </span>
+      )}
+      <Button variant="ghost" size="sm" asChild className="h-9 px-2 text-muted-foreground hover:text-foreground">
+        <Link to="/glossary" target="_blank" rel="noopener noreferrer">
+          <BookOpen className="h-4 w-4 sm:mr-1.5" aria-hidden />
+          <span className="sr-only sm:not-sr-only">Glossary</span>
+        </Link>
+      </Button>
+      <StepHelpButton stepId={STEPS[currentStep].id} className="h-9 w-9 text-muted-foreground hover:text-foreground" />
+      <ThemeSelector position="relative" />
+    </>
+  );
 
-      <div className="max-w-5xl mx-auto px-4 md:px-6 py-4">
-        {/* Progress header with auto-save indicator */}
-        <div className="mb-4" data-tour="progress-bar">
-          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <h2
-                ref={stepTitleRef}
-                tabIndex={-1}
-                className="text-lg md:text-xl font-semibold text-foreground outline-none"
-                data-tour="step-title"
-                aria-live="polite"
-                aria-atomic="true"
-              >
-                {STEPS[currentStep].title}
-              </h2>
-              <span className="text-xs md:text-sm text-muted-foreground">
-                Step {currentStep + 1} of {STEPS.length}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs md:text-sm text-muted-foreground tabular-nums">
-                {Math.round(progress)}%
-              </span>
-            </div>
+  return (
+    <AppShell nav={headerNav}>
+    <div className="bg-background" ref={swipeContainerRef}>
+      <div className="max-w-5xl mx-auto px-4 md:px-6 py-5">
+        {/* Step heading + labelled stepper (completed steps are clickable to jump back) */}
+        <div className="mb-6 space-y-3" data-tour="progress-bar">
+          <div className="flex items-baseline justify-between gap-2 flex-wrap">
+            <h2
+              ref={stepTitleRef}
+              tabIndex={-1}
+              className="text-xl md:text-2xl font-semibold tracking-tight text-foreground outline-none"
+              data-tour="step-title"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {STEPS[currentStep].title}
+            </h2>
+            <span className="text-sm text-muted-foreground tabular">
+              Step {currentStep + 1} of {STEPS.length} · {Math.round(progress)}%
+            </span>
           </div>
-          <div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary">
-            <motion.div
-              className="h-full bg-primary rounded-full"
-              initial={false}
-              animate={{ width: `${progress}%` }}
-              transition={{ type: "spring", stiffness: 100, damping: 18 }}
-            />
-          </div>
-          {/* Step indicator dots: completed steps are clickable to jump back */}
-          <div className="flex justify-between mt-1.5 gap-0.5" role="tablist" aria-label="Wizard steps">
-            {STEPS.map((step, i) => {
-              const isCompleted = i < currentStep;
-              const isCurrent = i === currentStep;
-              const className = `h-1.5 w-1.5 rounded-full shrink-0 transition-all duration-300 ${
-                isCompleted
-                  ? "bg-primary animate-check scale-110 cursor-pointer hover:opacity-80"
-                  : isCurrent
-                  ? "bg-primary ring-2 ring-primary/30"
-                  : "bg-muted"
-              }`;
-              if (isCompleted) {
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    className={className}
-                    title={`Go to ${step.title}`}
-                    aria-label={`Go to step ${i + 1}: ${step.title}`}
-                    onClick={() => {
-                      directionRef.current = -1;
-                      updateStep(i);
-                    }}
-                  />
-                );
-              }
-              return (
-                <div
-                  key={i}
-                  className={className}
-                  title={step.title}
-                  aria-hidden="true"
-                />
-              );
-            })}
-          </div>
-          {currentStep > 0 && currentStep < STEPS.length - 1 && (
-            <p className="flex items-center justify-center gap-1.5 mt-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+          <WizardStepper
+            steps={STEPS}
+            currentIndex={currentStep}
+            compactTitle={false}
+            onStepClick={(i) => {
+              directionRef.current = -1;
+              updateStep(i);
+            }}
+          />
+          {showAutosave && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
               <Save className="h-3 w-3 shrink-0" aria-hidden />
               Progress saved automatically
             </p>
@@ -436,10 +428,7 @@ export const PortfolioWizard = () => {
           </motion.div>
         </AnimatePresence>
       </div>
-
-      <div className="fixed bottom-4 right-4 z-40">
-        <StepHelpButton stepId={STEPS[currentStep].id} />
-      </div>
     </div>
+    </AppShell>
   );
 };

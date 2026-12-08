@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { formatSEK } from "@/lib/format";
 import { toast } from "sonner";
 import { useDebounce } from "@/hooks/useDebounce";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +13,7 @@ import {
   Legend,
   ResponsiveContainer,
   Cell,
+  LabelList,
 } from "recharts";
 import { Loader2, Receipt, Info } from "lucide-react";
 import {
@@ -198,7 +200,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
       <div className="space-y-0.5">
         <p className="font-semibold text-xs">{data.displayName}</p>
         <p className="text-[10px] text-muted-foreground">
-          {data.annualTax.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK · {data.effectiveRate.toFixed(2)}%
+          {formatSEK(data.annualTax)} · {data.effectiveRate.toFixed(2)}%
         </p>
       </div>
     );
@@ -223,12 +225,12 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
               }`}
             >
               <p className="text-[10px] font-bold">{item.displayName}</p>
-              <p className="text-sm font-bold text-destructive">
-                {item.annualTax.toLocaleString("sv-SE", {
-                  maximumFractionDigits: 0,
-                })}{" "}
-                SEK
+              <p className={`tabular text-sm font-bold ${item.annualTax > 0 ? "text-warning" : "text-foreground"}`}>
+                {formatSEK(item.annualTax)}
               </p>
+              {item.annualTax === 0 && (
+                <p className="text-caption font-medium text-gain">Tax-free</p>
+              )}
               <p className="text-[10px] text-muted-foreground">
                 {item.effectiveRate.toFixed(2)}% eff.
               </p>
@@ -270,20 +272,22 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
               dataKey="annualTax"
               name="Annual Tax (SEK)"
               radius={[8, 8, 0, 0]}
+              minPointSize={2}
             >
+              <LabelList
+                dataKey="annualTax"
+                position="top"
+                className="fill-muted-foreground text-caption"
+                formatter={(v: number) => (v === 0 ? "Tax-free" : formatSEK(v))}
+              />
               {data.map((entry, index) => {
                 const isSelected = entry.accountType === selectedAccountType;
                 const isLowest = entry.annualTax === lowestTax;
                 return (
                   <Cell
                     key={`cell-${index}`}
-                    fill={
-                      isLowest
-                        ? palette[0]
-                        : isSelected
-                          ? palette[2]
-                          : palette[1]
-                    }
+                    fill={entry.annualTax > 0 ? "hsl(var(--warning))" : "hsl(var(--gain))"}
+                    fillOpacity={isSelected || isLowest ? 1 : 0.7}
                   />
                 );
               })}
@@ -294,7 +298,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
 
       {/* Insights */}
       {savingsAmount > 0 && (
-        <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3">
+        <div className="bg-info/10 border border-info/30 rounded-lg p-3">
           <p className="text-xs font-semibold text-foreground mb-1">
             Potential Tax Savings
           </p>
@@ -302,17 +306,11 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
             By switching from <strong>{selectedAccountType}</strong> to the
             lowest-tax option, you could save approximately{" "}
             <strong>
-              {savingsAmount.toLocaleString("sv-SE", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              SEK per year
+              {formatSEK(savingsAmount)} per year
             </strong>{" "}
             in taxes. Over 5 years, that's{" "}
             <strong>
-              {(savingsAmount * 5).toLocaleString("sv-SE", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              SEK
+              {formatSEK((savingsAmount * 5))}
             </strong>{" "}
             more for your investments!
           </p>
@@ -325,7 +323,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
             Tax-Free Investing
           </p>
           <p className="text-xs text-muted-foreground">
-            With your capital of {capital.toLocaleString("sv-SE")} SEK and tax
+            With your capital of {formatSEK(capital)} and tax
             year {taxYear}, you're below the tax-free level for ISK/KF accounts.
             This means <strong>zero tax</strong> on your investments!
           </p>
@@ -358,7 +356,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
               <p className="mb-2">
                 This chart compares the estimated annual tax you would pay under
                 each account type, based on your capital of{" "}
-                {capital.toLocaleString("sv-SE")} SEK and tax year {taxYear}.
+                {formatSEK(capital)} and tax year {taxYear}.
               </p>
               <p className="font-semibold mb-1">Calculation Methods:</p>
               <ul className="space-y-1 list-disc ml-4">
@@ -376,7 +374,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
           </UITooltip>
         </CardTitle>
         <p className="text-xs text-muted-foreground mt-1">
-          Based on your capital of {capital.toLocaleString("sv-SE")} SEK and tax
+          Based on your capital of {formatSEK(capital)} and tax
           year {taxYear}
         </p>
       </CardHeader>

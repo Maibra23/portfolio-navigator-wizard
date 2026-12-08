@@ -4,6 +4,7 @@
  * Uses canvas-confetti library
  */
 
+import { celebrationColors, tokenHex } from "@/lib/tokenColor";
 import { useEffect, useCallback, useRef } from "react";
 
 // Dynamically import confetti to avoid SSR issues
@@ -26,14 +27,7 @@ const defaultOptions: ConfettiOptions = {
   startVelocity: 30,
   decay: 0.95,
   gravity: 1,
-  colors: [
-    "#6366f1", // primary indigo
-    "#22c55e", // green
-    "#eab308", // yellow
-    "#3b82f6", // blue
-    "#ec4899", // pink
-    "#8b5cf6", // purple
-  ],
+  colors: celebrationColors(),
   origin: { x: 0.5, y: 0.6 },
   scalar: 1,
 };
@@ -128,7 +122,7 @@ export function useConfetti() {
       gravity: 0,
       decay: 0.94,
       startVelocity: 30,
-      colors: ["#FFE400", "#FFBD00", "#E89400", "#FFCA6C", "#FDFFB8"],
+      colors: [tokenHex("warning", "#d5770b"), tokenHex("gain", "#0d8378"), tokenHex("primary")],
     };
 
     function shoot() {

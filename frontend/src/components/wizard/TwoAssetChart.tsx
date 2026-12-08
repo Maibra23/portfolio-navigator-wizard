@@ -121,7 +121,7 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
                 key={index}
                 className={
                   portfolio.type === "custom"
-                    ? "bg-blue-500/10 font-medium"
+                    ? "bg-primary/10 font-medium"
                     : ""
                 }
               >
@@ -137,10 +137,10 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
                 </TableCell>
                 <TableCell>{portfolio.weights[0]}%</TableCell>
                 <TableCell>{portfolio.weights[1]}%</TableCell>
-                <TableCell className="text-green-500 font-medium">
+                <TableCell className="text-gain font-medium">
                   {(portfolio.return * 100).toFixed(1)}%
                 </TableCell>
-                <TableCell className="text-orange-500 font-medium">
+                <TableCell className="tabular text-foreground font-medium">
                   {(portfolio.risk * 100).toFixed(1)}%
                 </TableCell>
               </TableRow>

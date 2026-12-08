@@ -75,7 +75,7 @@ describe('monitoring', () => {
     expect(consoleSpy).toHaveBeenCalledTimes(1);
     const logged = consoleSpy.mock.calls[0][0];
     expect(typeof logged).toBe('string');
-    const parsed = JSON.parse(logged);
+    const parsed = JSON.parse(logged as string);
     expect(parsed.event_type).toBe('assessment_completed');
     expect(parsed.session_id).toBe('session-4');
   });

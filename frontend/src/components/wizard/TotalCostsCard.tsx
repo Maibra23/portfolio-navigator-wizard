@@ -1,4 +1,6 @@
 import React from "react";
+import { formatSEK } from "@/lib/format";
+import { StatCard } from "@/components/app/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Tooltip,
@@ -28,9 +30,10 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
         </div>
       ) : transactionCosts ? (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-sm text-muted-foreground flex items-center gap-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <StatCard
+              label={
+              <span className="flex items-center gap-1">
                 Courtage Class
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -46,24 +49,24 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
                     class has different per-order fees (e.g. Start: 50k SEK or
                     500 trades free; Medium: 69 SEK or 0.069% per order). Setup
                     cost = per-order fee × number of holdings for your initial
-                    purchases.
+                    purchases, plus a 0.25% currency-exchange fee on holdings
+                    traded in another currency than SEK.
                   </TooltipContent>
                 </Tooltip>
-              </div>
-              <div className="font-medium">
-                {transactionCosts.courtageClass}
-              </div>
-            </div>
-            <div>
-              <div className="text-sm text-muted-foreground">Setup Cost</div>
-              <div className="font-medium">
-                {(transactionCosts.setupCost || 0).toLocaleString("sv-SE", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}{" "}
-                SEK
-              </div>
-            </div>
+              </span>
+              }
+              value={<span className="capitalize">{transactionCosts.courtageClass}</span>}
+              caption="Selected above"
+            />
+            <StatCard
+              label="Setup Cost"
+              value={formatSEK(transactionCosts.setupCost || 0)}
+              caption={
+                transactionCosts.setupFxFee > 0
+                  ? `Courtage ${formatSEK(transactionCosts.setupCourtage || 0)} + currency exchange ${formatSEK(transactionCosts.setupFxFee)}`
+                  : "One order per holding"
+              }
+            />
           </div>
         </div>
       ) : (
@@ -101,7 +104,7 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
               <p className="text-xs">
                 You have 4 holdings and choose Medium class. Setup cost is the
                 total fee for placing 4 buy orders when you first invest (e.g.
-                500,000 SEK across 4 stocks might give a one-time setup of a few
+                500 000 SEK across 4 stocks might give a one-time setup of a few
                 hundred SEK, depending on the broker&apos;s per-order rules).
                 This one-time cost is included in the 5-year projection as a
                 drag in year 1.

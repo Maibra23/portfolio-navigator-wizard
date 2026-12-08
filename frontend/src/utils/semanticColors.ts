@@ -21,27 +21,27 @@ export { clsx as cn };
 
 export const colors = {
   // Financial indicators
-  positive: "text-green-600 dark:text-green-400",
-  negative: "text-red-600 dark:text-red-400",
+  positive: "text-gain",
+  negative: "text-loss",
   neutral: "text-muted-foreground",
 
   // Status colors
-  warning: "text-amber-600 dark:text-amber-400",
-  info: "text-blue-600 dark:text-blue-400",
-  success: "text-emerald-600 dark:text-emerald-400",
-  error: "text-red-600 dark:text-red-400",
+  warning: "text-warning",
+  info: "text-info",
+  success: "text-gain",
+  error: "text-loss",
 
   // Chart/data visualization colors
   primary: "text-primary",
-  secondary: "text-purple-600 dark:text-purple-400",
-  tertiary: "text-cyan-600 dark:text-cyan-400",
-  quaternary: "text-orange-600 dark:text-orange-400",
+  secondary: "text-series-market",
+  tertiary: "text-risk-3",
+  quaternary: "text-warning",
 
   // Muted variants (softer contrast)
-  positiveMuted: "text-green-500 dark:text-green-500",
-  negativeMuted: "text-red-500 dark:text-red-500",
-  warningMuted: "text-amber-500 dark:text-amber-500",
-  infoMuted: "text-blue-500 dark:text-blue-500",
+  positiveMuted: "text-gain/80",
+  negativeMuted: "text-loss/80",
+  warningMuted: "text-warning/80",
+  infoMuted: "text-info/80",
 } as const;
 
 // ============================================================================
@@ -50,27 +50,27 @@ export const colors = {
 
 export const bgColors = {
   // Financial indicators
-  positive: "bg-green-50 dark:bg-green-950/40",
-  negative: "bg-red-50 dark:bg-red-950/40",
+  positive: "bg-gain/10",
+  negative: "bg-loss/10",
   neutral: "bg-muted",
 
   // Status colors
-  warning: "bg-amber-50 dark:bg-amber-950/40",
-  info: "bg-blue-50 dark:bg-blue-950/40",
-  success: "bg-emerald-50 dark:bg-emerald-950/40",
-  error: "bg-red-50 dark:bg-red-950/40",
+  warning: "bg-warning/10",
+  info: "bg-info/10",
+  success: "bg-gain/10",
+  error: "bg-loss/10",
 
   // Semi-transparent variants (for overlays)
-  positiveSubtle: "bg-green-50/70 dark:bg-green-950/30",
-  negativeSubtle: "bg-red-50/70 dark:bg-red-950/30",
-  warningSubtle: "bg-amber-50/70 dark:bg-amber-950/30",
-  infoSubtle: "bg-blue-50/70 dark:bg-blue-950/30",
+  positiveSubtle: "bg-gain/5",
+  negativeSubtle: "bg-loss/5",
+  warningSubtle: "bg-warning/5",
+  infoSubtle: "bg-info/5",
 
   // Chart/data visualization
   primary: "bg-primary/10",
-  secondary: "bg-purple-50 dark:bg-purple-950/40",
-  tertiary: "bg-cyan-50 dark:bg-cyan-950/40",
-  quaternary: "bg-orange-50 dark:bg-orange-950/40",
+  secondary: "bg-series-market/10",
+  tertiary: "bg-risk-3/10",
+  quaternary: "bg-warning/10",
 } as const;
 
 // ============================================================================
@@ -78,15 +78,15 @@ export const bgColors = {
 // ============================================================================
 
 export const borderColors = {
-  positive: "border-green-200 dark:border-green-800",
-  negative: "border-red-200 dark:border-red-800",
+  positive: "border-gain/30",
+  negative: "border-loss/30",
   neutral: "border-border",
-  warning: "border-amber-200 dark:border-amber-800",
-  info: "border-blue-200 dark:border-blue-800",
-  success: "border-emerald-200 dark:border-emerald-800",
-  error: "border-red-200 dark:border-red-800",
+  warning: "border-warning/30",
+  info: "border-info/30",
+  success: "border-gain/30",
+  error: "border-loss/30",
   primary: "border-primary/30",
-  secondary: "border-purple-200 dark:border-purple-800",
+  secondary: "border-series-market/30",
 } as const;
 
 // ============================================================================
@@ -94,17 +94,17 @@ export const borderColors = {
 // ============================================================================
 
 export const alertStyles = {
-  warning: "bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800",
-  info: "bg-blue-50/70 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800",
-  success: "bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800",
-  error: "bg-red-50/70 dark:bg-red-950/30 text-red-800 dark:text-red-200 border-red-200 dark:border-red-800",
+  warning: "bg-warning/10 text-foreground border-warning/30",
+  info: "bg-info/10 text-foreground border-info/30",
+  success: "bg-gain/10 text-foreground border-gain/30",
+  error: "bg-loss/10 text-foreground border-loss/30",
 } as const;
 
 export const badgeStyles = {
-  positive: "bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800",
-  negative: "bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800",
-  warning: "bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-  info: "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+  positive: "bg-gain/15 text-gain border-gain/30",
+  negative: "bg-loss/15 text-loss border-loss/30",
+  warning: "bg-warning/15 text-warning border-warning/30",
+  info: "bg-info/15 text-info border-info/30",
   neutral: "bg-muted text-muted-foreground border-border",
 } as const;
 
@@ -113,11 +113,11 @@ export const badgeStyles = {
 // ============================================================================
 
 export const iconColors = {
-  positive: "text-green-600 dark:text-green-400",
-  negative: "text-red-600 dark:text-red-400",
-  warning: "text-amber-600 dark:text-amber-400",
-  info: "text-blue-600 dark:text-blue-400",
-  success: "text-emerald-600 dark:text-emerald-400",
+  positive: "text-gain",
+  negative: "text-loss",
+  warning: "text-warning",
+  info: "text-info",
+  success: "text-gain",
   neutral: "text-muted-foreground",
   primary: "text-primary",
 } as const;
@@ -127,10 +127,10 @@ export const iconColors = {
 // ============================================================================
 
 export const hoverStyles = {
-  warning: "hover:bg-amber-100/50 dark:hover:bg-amber-900/30",
-  info: "hover:bg-blue-100/50 dark:hover:bg-blue-900/30",
-  success: "hover:bg-emerald-100/50 dark:hover:bg-emerald-900/30",
-  error: "hover:bg-red-100/50 dark:hover:bg-red-900/30",
+  warning: "hover:bg-warning/10",
+  info: "hover:bg-info/10",
+  success: "hover:bg-gain/10",
+  error: "hover:bg-loss/10",
   neutral: "hover:bg-muted/80",
 } as const;
 
@@ -139,10 +139,10 @@ export const hoverStyles = {
 // ============================================================================
 
 export const focusRingStyles = {
-  warning: "focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600",
-  info: "focus:ring-2 focus:ring-blue-400 dark:focus:ring-blue-600",
-  success: "focus:ring-2 focus:ring-emerald-400 dark:focus:ring-emerald-600",
-  error: "focus:ring-2 focus:ring-red-400 dark:focus:ring-red-600",
+  warning: "focus:ring-2 focus:ring-warning",
+  info: "focus:ring-2 focus:ring-info",
+  success: "focus:ring-2 focus:ring-gain",
+  error: "focus:ring-2 focus:ring-loss",
   primary: "focus:ring-2 focus:ring-primary",
 } as const;
 
@@ -151,25 +151,26 @@ export const focusRingStyles = {
 // ============================================================================
 
 export const chartColors = {
+  // Token-based CSS colors: the same values resolve correctly in both themes.
   light: {
-    positive: "#16a34a", // green-600
-    negative: "#dc2626", // red-600
+    positive: "hsl(var(--gain))",
+    negative: "hsl(var(--loss))",
     primary: "hsl(var(--primary))",
-    secondary: "#9333ea", // purple-600
-    tertiary: "#0891b2", // cyan-600
-    quaternary: "#ea580c", // orange-600
-    grid: "#e5e7eb", // gray-200
-    text: "#374151", // gray-700
+    secondary: "hsl(var(--series-market))",
+    tertiary: "hsl(var(--risk-3))",
+    quaternary: "hsl(var(--warning))",
+    grid: "hsl(var(--chart-grid))",
+    text: "hsl(var(--chart-text))",
   },
   dark: {
-    positive: "#4ade80", // green-400
-    negative: "#f87171", // red-400
+    positive: "hsl(var(--gain))",
+    negative: "hsl(var(--loss))",
     primary: "hsl(var(--primary))",
-    secondary: "#c084fc", // purple-400
-    tertiary: "#22d3ee", // cyan-400
-    quaternary: "#fb923c", // orange-400
-    grid: "#374151", // gray-700
-    text: "#d1d5db", // gray-300
+    secondary: "hsl(var(--series-market))",
+    tertiary: "hsl(var(--risk-3))",
+    quaternary: "hsl(var(--warning))",
+    grid: "hsl(var(--chart-grid))",
+    text: "hsl(var(--chart-text))",
   },
 } as const;
 

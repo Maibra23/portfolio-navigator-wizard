@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { formatSEK } from "@/lib/format";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -123,6 +124,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     null,
   );
   const [portfolioName, setPortfolioName] = useState("My Investment Portfolio");
+  // Projection exactly as displayed in the 5-year chart; the export reuses it so numbers match
+  const exportProjectionRef = useRef<{
+    projection: Record<string, unknown> | null;
+    settings: { shockScenario: string | null; shockLabel: string | null };
+  } | null>(null);
   const [selectedPortfolioType, setSelectedPortfolioType] = useState<
     "current" | "weights" | "market"
   >("current");
@@ -207,7 +213,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     const best = data.find((d: { annualTax: number }) => d.annualTax === low);
     if (cur && best && cur.annualTax > low) {
       const savings = cur.annualTax - low;
-      return `${best.accountType} saves you ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK/year vs ${cur.accountType}.`;
+      return `${best.accountType} saves you ${formatSEK(savings)}/year vs ${cur.accountType}.`;
     }
     if (low === 0) return "You're in the tax-free zone for ISK/KF.";
     return null;
@@ -581,17 +587,22 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       setIsLoadingCosts(true);
       const calculateCosts = async () => {
         try {
-          // Convert portfolio to transaction format
-          const portfolio = state.constructedPortfolio.map((stock) => {
-            const value = capital * (stock.allocation / 100);
-            // Estimate shares (simplified - would need actual stock prices)
-            const estimatedShares = Math.floor(value / 100); // Rough estimate
-            return {
-              ticker: stock.symbol,
-              shares: estimatedShares,
-              value: value,
-            };
-          });
+          // Positions of the selected portfolio (costs depend on order sizes and trading currency)
+          const opt = state.optimizedPortfolio;
+          const selectedWeights: Record<string, number> | undefined =
+            selectedPortfolioType === "market"
+              ? opt?.market_optimized_portfolio?.optimized_portfolio?.weights
+              : selectedPortfolioType === "weights"
+                ? opt?.weights_optimized_portfolio?.optimized_portfolio?.weights
+                : undefined;
+          const portfolio = selectedWeights
+            ? Object.entries(selectedWeights)
+                .filter(([, w]) => w > 0)
+                .map(([ticker, w]) => ({ ticker, value: capital * w }))
+            : state.constructedPortfolio.map((stock) => ({
+                ticker: stock.symbol,
+                value: capital * (stock.allocation / 100),
+              }));
 
           const response = await fetch(
             "/api/v1/portfolio/transaction-costs/estimate",
@@ -633,6 +644,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     activeTab,
     state.taxSettings.courtagClass,
     state.constructedPortfolio,
+    state.optimizedPortfolio,
+    selectedPortfolioType,
     capital,
   ]);
 
@@ -768,7 +781,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       const currentTax = taxCalculation.annualTax || 0;
       if (currentTax > 0) {
         recommendations.push(
-          `Tax Year Optimization: Consider switching to 2026 tax year. With your capital (${capital.toLocaleString("sv-SE")} SEK) below the 2026 tax-free level (300,000 SEK), you could significantly reduce or eliminate taxes.`,
+          `Tax Year Optimization: Consider switching to 2026 tax year. With your capital (${formatSEK(capital)}) below the 2026 tax-free level (300 000 SEK), you could significantly reduce or eliminate taxes.`,
         );
       }
     }
@@ -789,7 +802,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       ) {
         const savings = currentAccountTax.annualTax - lowestTax;
         recommendations.push(
-          `Account Type Optimization: Switching from ${state.taxSettings.accountType} to ${lowestTaxAccount.accountType} could save approximately ${savings.toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK per year (${(savings * 5).toLocaleString("sv-SE", { maximumFractionDigits: 0 })} SEK over 5 years).`,
+          `Account Type Optimization: Switching from ${state.taxSettings.accountType} to ${lowestTaxAccount.accountType} could save approximately ${formatSEK(savings)} per year (${formatSEK((savings * 5))} over 5 years).`,
         );
       }
     }
@@ -828,6 +841,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       taxYear: state.taxSettings.taxYear,
       courtageClass: state.taxSettings.courtagClass,
       metrics: metricsForExport,
+      // The report covers the selected portfolio, states the risk profile and reuses the displayed projection
+      selectedPortfolio: selectedPortfolioType,
+      riskProfile,
+      projection: exportProjectionRef.current?.projection ?? undefined,
+      projectionSettings: exportProjectionRef.current?.settings ?? undefined,
       // New enhanced data for visualizations
       taxComparison,
       taxFreeData,
@@ -890,36 +908,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       const csvResponse = await fetch("/api/v1/portfolio/export/csv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          portfolio: exportRequest.portfolio,
-          portfolioName: exportRequest.portfolioName,
-          taxData: exportRequest.taxData,
-          costData: exportRequest.costData,
-          stressTestResults: exportRequest.stressTestResults,
-          metrics: exportRequest.metrics,
-          optimizationResults: exportRequest.optimizationResults,
-          projectionMetrics: exportRequest.projectionMetrics,
-          portfolioValue: exportRequest.portfolioValue,
-          accountType: exportRequest.accountType,
-          taxYear: exportRequest.taxYear,
-          courtageClass: exportRequest.courtageClass,
-          // Enhanced data
-          taxComparison: exportRequest.taxComparison,
-          taxFreeData: exportRequest.taxFreeData,
-          recommendations: exportRequest.recommendations,
-          educationalSummary: exportRequest.educationalSummary,
-          includeFiles: [
-            "holdings",
-            "tax",
-            "costs",
-            "metrics",
-            "stressTest",
-            "optimization",
-            "projection",
-            "taxComparison",
-            "recommendations",
-          ],
-        }),
+        // Same request as the PDF, so both exports are built from identical input
+        body: JSON.stringify(exportRequest),
       });
       if (!csvResponse.ok)
         throw new Error(`CSV export failed: ${csvResponse.statusText}`);
@@ -1062,7 +1052,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         <TabsContent value="builder" className="space-y-4 mt-3">
           {/* Hero Header with Version B text */}
           <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-            <Card className="bg-gradient-to-br from-primary/5 via-background to-background border-primary/20 overflow-hidden">
+            <Card className="overflow-hidden bg-card border-border shadow-sm">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="space-y-1">
@@ -1082,24 +1072,21 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 <div className="mt-4 flex flex-wrap items-center gap-3 pl-11">
                   <Badge
                     variant="outline"
-                    className="text-xs px-3 py-1 bg-emerald-50 border-emerald-200 text-emerald-700"
+                    className="text-xs px-3 py-1 bg-gain/10 border-gain/30 text-gain"
                   >
                     Investment:{" "}
-                    {capital.toLocaleString("sv-SE", {
-                      minimumFractionDigits: 0,
-                    })}{" "}
-                    SEK
+                    {formatSEK(capital)}
                   </Badge>
                   <Badge
                     variant="outline"
-                    className="text-xs px-3 py-1 bg-blue-50 border-blue-200 text-blue-700"
+                    className="text-xs px-3 py-1 bg-info/10 border-info/30 text-info"
                   >
                     Risk:{" "}
                     {riskProfile.charAt(0).toUpperCase() + riskProfile.slice(1)}
                   </Badge>
                   <Badge
                     variant="outline"
-                    className="text-xs px-3 py-1 bg-purple-50 border-purple-200 text-purple-700"
+                    className="text-xs px-3 py-1 bg-series-market/10 border-series-market/30 text-series-market"
                   >
                     Available Tickers: ~1,432
                   </Badge>
@@ -1226,12 +1213,12 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         {/* Tab 2: Optimize - single consolidated card */}
         <TabsContent value="optimize" className="space-y-4 mt-3">
           <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-            <Card className="overflow-hidden bg-gradient-to-br from-blue-500/5 via-background to-background border-blue-500/20 shadow-sm">
+            <Card className="overflow-hidden bg-card border-border shadow-sm">
               {/* Header: title + subtitle */}
               <CardHeader className="pb-4">
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-blue-500/10 dark:bg-blue-500/20 shrink-0">
-                    <BarChart3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                  <div className="p-2 rounded-lg bg-primary/10 shrink-0">
+                    <BarChart3 className="h-5 w-5 text-info" />
                   </div>
                   <div className="min-w-0">
                     <CardTitle className="text-lg text-foreground">
@@ -1249,7 +1236,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               <CardContent className="space-y-4 pt-0">
                 <div className="rounded-lg border border-border/60 bg-card/50 dark:bg-card/30 p-4 space-y-3">
                   <div className="flex items-center gap-2">
-                    <ClipboardList className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <ClipboardList className="h-4 w-4 text-gain shrink-0" />
                     <h3 className="text-sm font-semibold text-foreground">
                       Current Portfolio Summary
                     </h3>
@@ -1267,8 +1254,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                           className="flex items-center justify-between p-2.5 border rounded-lg bg-muted/30 dark:bg-muted/20 border-border/50"
                         >
                           <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 bg-blue-100 dark:bg-blue-900/50 rounded-full flex items-center justify-center flex-shrink-0">
-                              <span className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                            <div className="w-7 h-7 bg-info/15 rounded-full flex items-center justify-center flex-shrink-0">
+                              <span className="text-xs font-medium text-info">
                                 {index + 1}
                               </span>
                             </div>
@@ -1310,27 +1297,27 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
                   {displayMetrics && (
                     <div className="grid grid-cols-3 gap-3 pt-3 border-t border-border/50">
-                      <div className="text-center p-3 bg-muted/50 dark:bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                      <div className="text-center p-3 bg-card rounded-lg border border-border">
+                        <div className={`text-xl font-bold tabular ${displayMetrics.expectedReturn >= 0 ? "text-gain" : "text-loss"}`}>
                           {formatPercent(displayMetrics.expectedReturn)}
                         </div>
-                        <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        <div className="text-xs text-muted-foreground mt-0.5">
                           Expected Return
                         </div>
                       </div>
-                      <div className="text-center p-3 bg-muted/50 dark:bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xl font-bold text-amber-700 dark:text-amber-300">
+                      <div className="text-center p-3 bg-card rounded-lg border border-border">
+                        <div className="text-xl font-bold tabular text-foreground">
                           {formatPercent(displayMetrics.risk)}
                         </div>
-                        <div className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                        <div className="text-xs text-muted-foreground mt-0.5">
                           Risk Level
                         </div>
                       </div>
-                      <div className="text-center p-3 bg-muted/50 dark:bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xl font-bold text-purple-700 dark:text-purple-300">
+                      <div className="text-center p-3 bg-card rounded-lg border border-border">
+                        <div className="text-xl font-bold tabular text-foreground">
                           {formatPercent(displayMetrics.diversificationScore)}
                         </div>
-                        <div className="text-xs text-purple-600 dark:text-purple-400 mt-0.5">
+                        <div className="text-xs text-muted-foreground mt-0.5">
                           Diversification
                         </div>
                       </div>
@@ -1338,7 +1325,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   )}
                 </div>
 
-                {/* Continue to Final Analysis */}
+                {/* Continue to Final Analysis (shown disabled until optimized; the
+                    results section below carries the CTA afterwards) */}
+                {!state.optimizedPortfolio && (
                 <Button
                   onClick={() => handleTabChange("analysis")}
                   disabled={!canNavigateToTab("analysis", state, activeTab)}
@@ -1348,6 +1337,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   Continue to Final Analysis
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -1362,7 +1352,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     handleOptimize();
                   }}
                   disabled={state.constructedPortfolio.length === 0}
-                  className="w-full bg-blue-600 hover:bg-blue-700 transition-all duration-200 shadow-sm hover:shadow-md"
+                  className="w-full bg-primary hover:bg-primary transition-all duration-200 shadow-sm hover:shadow-md"
                   size="lg"
                 >
                   <BarChart3 className="mr-2 h-4 w-4" />
@@ -1371,7 +1361,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               )}
               {(isOptimizing || optimizeButtonClicked) && (
                 <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground bg-muted/30 rounded-lg border border-border/50">
-                  <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                  <Loader2 className="h-5 w-5 animate-spin text-info" />
                   <span>Optimizing your portfolio...</span>
                 </div>
               )}
@@ -1394,9 +1384,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             <div className="space-y-4">
               {/* Success Message */}
               <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-                <Alert className="bg-emerald-50 border-emerald-200">
-                  <CheckCircle className="h-4 w-4 text-emerald-600" />
-                  <AlertDescription className="text-emerald-800">
+                <Alert className="bg-gain/10 border-gain/30">
+                  <CheckCircle className="h-4 w-4 text-gain" />
+                  <AlertDescription className="text-gain">
                     <strong>Optimization completed successfully!</strong>
                     <p className="text-sm mt-1">
                       Your portfolio has been optimized to maximize returns
@@ -1672,11 +1662,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               return (
                 <div className="space-y-4">
                   <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-                    <Card className="overflow-hidden bg-gradient-to-br from-purple-500/5 via-background to-background border-purple-500/20 shadow-sm">
+                    <Card className="overflow-hidden bg-card border-border shadow-sm">
                       <CardHeader className="pb-4">
                         <div className="flex items-start gap-3">
-                          <div className="p-2 rounded-lg bg-purple-500/10 dark:bg-purple-500/20 shrink-0">
-                            <Shield className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                          <div className="p-2 rounded-lg bg-series-market/10 shrink-0">
+                            <Shield className="h-5 w-5 text-series-market" />
                           </div>
                           <div className="min-w-0">
                             <CardTitle className="text-lg text-foreground">
@@ -1741,17 +1731,17 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-100">
-                      <div className="text-sm text-emerald-600/80">
+                    <div className="p-4 rounded-lg bg-gain/10 border border-gain/30">
+                      <div className="text-sm text-gain/80">
                         Expected Return
                       </div>
-                      <div className="text-2xl font-bold text-emerald-700">
+                      <div className="text-2xl font-bold text-gain">
                         {formatPercent(displayMetrics.expectedReturn)}
                       </div>
                     </div>
-                    <div className="p-4 rounded-lg bg-amber-50 border border-amber-100">
-                      <div className="text-sm text-amber-600/80">Risk</div>
-                      <div className="text-2xl font-bold text-amber-700">
+                    <div className="p-4 rounded-lg bg-warning/10 border border-warning/30">
+                      <div className="text-sm text-warning/80">Risk</div>
+                      <div className="text-2xl font-bold text-warning">
                         {formatPercent(displayMetrics.risk)}
                       </div>
                     </div>
@@ -1780,8 +1770,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             <Card className="border-border/60 shadow-sm">
               <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-md bg-orange-500/10">
-                    <Shield className="h-4 w-4 text-orange-600" />
+                  <div className="p-1.5 rounded-md bg-warning/10">
+                    <Shield className="h-4 w-4 text-warning" />
                   </div>
                   <CardTitle className="text-sm font-semibold">
                     Stress Testing
@@ -1804,9 +1794,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 </Button>
 
                 {state.stressTestResults && (
-                  <Alert className="bg-emerald-50 border-emerald-200 animate-in fade-in slide-in-from-top-1 duration-200">
-                    <CheckCircle className="h-4 w-4 text-emerald-600" />
-                    <AlertDescription className="text-emerald-800">
+                  <Alert className="bg-gain/10 border-gain/30 animate-in fade-in slide-in-from-top-1 duration-200">
+                    <CheckCircle className="h-4 w-4 text-gain" />
+                    <AlertDescription className="text-gain">
                       Stress test completed. Resilience Score:{" "}
                       <strong>
                         {formatNumber(
@@ -1886,11 +1876,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             ref={taxCostContentRef}
             className="animate-in fade-in slide-in-from-top-2 duration-300"
           >
-            <Card className="overflow-hidden bg-gradient-to-br from-amber-500/5 via-background to-background border-amber-500/20 shadow-sm">
+            <Card className="overflow-hidden bg-card border-border shadow-sm">
               <CardHeader className="pb-4">
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 shrink-0">
-                    <Calculator className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                  <div className="p-2 rounded-lg bg-warning/10 shrink-0">
+                    <Calculator className="h-5 w-5 text-warning" />
                   </div>
                   <div className="min-w-0">
                     <CardTitle className="text-lg text-foreground">
@@ -1910,7 +1900,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                       className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium hover:bg-muted/50 rounded-lg transition-colors group"
                     >
                       <span className="flex items-center gap-2">
-                        <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                        <BookOpen className="h-4 w-4 text-info" />
                         Learn: Swedish Investment Taxation (ISK/KF vs AF)
                       </span>
                       <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
@@ -1932,8 +1922,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             <Card className="border-border/60 shadow-sm">
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-md bg-amber-500/10">
-                    <Calculator className="h-4 w-4 text-amber-600" />
+                  <div className="p-1.5 rounded-md bg-warning/10">
+                    <Calculator className="h-4 w-4 text-warning" />
                   </div>
                   <CardTitle className="text-base">Tax Settings</CardTitle>
                 </div>
@@ -1986,13 +1976,13 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                             Tax rates by year (ISK/KF)
                           </p>
                           <p className="text-xs mb-1">
-                            <strong>2025:</strong> Tax-free level 150,000 SEK;
+                            <strong>2025:</strong> Tax-free level 150 000 SEK;
                             schablonränta 2.96%; effective rate about 0.89% on
                             capital above the free amount.
                           </p>
                           <p className="text-xs">
                             {" "}
-                            <strong>2026:</strong> Tax-free level 300,000 SEK;
+                            <strong>2026:</strong> Tax-free level 300 000 SEK;
                             schablonränta 3.55%; effective rate about 1.07%.
                             Choosing 2026 lowers tax if your capital is under
                             300k and changes the 5-year projection.
@@ -2035,7 +2025,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                             calculated
                           </p>
                           <p className="text-xs mb-1">
-                            <strong>Start:</strong> Up to 50,000 SEK or 500 free
+                            <strong>Start:</strong> Up to 50 000 SEK or 500 free
                             trades; after that 0 SEK per trade.
                           </p>
                           <p className="text-xs mb-1">
@@ -2044,11 +2034,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                           </p>
                           <p className="text-xs mb-1">
                             <strong>Small:</strong> 39 SEK or 0.15% (orders up
-                            to 26,000 SEK = 39 SEK).
+                            to 26 000 SEK = 39 SEK).
                           </p>
                           <p className="text-xs mb-1">
                             <strong>Medium:</strong> 69 SEK or 0.069% (orders up
-                            to 100,000 SEK = 69 SEK).
+                            to 100 000 SEK = 69 SEK).
                           </p>
                           <p className="text-xs mb-1">
                             <strong>Fast Pris:</strong> Fixed 99 SEK per order.
@@ -2152,8 +2142,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             <Card className="border-border/60 shadow-sm">
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-md bg-emerald-500/10">
-                    <Receipt className="h-4 w-4 text-emerald-600" />
+                  <div className="p-1.5 rounded-md bg-gain/10">
+                    <Receipt className="h-4 w-4 text-gain" />
                   </div>
                   <CardTitle className="text-base">
                     Costs & Tax-Free Level
@@ -2246,6 +2236,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   expectedReturn={projectionExpectedReturn}
                   risk={projectionRisk}
                   rebalancingFrequency="quarterly"
+                  onProjectionChange={(projection, settings) => {
+                    exportProjectionRef.current = { projection, settings };
+                  }}
                 />
               );
             })()}
@@ -2256,11 +2249,14 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             <Card className="border-border/60 shadow-sm">
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-md bg-blue-500/10">
-                    <FileText className="h-4 w-4 text-blue-600" />
+                  <div className="p-1.5 rounded-md bg-primary/10">
+                    <FileText className="h-4 w-4 text-primary" />
                   </div>
                   <CardTitle className="text-base">Export Report</CardTitle>
                 </div>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  A PDF report, or the underlying data as CSV files in a ZIP
+                </p>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
@@ -2279,7 +2275,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   <Button
                     onClick={handleExportPdf}
                     variant="outline"
-                    className="w-full hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors"
+                    className="w-full transition-colors"
                     size="lg"
                     disabled={!state.taxSettings.accountType || isExporting}
                   >
@@ -2298,7 +2294,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   <Button
                     onClick={handleExportCsv}
                     variant="outline"
-                    className="w-full hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition-colors"
+                    className="w-full transition-colors"
                     size="lg"
                     disabled={!state.taxSettings.accountType || isExporting}
                   >
@@ -2315,6 +2311,12 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     )}
                   </Button>
                 </div>
+
+                {!state.taxSettings.accountType && (
+                  <p className="text-xs text-muted-foreground">
+                    Choose an account type above to enable export.
+                  </p>
+                )}
 
                 {validationErrors["tax-cost"] &&
                   validationErrors["tax-cost"].length > 0 && (
@@ -2340,7 +2342,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         onNext={handleComplete}
         prevLabel="Previous"
         nextLabel="Complete"
-        showNext={activeTab === "tax-cost" && !!state.taxSettings.accountType}
+        showNext={activeTab === "tax-cost"}
+        nextDisabled={!state.taxSettings.accountType}
+        nextHint="Choose an account type to finish"
       />
     </div>
   );

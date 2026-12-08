@@ -70,8 +70,8 @@ export function LandscapeHint({
       {children}
 
       {showHint && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-          <div className="mx-4 max-w-sm rounded-lg border bg-card p-4 shadow-lg">
+        <div className="absolute inset-0 z-50 flex items-start justify-center bg-background/80 backdrop-blur-sm">
+          <div className="sticky top-20 mx-4 my-6 max-w-sm rounded-lg border bg-card p-4 shadow-lg">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">

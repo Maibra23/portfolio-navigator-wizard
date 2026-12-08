@@ -63,17 +63,17 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const quadrantExplanation = QUADRANT_EXPLANATIONS[quadrant];
   const quadrantStyle =
     quadrant === "high-high"
-      ? { backgroundColor: "rgba(34, 197, 94, 0.15)", borderColor: "#10b981" }
+      ? { backgroundColor: "hsl(var(--risk-3) / 0.1)", borderColor: "hsl(var(--risk-3))" }
       : quadrant === "low-high"
-        ? { backgroundColor: "rgba(234, 179, 8, 0.15)", borderColor: "#eab308" }
+        ? { backgroundColor: "hsl(var(--warning) / 0.1)", borderColor: "hsl(var(--warning))" }
         : quadrant === "high-low"
           ? {
-              backgroundColor: "rgba(59, 130, 246, 0.15)",
-              borderColor: "#3b82f6",
+              backgroundColor: "hsl(var(--info) / 0.1)",
+              borderColor: "hsl(var(--info))",
             }
           : {
-              backgroundColor: "rgba(107, 114, 128, 0.15)",
-              borderColor: "#9ca3af",
+              backgroundColor: "hsl(var(--muted-foreground) / 0.08)",
+              borderColor: "hsl(var(--muted-foreground) / 0.5)",
             };
 
   return (
@@ -92,8 +92,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         />
       )}
 
-      {/* Profile type - at top, centered */}
-      <div className="flex justify-center">
+      {/* Profile type and score (one spectrum, full width) */}
+      <div className="grid gap-4">
         <CategoryCard
           category={risk_category}
           score={Math.round(normalized_score)}
@@ -103,16 +103,17 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               ? confidence_band.secondary_category
               : undefined
           }
-          className="w-full max-w-2xl"
+          className="w-full"
+          showSpectrum={false}
+        />
+
+        {/* Risk Spectrum - Visual Score Display */}
+        <RiskSpectrum
+          score={Math.round(normalized_score)}
+          confidenceBand={confidence_band}
+          visualizationData={visualization_data}
         />
       </div>
-
-      {/* Risk Spectrum - Visual Score Display */}
-      <RiskSpectrum
-        score={Math.round(normalized_score)}
-        confidenceBand={confidence_band}
-        visualizationData={visualization_data}
-      />
 
       {/* Risk Breakdown - Graph full width, then stats + quadrant side by side */}
       <Card className="w-full shadow-sm border-muted">
@@ -141,7 +142,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <Card className="shadow-sm border-muted h-fit">
               <CardContent className="p-4 space-y-3">
                 <div className="text-center">
-                  <div className="text-2xl font-bold text-blue-500 dark:text-blue-400">
+                  <div className="text-2xl font-bold text-info">
                     {Math.round(normalized_mpt)}
                   </div>
                   <div className="text-[10px] text-muted-foreground uppercase tracking-wide">
@@ -150,7 +151,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 </div>
                 <div className="h-px bg-border" />
                 <div className="text-center">
-                  <div className="text-2xl font-bold text-indigo-500">
+                  <div className="text-2xl font-bold text-info">
                     {Math.round(normalized_prospect)}
                   </div>
                   <div className="text-[10px] text-muted-foreground uppercase tracking-wide">

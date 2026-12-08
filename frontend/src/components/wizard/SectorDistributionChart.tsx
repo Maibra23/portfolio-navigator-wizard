@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { categorical } from '@/lib/seriesColors';
 import React, { useState } from 'react';
 import {
   PieChart,
@@ -58,11 +59,7 @@ interface SectorDistributionChartProps {
   totalAssets: number;
 }
 
-const COLORS = [
-  '#4ade80', '#f87171', '#60a5fa', '#fbbf24', '#a78bfa',
-  '#fb923c', '#22d3ee', '#f472b6', '#84cc16', '#06b6d4',
-  '#94a3b8', '#facc15', '#c084fc', '#2dd4bf', '#38bdf8'
-];
+const COLORS = categorical;
 
 const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
   sectorDistribution,
@@ -112,21 +109,21 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
 
   const getPerformanceColor = (rating: string) => {
     switch (rating) {
-      case 'Excellent': return 'bg-green-500 dark:bg-green-400';
-      case 'Good': return 'bg-blue-500 dark:bg-blue-400';
-      case 'Fair': return 'bg-yellow-500 dark:bg-yellow-400';
-      case 'Poor': return 'bg-red-500 dark:bg-red-400';
-      default: return 'bg-gray-500 dark:bg-gray-400';
+      case 'Excellent': return 'bg-gain';
+      case 'Good': return 'bg-primary';
+      case 'Fair': return 'bg-warning';
+      case 'Poor': return 'bg-loss';
+      default: return 'bg-muted-foreground';
     }
   };
 
   const getRiskColor = (rating: string) => {
     switch (rating) {
-      case 'Low': return 'bg-green-500 dark:bg-green-400';
-      case 'Medium': return 'bg-yellow-500 dark:bg-yellow-400';
-      case 'High': return 'bg-orange-500 dark:bg-orange-400';
-      case 'Very High': return 'bg-red-500 dark:bg-red-400';
-      default: return 'bg-gray-500 dark:bg-gray-400';
+      case 'Low': return 'bg-gain';
+      case 'Medium': return 'bg-warning';
+      case 'High': return 'bg-warning';
+      case 'Very High': return 'bg-loss';
+      default: return 'bg-muted-foreground';
     }
   };
 
@@ -188,7 +185,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                     labelLine={false}
                     label={({ name, allocation }) => `${name}: ${formatPercentage(allocation)}`}
                     outerRadius={120}
-                    fill="#8884d8"
+                    fill="hsl(var(--info))"
                     dataKey="allocation"
                   >
                     {chartData.map((entry, index) => (
@@ -203,7 +200,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                   <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} />
                   <YAxis tickFormatter={formatPercentage} />
                   <Tooltip content={<CustomTooltip />} {...getRechartsTooltipProps(theme)} />
-                  <Bar dataKey="allocation" fill="#8884d8" />
+                  <Bar dataKey="allocation" fill="hsl(var(--info))" />
                 </BarChart>
               )}
             </ResponsiveContainer>
@@ -249,7 +246,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                 {market_overview.best_performing_sector && (
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Best Performing</span>
-                    <Badge variant="secondary" className="bg-green-500 dark:bg-green-400">
+                    <Badge variant="secondary" className="bg-gain">
                       {market_overview.best_performing_sector}
                     </Badge>
                   </div>
@@ -257,7 +254,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                 {market_overview.highest_risk_sector && (
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Highest Risk</span>
-                    <Badge variant="secondary" className="bg-red-500 dark:bg-red-400">
+                    <Badge variant="secondary" className="bg-loss">
                       {market_overview.highest_risk_sector}
                     </Badge>
                   </div>
@@ -265,7 +262,7 @@ const SectorDistributionChart: React.FC<SectorDistributionChartProps> = ({
                 {market_overview.most_diversified_sector && (
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Most Diversified</span>
-                    <Badge variant="secondary" className="bg-blue-500 dark:bg-blue-400">
+                    <Badge variant="secondary" className="bg-primary">
                       {market_overview.most_diversified_sector}
                     </Badge>
                   </div>

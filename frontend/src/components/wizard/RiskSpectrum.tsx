@@ -34,35 +34,35 @@ const RISK_ZONES = [
     max: 20,
     category: "very-conservative",
     label: "Very Conservative",
-    color: "#1e40af",
+    color: "hsl(var(--risk-1))",
   }, // Deep blue
   {
     min: 21,
     max: 40,
     category: "conservative",
     label: "Conservative",
-    color: "#60a5fa",
+    color: "hsl(var(--risk-2))",
   }, // Lighter blue
   {
     min: 41,
     max: 60,
     category: "moderate",
     label: "Moderate",
-    color: "#10b981",
+    color: "hsl(var(--risk-3))",
   }, // Emerald green
   {
     min: 61,
     max: 80,
     category: "aggressive",
     label: "Aggressive",
-    color: "#f59e0b",
+    color: "hsl(var(--risk-4))",
   }, // Amber
   {
     min: 81,
     max: 100,
     category: "very-aggressive",
     label: "Very Aggressive",
-    color: "#ef4444",
+    color: "hsl(var(--risk-5))",
   }, // Red
 ] as const;
 
@@ -206,7 +206,7 @@ export const RiskSpectrum: React.FC<RiskSpectrumProps> = ({
                 <motion.div
                   className={cn(
                     "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10",
-                    "w-5 h-5 bg-white rounded-full border-3 border-blue-600 shadow-lg",
+                    "w-5 h-5 bg-card rounded-full border-3 border-primary shadow-lg",
                     getMarkerGlow(visualizationData.gradient_intensity),
                   )}
                   initial={{ left: "0%" }}
@@ -214,7 +214,7 @@ export const RiskSpectrum: React.FC<RiskSpectrumProps> = ({
                   transition={{ type: "spring", stiffness: 80, damping: 18 }}
                 >
                   <motion.div
-                    className="absolute inset-1 bg-blue-600 rounded-full"
+                    className="absolute inset-1 bg-primary rounded-full"
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{
@@ -233,14 +233,15 @@ export const RiskSpectrum: React.FC<RiskSpectrumProps> = ({
           </div>
 
           {/* Category Labels - compact */}
-          <div className="flex justify-between text-[10px] font-medium text-muted-foreground px-1">
+          <div className="grid grid-cols-5 text-caption font-medium text-muted-foreground px-1">
             {RISK_ZONES.map((zone) => (
               <span
                 key={zone.category}
-                className="text-center"
+                className="px-0.5 text-center leading-tight"
                 style={{ color: zone.color }}
+                title={zone.label}
               >
-                {zone.label.split(" ")[0]}
+                {zone.label}
               </span>
             ))}
           </div>

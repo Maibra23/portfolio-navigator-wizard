@@ -135,6 +135,7 @@ describe('CategoryCard', () => {
 
     const card = container.querySelector('[style*="border"]');
     expect(card).toBeTruthy();
-    expect(card?.getAttribute('style')).toMatch(/10b981|185|129/);
+    // moderate = risk-3 (teal) token on the risk ramp
+    expect(card?.getAttribute('style')).toMatch(/--risk-3/);
   });
 });

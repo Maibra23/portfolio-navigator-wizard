@@ -22,7 +22,8 @@ import {
   Brush,
 } from "recharts";
 import { Pie, PieChart, Cell, Tooltip as PieTooltip } from "recharts";
-import type { TooltipProps, ValueType, NameType } from "recharts";
+import type { TooltipProps } from "recharts";
+import type { ValueType, NameType } from "recharts/types/component/DefaultTooltipContent";
 import { Loader2, RefreshCw, ZoomOut } from "lucide-react";
 import clsx from "clsx";
 import { useTheme } from "@/hooks/useTheme";
@@ -84,20 +85,20 @@ type ClusterHull = {
   points: ScatterPoint[];
 };
 
-const clusterColorForLabel = (label: string, index: number): string => {
+const clusterColorForLabel = (label: string, index: number, palette: string[]): string => {
   const normalized = label.toLowerCase();
   if (normalized.includes("selected")) {
-    return vividPalette[0];
+    return palette[0];
   }
   if (normalized.includes("benchmark 1")) {
-    return vividPalette[1];
+    return palette[1];
   }
   if (normalized.includes("benchmark 2")) {
-    return vividPalette[2];
+    return palette[2];
   }
 
-  const palette = vividPalette.slice(1);
-  return palette[index % palette.length] ?? vividPalette[3];
+  const rest = palette.slice(1);
+  return rest[index % rest.length] ?? palette[3];
 };
 
 const getPortfolioColorGenerator = (palette: string[]) => {
@@ -106,11 +107,11 @@ const getPortfolioColorGenerator = (palette: string[]) => {
 
   return (label: string) => {
     if (!assignments.has(label)) {
-      const color = palette[nextIndex % palette.length] ?? vividPalette[3];
+      const color = palette[nextIndex % palette.length] ?? palette[3];
       assignments.set(label, color);
       nextIndex += 1;
     }
-    return assignments.get(label) ?? vividPalette[3];
+    return assignments.get(label) ?? palette[3];
   };
 };
 
@@ -314,6 +315,7 @@ interface CorrelationData {
   sectors: string[];
   portfolioLabels: string[];
   sectorMap?: Record<string, string>;
+  warnings?: string[];
 }
 
 interface SectorAllocationEntry {
@@ -361,34 +363,14 @@ const CORRELATION_MIN = -1;
 const CORRELATION_MAX = 1;
 
 const getCorrelationColor = (value: number) => {
-  if (Number.isNaN(value)) return "rgba(148, 163, 184, 0.25)";
+  if (Number.isNaN(value)) return "hsl(var(--muted))";
   const clamped = Math.max(CORRELATION_MIN, Math.min(CORRELATION_MAX, value));
-
-  // Enhanced color scheme with more vibrant, distinct colors
-  // Strong negative correlation: Deep Red
-  // Weak/No correlation: Light Gray/Yellow
-  // Strong positive correlation: Deep Green/Blue
-
-  if (clamped < -0.5) {
-    // Strong negative: Deep red with high opacity
-    const intensity = Math.abs(clamped);
-    return `rgba(220, 38, 38, ${0.4 + intensity * 0.5})`;
-  } else if (clamped < -0.2) {
-    // Moderate negative: Orange-red
-    const intensity = Math.abs(clamped) * 2;
-    return `rgba(251, 146, 60, ${0.35 + intensity * 0.4})`;
-  } else if (clamped < 0.2) {
-    // Weak/No correlation: Light yellow-gray
-    return `rgba(253, 224, 71, ${0.25 + Math.abs(clamped) * 0.3})`;
-  } else if (clamped < 0.5) {
-    // Moderate positive: Light green
-    const intensity = clamped * 2;
-    return `rgba(134, 239, 172, ${0.35 + intensity * 0.4})`;
-  } else {
-    // Strong positive: Deep green-blue
-    const intensity = clamped;
-    return `rgba(34, 197, 94, ${0.45 + intensity * 0.5})`;
-  }
+  const strength = Math.abs(clamped);
+  // Near zero: neutral. Positive (moves together, less diversification): warning hue.
+  // Negative (offsetting, more diversification): info hue. Opacity grows with strength.
+  if (strength < 0.2) return `hsl(var(--muted-foreground) / ${0.08 + strength * 0.4})`;
+  const alpha = (0.18 + strength * 0.55).toFixed(2);
+  return clamped > 0 ? `hsl(var(--warning) / ${alpha})` : `hsl(var(--info) / ${alpha})`;
 };
 
 const formatPercent = (value: number) => `${(value * 100).toFixed(2)}%`;
@@ -1413,11 +1395,11 @@ export const Portfolio3PartVisualization: React.FC<
                 {error.includes("Missing tickers") ||
                 error.includes("missing") ||
                 error.includes("price data") ? (
-                  <div className="mt-2 p-2 bg-yellow-50 dark:bg-yellow-950/40 border border-yellow-200 dark:border-yellow-800 rounded text-xs">
-                    <p className="font-medium text-yellow-800 dark:text-yellow-400 mb-1">
+                  <div className="mt-2 p-2 bg-warning/10 border border-warning/30 rounded text-xs">
+                    <p className="font-medium text-warning mb-1">
                       💡 How to fix:
                     </p>
-                    <ul className="list-disc list-inside text-yellow-700 dark:text-yellow-400 space-y-1">
+                    <ul className="list-disc list-inside text-warning space-y-1">
                       <li>Click "Refresh" to warm up all ticker data</li>
                       <li>
                         If the issue persists, try selecting a different
@@ -1603,7 +1585,7 @@ export const Portfolio3PartVisualization: React.FC<
                         key={`hull-${hull.label}`}
                         data={hull.points}
                         line
-                        lineType="linear"
+                        lineType="joint"
                         lineJointType="linear"
                         stroke={hull.color}
                         strokeDasharray="3 3"
@@ -1834,7 +1816,7 @@ export const Portfolio3PartVisualization: React.FC<
                         key={`hull-${hull.label}`}
                         data={hull.points}
                         line
-                        lineType="linear"
+                        lineType="joint"
                         lineJointType="linear"
                         stroke={hull.color}
                         strokeDasharray="3 3"
@@ -2085,7 +2067,7 @@ export const Portfolio3PartVisualization: React.FC<
                               className="flex-1 border-r border-b p-2 text-center text-xs font-medium"
                               style={{
                                 background: isSelf
-                                  ? "rgba(130, 188, 176, 0.25)"
+                                  ? "hsl(var(--muted))"
                                   : getCorrelationColor(value),
                                 borderColor: chartTheme.border,
                                 color: chartTheme.text.primary,
@@ -2331,7 +2313,7 @@ export const Portfolio3PartVisualization: React.FC<
                               className="flex-1 border-r border-b p-2 text-center text-xs font-medium"
                               style={{
                                 background: isSelf
-                                  ? "rgba(130, 188, 176, 0.25)"
+                                  ? "hsl(var(--muted))"
                                   : getCorrelationColor(value),
                                 borderColor: chartTheme.border,
                                 color: chartTheme.text.primary,

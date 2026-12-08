@@ -58,6 +58,20 @@ class AvanzaCourtageCalculator:
         }
     }
     
+    # Currency-exchange fee on trades in foreign-currency securities (Avanza automatic exchange,
+    # all courtage classes). Avoidable with a currency account; shown separately so users can see it.
+    FX_FEE_RATE = 0.0025
+
+    # Share of each position traded per rebalance (only the drift is traded, not the whole position)
+    REBALANCE_TURNOVER = 0.10
+
+    @staticmethod
+    def is_foreign_listing(ticker: Optional[str]) -> bool:
+        """True for securities traded in a currency other than SEK (anything not listed in Stockholm)."""
+        if not ticker:
+            return False
+        return not str(ticker).upper().endswith(".ST")
+
     # Rebalancing frequency multipliers (transactions per year)
     REBALANCING_FREQUENCY = {
         'monthly': 12,
@@ -124,7 +138,7 @@ class AvanzaCourtageCalculator:
         Calculate total setup cost for a portfolio
         
         Args:
-            portfolio: List of portfolio positions with 'ticker', 'shares', 'value' keys
+            portfolio: List of portfolio positions with 'ticker' and 'value' keys
             courtage_class: Courtage class to use
             
         Returns:
@@ -137,29 +151,35 @@ class AvanzaCourtageCalculator:
                 "breakdown": []
             }
         
-        total_cost = 0.0
+        total_courtage = 0.0
+        total_fx_fee = 0.0
         breakdown = []
-        
+
         for position in portfolio:
             ticker = position.get('ticker', position.get('symbol', 'UNKNOWN'))
             value = position.get('value', 0.0)
-            shares = position.get('shares', 0)
-            
+
             if value <= 0:
                 continue
-            
+
             courtage = self.calculate_courtage(value, courtage_class)
-            total_cost += courtage
-            
+            foreign = self.is_foreign_listing(ticker)
+            fx_fee = value * self.FX_FEE_RATE if foreign else 0.0
+            total_courtage += courtage
+            total_fx_fee += fx_fee
+
             breakdown.append({
                 "ticker": ticker,
-                "shares": shares,
                 "value": round(value, 2),
-                "courtage": round(courtage, 2)
+                "courtage": round(courtage, 2),
+                "fx_fee": round(fx_fee, 2),
+                "currency": "foreign" if foreign else "SEK",
             })
-        
+
         return {
-            "total_setup_cost": round(total_cost, 2),
+            "total_setup_cost": round(total_courtage + total_fx_fee, 2),
+            "total_courtage": round(total_courtage, 2),
+            "total_fx_fee": round(total_fx_fee, 2),
             "transaction_count": len(breakdown),
             "breakdown": breakdown
         }
@@ -190,21 +210,29 @@ class AvanzaCourtageCalculator:
                 "transaction_count": 0
             }
         
-        # Calculate cost per rebalancing
-        per_rebalance_cost = 0.0
+        # Cost per rebalancing: only the drift is traded (REBALANCE_TURNOVER of each position)
+        per_rebalance_courtage = 0.0
+        per_rebalance_fx = 0.0
         for transaction in transactions:
             value = transaction.get('value', 0.0)
             if value > 0:
-                per_rebalance_cost += self.calculate_courtage(value, courtage_class)
-        
-        # Calculate annual cost
+                traded = value * self.REBALANCE_TURNOVER
+                per_rebalance_courtage += self.calculate_courtage(traded, courtage_class)
+                ticker = transaction.get('ticker', transaction.get('symbol'))
+                if self.is_foreign_listing(ticker):
+                    per_rebalance_fx += traded * self.FX_FEE_RATE
+
         rebalances_per_year = self.REBALANCING_FREQUENCY[frequency]
+        per_rebalance_cost = per_rebalance_courtage + per_rebalance_fx
         annual_cost = per_rebalance_cost * rebalances_per_year
-        
+
         return {
             "per_rebalance_cost": round(per_rebalance_cost, 2),
             "rebalances_per_year": rebalances_per_year,
             "annual_cost": round(annual_cost, 2),
+            "annual_courtage": round(per_rebalance_courtage * rebalances_per_year, 2),
+            "annual_fx_fee": round(per_rebalance_fx * rebalances_per_year, 2),
+            "turnover_per_rebalance": self.REBALANCE_TURNOVER,
             "transaction_count": len(transactions)
         }
     

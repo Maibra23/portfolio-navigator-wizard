@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatSEK } from "@/lib/format";
 import { Card, CardContent } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
 import { StepHeaderIcon } from "@/components/wizard/StepHeaderIcon";
@@ -35,7 +36,7 @@ export const CapitalInput = ({
     const numCapital = parseFloat(capital);
 
     if (isNaN(numCapital) || numCapital < 1000) {
-      setError("Please enter a minimum investment of 1,000 SEK");
+      setError("Please enter a minimum investment of 1 000 SEK");
       return;
     }
 
@@ -62,13 +63,13 @@ export const CapitalInput = ({
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="capital" className="text-xs md:text-sm font-medium">
-              Investment Amount (SEK)
+              Investment Amount
             </Label>
             <div className="relative">
               <Input
                 id="capital"
                 type="number"
-                placeholder="10,000"
+                placeholder="10 000"
                 value={capital}
                 onChange={(e) => handleCapitalChange(e.target.value)}
                 onKeyDown={(e) => {
@@ -77,16 +78,16 @@ export const CapitalInput = ({
                     handleNext();
                   }
                 }}
-                className="text-sm md:text-base min-h-[44px] pl-8"
+                className="text-sm md:text-base min-h-[44px] pr-14 tabular"
                 style={{ fontFamily: "inherit", fontWeight: "normal" }}
                 min="1000"
                 step="1000"
               />
               <span
-                className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground text-sm"
+                className="pointer-events-none absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground text-sm"
                 style={{ fontWeight: "normal" }}
               >
-                kr
+                SEK
               </span>
             </div>
             {capitalValue > 0 && (
@@ -96,11 +97,10 @@ export const CapitalInput = ({
               >
                 Investment amount:{" "}
                 <span style={{ fontWeight: "normal" }}>
-                  {formatNumber(capitalValue)}
-                </span>{" "}
-                SEK
+                  {formatSEK(capitalValue)}
+                </span>
                 {!isValid && capitalValue > 0 && (
-                  <span className="ml-2">(Minimum 1,000 SEK required)</span>
+                  <span className="ml-2">(Minimum 1 000 SEK required)</span>
                 )}
               </p>
             )}
@@ -118,7 +118,7 @@ export const CapitalInput = ({
               Investment Guidelines
             </h4>
             <ul className="text-xs text-muted-foreground space-y-0.5">
-              <li>• Minimum investment: 1,000 SEK</li>
+              <li>• Minimum investment: 1 000 SEK</li>
               <li>• Consider your financial situation and emergency fund</li>
               <li>• Only invest money you can afford to lose</li>
               <li>• Diversification helps manage risk</li>
@@ -126,11 +126,11 @@ export const CapitalInput = ({
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 sm:justify-between pt-6">
-            <Button variant="outline" onClick={onPrev} className="flex-1 min-h-[44px]" aria-label="Go to previous step">
+            <Button variant="outline" onClick={onPrev} className="flex-1 min-h-[44px]" data-nav="prev">
               <ArrowLeft className="mr-2 h-4 w-4" />
               Previous
             </Button>
-            <Button onClick={handleNext} className="flex-1 min-h-[44px]" disabled={!isValid} aria-label="Continue to next step">
+            <Button onClick={handleNext} className="flex-1 min-h-[44px]" disabled={!isValid} data-nav="next">
               Continue
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>

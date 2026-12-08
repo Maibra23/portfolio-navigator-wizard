@@ -15,6 +15,8 @@ interface CategoryCardProps {
   secondaryCategory?: string | null;
   score: number;
   className?: string;
+  /** Mini "You are here" bar; off when the full RiskSpectrum is shown next to the card */
+  showSpectrum?: boolean;
 }
 
 // Category content as specified in task document
@@ -78,11 +80,11 @@ const CATEGORY_CONTENT = {
 
 // Category colors matching RiskSpectrum (more vibrant)
 const CATEGORY_COLORS = {
-  'very-conservative': '#1e40af',
-  'conservative': '#60a5fa',
-  'moderate': '#10b981',
-  'aggressive': '#f59e0b',
-  'very-aggressive': '#ef4444'
+  'very-conservative': 'hsl(var(--risk-1))',
+  'conservative': 'hsl(var(--risk-2))',
+  'moderate': 'hsl(var(--risk-3))',
+  'aggressive': 'hsl(var(--risk-4))',
+  'very-aggressive': 'hsl(var(--risk-5))'
 } as const;
 
 const SPECTRUM_ORDER = [
@@ -106,7 +108,8 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
   category,
   secondaryCategory,
   score,
-  className
+  className,
+  showSpectrum = true,
 }) => {
   const content = CATEGORY_CONTENT[category as keyof typeof CATEGORY_CONTENT];
   const color = CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS];
@@ -136,7 +139,7 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
           {IconComponent && (
             <div 
               className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ backgroundColor: `${color}15` }}
+              style={{ backgroundColor: color.replace(/\)$/, ' / 0.08)') }}
             >
               <IconComponent
                 className="w-6 h-6"
@@ -156,6 +159,8 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
       </CardHeader>
 
       <CardContent className="space-y-3">
+        {showSpectrum && (
+        <>
         {/* Risk spectrum bar - You are here */}
         <div className="space-y-1">
           <div className="flex w-full gap-0.5 rounded-md overflow-hidden h-2 bg-muted">
@@ -180,6 +185,8 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
             You are here
           </p>
         </div>
+        </>
+        )}
 
         {/* Characteristics - Compact Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -195,12 +202,12 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
 
         {/* Equity style guidance (stock-only, no bonds) */}
         <div className="flex items-center gap-2 text-xs bg-muted rounded-md p-2 border border-border">
-          <span className="font-semibold text-blue-900 dark:text-blue-100">Style:</span>
-          <span className="text-blue-800 dark:text-blue-200">{content.typical_allocation}</span>
+          <span className="font-semibold text-info">Style:</span>
+          <span className="text-info">{content.typical_allocation}</span>
         </div>
 
         {secondaryCategory && (
-          <div className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-md p-2 border border-amber-200 dark:border-amber-800">
+          <div className="text-xs text-warning bg-warning/10 rounded-md p-2 border border-warning/30">
             Also shares traits with{' '}
             <span className="font-semibold">
               {CATEGORY_CONTENT[secondaryCategory as keyof typeof CATEGORY_CONTENT]?.title || secondaryCategory}

@@ -6,154 +6,61 @@
  */
 
 import { ThemeType } from '@/lib/themeConfig';
+import { categorical } from '@/lib/seriesColors';
 
 /**
  * Get chart colors based on current theme
  */
-export const getChartTheme = (theme: ThemeType) => {
-  if (theme === 'dark') {
-    return {
-      // Background colors for dark theme
-      canvas: '#08090a',
-      cardBackground: '#14151a',
-
-      // Border and grid colors
-      border: 'rgba(255, 255, 255, 0.08)',
-      grid: 'rgba(255, 255, 255, 0.06)',
-
-      // Axis styling
-      axes: {
-        line: 'rgba(255, 255, 255, 0.1)',
-        tick: 'rgba(255, 255, 255, 0.5)',
-        label: 'rgba(255, 255, 255, 0.7)',
-      },
-
-      // Text colors
-      text: {
-        primary: 'rgba(255, 255, 255, 0.9)',
-        secondary: 'rgba(255, 255, 255, 0.6)',
-        subtle: 'rgba(255, 255, 255, 0.4)',
-      },
-
-      // Tooltip styling (high visibility, theme-proof)
-      tooltip: {
-        background: '#1e2028',
-        border: 'rgba(255, 255, 255, 0.25)',
-        text: '#ffffff',
-      },
-    };
-  }
-
-  // Classic/Light theme
-  return {
-    // Background colors for light theme
-    canvas: '#fafbfc',
-    cardBackground: '#ffffff',
-
-    // Border and grid colors
-    border: 'rgba(0, 0, 0, 0.08)',
-    grid: 'rgba(0, 0, 0, 0.05)',
-
-    // Axis styling
-    axes: {
-      line: 'rgba(0, 0, 0, 0.15)',
-      tick: 'rgba(0, 0, 0, 0.5)',
-      label: 'rgba(0, 0, 0, 0.7)',
-    },
-
-    // Text colors
-    text: {
-      primary: 'rgba(0, 0, 0, 0.9)',
-      secondary: 'rgba(0, 0, 0, 0.6)',
-      subtle: 'rgba(0, 0, 0, 0.4)',
-    },
-
-    // Tooltip styling (high visibility, theme-proof)
-    tooltip: {
-      background: '#ffffff',
-      border: 'rgba(0, 0, 0, 0.2)',
-      text: '#111827',
-    },
-  };
-};
+export const getChartTheme = (_theme: ThemeType) => ({
+  // Token-based: every value resolves per theme through the CSS variables in index.css
+  canvas: 'hsl(var(--chart-canvas))',
+  cardBackground: 'hsl(var(--card))',
+  border: 'hsl(var(--border))',
+  grid: 'hsl(var(--chart-grid))',
+  axes: {
+    line: 'hsl(var(--chart-axis))',
+    tick: 'hsl(var(--muted-foreground))',
+    label: 'hsl(var(--chart-text))',
+  },
+  text: {
+    primary: 'hsl(var(--foreground))',
+    secondary: 'hsl(var(--muted-foreground))',
+    subtle: 'hsl(var(--muted-foreground) / 0.75)',
+  },
+  tooltip: {
+    background: 'hsl(var(--popover))',
+    border: 'hsl(var(--border))',
+    text: 'hsl(var(--popover-foreground))',
+  },
+});
 
 /**
  * Data visualization color palette
  * These colors work well on both light and dark backgrounds
  */
-export const getVisualizationPalette = (theme: ThemeType) => {
-  if (theme === 'dark') {
-    // Muted, softer colors for dark backgrounds
-    return [
-      '#4ade80', // Soft green
-      '#f87171', // Soft red
-      '#60a5fa', // Soft blue
-      '#fbbf24', // Soft amber
-      '#a78bfa', // Soft purple
-      '#fb923c', // Soft orange
-      '#22d3ee', // Soft cyan
-      '#f472b6', // Soft pink
-      '#84cc16', // Soft lime
-      '#06b6d4', // Soft teal
-    ];
-  }
-
-  // Vibrant colors for light backgrounds
-  return [
-    '#10b981', // Green
-    '#ef4444', // Red
-    '#3b82f6', // Blue
-    '#f59e0b', // Amber
-    '#8b5cf6', // Purple
-    '#f97316', // Orange
-    '#06b6d4', // Cyan
-    '#ec4899', // Pink
-    '#84cc16', // Lime
-    '#14b8a6', // Teal
-  ];
-};
+export const getVisualizationPalette = (_theme: ThemeType): string[] => [...categorical];
 
 /**
  * Risk profile colors that adapt to theme
  */
-export const getRiskColors = (theme: ThemeType) => {
-  if (theme === 'dark') {
-    return {
-      conservative: '#5b8fd6',   // Muted blue
-      moderate: '#5ba86b',       // Muted green
-      aggressive: '#d67373',     // Muted red
-      veryConservative: '#7ea8e5',
-      veryAggressive: '#e55757',
-    };
-  }
-
-  return {
-    conservative: '#3b82f6',   // Bright blue
-    moderate: '#10b981',       // Bright green
-    aggressive: '#ef4444',     // Bright red
-    veryConservative: '#60a5fa',
-    veryAggressive: '#f87171',
-  };
-};
+export const getRiskColors = (_theme: ThemeType) => ({
+  // Token-based: resolves per theme via CSS variables
+  conservative: 'hsl(var(--risk-2))',
+  moderate: 'hsl(var(--risk-3))',
+  aggressive: 'hsl(var(--risk-4))',
+  veryConservative: 'hsl(var(--risk-1))',
+  veryAggressive: 'hsl(var(--risk-5))',
+});
 
 /**
  * Portfolio comparison colors
  */
-export const getPortfolioColors = (theme: ThemeType) => {
-  if (theme === 'dark') {
-    return {
-      current: '#60a5fa',        // Soft blue
-      weightsOptimized: '#4ade80', // Soft green
-      marketOptimized: '#a78bfa',  // Soft purple
-    };
-  }
-
-  return {
-    current: '#3b82f6',        // Blue
-    weightsOptimized: '#10b981', // Green
-    marketOptimized: '#8b5cf6',  // Purple
-  };
-};
+export const getPortfolioColors = (_theme: ThemeType) => ({
+  // Portfolio identities (D1): slate / blue / violet, never red-green. Token-based per theme.
+  current: 'hsl(var(--series-current))',
+  weightsOptimized: 'hsl(var(--series-weights))',
+  marketOptimized: 'hsl(var(--series-market))',
+});
 
 /**
  * Gradient colors for charts (for Classic theme)
@@ -165,10 +72,10 @@ export const getGradientColors = (theme: ThemeType) => {
   }
 
   return {
-    primary: ['#3b82f6', '#60a5fa'],
-    accent: ['#10b981', '#34d399'],
-    warning: ['#f59e0b', '#fbbf24'],
-    danger: ['#ef4444', '#f87171'],
+    primary: ['hsl(var(--primary))', 'hsl(var(--primary) / 0.7)'],
+    accent: ['hsl(var(--gain))', 'hsl(var(--gain) / 0.7)'],
+    warning: ['hsl(var(--warning))', 'hsl(var(--warning) / 0.7)'],
+    danger: ['hsl(var(--loss))', 'hsl(var(--loss) / 0.7)'],
   };
 };
 

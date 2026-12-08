@@ -13,51 +13,90 @@ All colors MUST be HSL.
    * Source: risk-profile-upgrade branch
    */
   :root {
-    --background: 210 20% 98%;
-    --foreground: 213 31% 9%;
+    /* "Quiet precision" tokens. App components use these instead of raw palette classes. */
+    --background: 220 20% 98%;
+    --foreground: 222 32% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 213 31% 9%;
+    --card-foreground: 222 32% 12%;
+    --surface: 0 0% 100%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 213 31% 9%;
+    --popover-foreground: 222 32% 12%;
 
-    --primary: 214 84% 56%;
-    --primary-foreground: 0 0% 98%;
-    --primary-glow: 214 100% 70%;
+    --primary: 221 70% 46%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 221 70% 46%;
 
-    --secondary: 210 40% 94%;
-    --secondary-foreground: 213 31% 9%;
+    --secondary: 220 14% 95%;
+    --secondary-foreground: 222 32% 12%;
 
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 220 16% 96%;
+    --muted-foreground: 220 10% 42%;
 
-    --accent: 142 76% 36%;
-    --accent-foreground: 0 0% 98%;
-    --accent-glow: 142 100% 50%;
+    /* Neutral interaction surface. Green is reserved for financial meaning (--gain). */
+    --accent: 220 16% 94%;
+    --accent-foreground: 222 32% 12%;
+    --accent-glow: 220 16% 94%;
 
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 68% 46%;
+    --destructive-foreground: 0 0% 100%;
 
-    --conservative: 214 84% 56%;
-    --moderate: 142 76% 36%;
-    --aggressive: 0 84% 60%;
+    /* Financial semantics */
+    --gain: 152 60% 32%;
+    --gain-foreground: 0 0% 100%;
+    --loss: 0 68% 46%;
+    --loss-foreground: 0 0% 100%;
+    --warning: 38 90% 40%;
+    --warning-foreground: 0 0% 100%;
+    --info: 210 80% 44%;
+    --info-foreground: 0 0% 100%;
 
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 214 84% 56%;
+    /* Risk categories: very-conservative -> very-aggressive */
+    --risk-1: 221 70% 46%;
+    --risk-2: 215 20% 45%;
+    --risk-3: 174 60% 32%;
+    --risk-4: 32 90% 44%;
+    --risk-5: 0 68% 46%;
+    --conservative: var(--risk-2);
+    --moderate: var(--risk-3);
+    --aggressive: var(--risk-5);
 
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow)));
-    --gradient-accent: linear-gradient(135deg, hsl(var(--accent)), hsl(var(--accent-glow)));
-    --gradient-bg: linear-gradient(180deg, hsl(var(--background)), hsl(210 40% 95%));
+    /* Portfolio identities (D1): never red/green */
+    --series-current: 215 19% 35%;
+    --series-weights: 221 70% 46%;
+    --series-market: 262 83% 58%;
 
-    /* Shadows */
-    --shadow-elegant: 0 10px 30px -10px hsl(var(--primary) / 0.1);
-    --shadow-card: 0 4px 20px -4px hsl(var(--primary) / 0.08);
+    /* Charts */
+    --chart-canvas: 220 20% 99%;
+    --chart-grid: 220 14% 88%;
+    --chart-axis: 220 10% 60%;
+    --chart-text: 222 20% 25%;
+    /* Categorical series (sectors, holdings): no direction meaning */
+    --cat-1: 221 70% 46%;
+    --cat-2: 174 80% 28%;
+    --cat-3: 32 90% 44%;
+    --cat-4: 262 52% 52%;
+    --cat-5: 340 62% 47%;
+    --cat-6: 199 80% 37%;
+    --cat-7: 84 55% 33%;
+    --cat-8: 12 70% 48%;
+    --cat-9: 290 40% 45%;
+    --cat-10: 215 14% 46%;
 
-    /* Animations */
-    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --border: 220 14% 90%;
+    --input: 220 14% 86%;
+    --ring: 221 70% 46%;
+
+    /* Gradients and glows are retired: kept as flat aliases so existing classes stay valid */
+    --gradient-primary: linear-gradient(hsl(var(--primary)), hsl(var(--primary)));
+    --gradient-accent: linear-gradient(hsl(var(--muted)), hsl(var(--muted)));
+    --gradient-bg: linear-gradient(hsl(var(--background)), hsl(var(--background)));
+
+    --shadow-card: 0 1px 2px 0 hsl(222 32% 12% / 0.05), 0 1px 3px 0 hsl(222 32% 12% / 0.04);
+    --shadow-elegant: var(--shadow-card);
+
+    --transition-smooth: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
     --radius: 0.5rem;
 
@@ -101,9 +140,51 @@ All colors MUST be HSL.
     --destructive: 0 50% 45%;
     --destructive-foreground: 0 0% 95%;
 
-    --conservative: 214 50% 45%;
-    --moderate: 142 40% 40%;
-    --aggressive: 0 50% 50%;
+    --surface: 222 10% 8%;
+
+    --gain: 152 55% 52%;
+    --gain-foreground: 222 10% 6%;
+    --loss: 0 75% 65%;
+    --loss-foreground: 222 10% 6%;
+    --warning: 38 90% 60%;
+    --warning-foreground: 222 10% 6%;
+    --info: 210 85% 68%;
+    --info-foreground: 222 10% 6%;
+
+    --risk-1: 217 80% 68%;
+    --risk-2: 215 20% 65%;
+    --risk-3: 174 55% 50%;
+    --risk-4: 32 90% 60%;
+    --risk-5: 0 75% 65%;
+    --conservative: var(--risk-2);
+    --moderate: var(--risk-3);
+    --aggressive: var(--risk-5);
+
+    --series-current: 215 20% 70%;
+    --series-weights: 217 85% 68%;
+    --series-market: 262 85% 75%;
+
+    --chart-canvas: 222 10% 8%;
+    --chart-grid: 220 8% 20%;
+    --chart-axis: 220 8% 45%;
+    --chart-text: 220 8% 80%;
+    /* Categorical series (sectors, holdings): no direction meaning */
+    --cat-1: 217 85% 66%;
+    --cat-2: 172 60% 50%;
+    --cat-3: 36 90% 58%;
+    --cat-4: 262 70% 72%;
+    --cat-5: 340 75% 68%;
+    --cat-6: 195 75% 58%;
+    --cat-7: 84 50% 55%;
+    --cat-8: 14 80% 64%;
+    --cat-9: 290 45% 66%;
+    --cat-10: 215 15% 65%;
+
+    --gradient-primary: linear-gradient(hsl(var(--primary)), hsl(var(--primary)));
+    --gradient-accent: linear-gradient(hsl(var(--muted)), hsl(var(--muted)));
+    --gradient-bg: linear-gradient(hsl(var(--background)), hsl(var(--background)));
+    --shadow-card: 0 1px 2px 0 hsl(0 0% 0% / 0.4);
+    --shadow-elegant: var(--shadow-card);
 
     --border: 220 10% 18%;
     --input: 220 10% 18%;
@@ -447,5 +528,11 @@ All colors MUST be HSL.
 
   .recharts-line-curve:hover {
     stroke-width: 3;
+  }
+}
+@layer utilities {
+  .tabular {
+    font-feature-settings: "tnum" 1;
+    font-variant-numeric: tabular-nums;
   }
 }

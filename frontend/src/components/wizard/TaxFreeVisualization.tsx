@@ -1,4 +1,5 @@
 import React from "react";
+import { formatSEK } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shield, TrendingUp, Info } from "lucide-react";
 import {
@@ -34,12 +35,12 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
 
   return (
     <Card
-      className={`rounded-lg ${isTaxFree ? "border-accent/30 bg-accent/10" : "border-border bg-muted/50"}`}
+      className={`rounded-lg ${isTaxFree ? "border-gain/30 bg-gain/10" : "border-border bg-muted/50"}`}
     >
       <CardHeader className="pb-2">
         <CardTitle className="text-sm flex items-center gap-2">
           <Shield
-            className={`h-3.5 w-3.5 ${isTaxFree ? "text-accent-foreground" : "text-muted-foreground"}`}
+            className={`h-3.5 w-3.5 ${isTaxFree ? "text-gain" : "text-muted-foreground"}`}
           />
           Your Capital vs. Tax-Free Level
           <Tooltip>
@@ -58,7 +59,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
               <p className="text-xs mb-1">
                 ISK/KF: first portion of capital is exempt; only the amount
                 above the level is subject to schablonbeskattning. 2025: 150,000
-                SEK; 2026: 300,000 SEK.
+                SEK; 2026: 300 000 SEK.
               </p>
             </TooltipContent>
           </Tooltip>
@@ -74,10 +75,10 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
             {taxFreeAmount > 0 && (
               <div
                 style={{ width: `${taxFreePercentage}%` }}
-                className="absolute left-0 top-0 h-full bg-accent flex items-center justify-center transition-all duration-300"
+                className="absolute left-0 top-0 h-full bg-gain flex items-center justify-center transition-all duration-300"
               >
                 {taxFreePercentage > 20 && (
-                  <div className="text-white text-xs font-bold px-2 text-center">
+                  <div className="text-gain-foreground text-xs font-bold px-2 text-center">
                     <Shield className="h-3 w-3 inline mr-1" />
                     Tax-Free
                   </div>
@@ -90,10 +91,10 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
                   width: `${taxablePercentage}%`,
                   left: `${taxFreePercentage}%`,
                 }}
-                className="absolute top-0 h-full bg-destructive/80 flex items-center justify-center transition-all duration-300"
+                className="absolute top-0 h-full bg-warning flex items-center justify-center transition-all duration-300"
               >
                 {taxablePercentage > 20 && (
-                  <div className="text-white text-xs font-bold px-2 text-center">
+                  <div className="text-warning-foreground text-xs font-bold px-2 text-center">
                     <TrendingUp className="h-3 w-3 inline mr-1" />
                     Taxable
                   </div>
@@ -110,29 +111,26 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
 
         {/* Breakdown */}
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-card rounded-lg border-2 border-accent/50 p-3">
+          <div className="bg-card rounded-lg border-2 border-gain/50 p-3">
             <div className="flex items-center gap-2 mb-1">
-              <Shield className="h-4 w-4 text-accent-foreground" />
+              <Shield className="h-4 w-4 text-gain" />
               <p className="text-xs font-semibold text-foreground">
                 Tax-Free Portion
               </p>
             </div>
             <p className="text-lg font-bold text-foreground">
-              {taxFreeAmount.toLocaleString("sv-SE", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              SEK
+              {formatSEK(taxFreeAmount)}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {taxFreePercentage.toFixed(1)}% of your capital
             </p>
             <p className="text-[10px] text-muted-foreground mt-1">
-              Up to {taxFreeLevel.toLocaleString("sv-SE")} SEK limit
+              Up to {formatSEK(taxFreeLevel)} limit
             </p>
           </div>
 
           <div
-            className={`rounded-lg border-2 p-3 ${taxableAmount > 0 ? "bg-card border-destructive/50" : "bg-muted/30 border-border"}`}
+            className={`rounded-lg border-2 p-3 ${taxableAmount > 0 ? "bg-card border-warning/50" : "bg-muted/30 border-border"}`}
           >
             <div className="flex items-center gap-2 mb-1">
               <TrendingUp
@@ -147,10 +145,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
             <p
               className={`text-lg font-bold ${taxableAmount > 0 ? "text-destructive" : "text-muted-foreground"}`}
             >
-              {taxableAmount.toLocaleString("sv-SE", {
-                maximumFractionDigits: 0,
-              })}{" "}
-              SEK
+              {formatSEK(taxableAmount)}
             </p>
             <p
               className={`text-xs mt-0.5 ${taxableAmount > 0 ? "text-destructive" : "text-muted-foreground"}`}
@@ -167,17 +162,17 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
 
         {/* Insights */}
         {isTaxFree && (
-          <div className="bg-accent/10 border border-accent/30 rounded-lg p-3">
+          <div className="bg-gain/10 border border-gain/30 rounded-lg p-3">
             <div className="flex items-start gap-2">
-              <Shield className="h-4 w-4 text-accent-foreground mt-0.5" />
+              <Shield className="h-4 w-4 text-gain mt-0.5" />
               <div>
                 <p className="text-xs font-semibold text-foreground mb-1">
                   Your entire portfolio is tax-free!
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Since your capital ({capital.toLocaleString("sv-SE")} SEK) is
+                  Since your capital ({formatSEK(capital)}) is
                   below the {taxYear} tax-free level (
-                  {taxFreeLevel.toLocaleString("sv-SE")} SEK), you won't pay any
+                  {formatSEK(taxFreeLevel)}), you won't pay any
                   tax on this {accountType} account. This is a great opportunity
                   for tax-free growth!
                 </p>
@@ -195,8 +190,8 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
                   2026 Tax-Free Level Increase
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  In 2026, the tax-free level increases to 300,000 SEK. With
-                  your current capital of {capital.toLocaleString("sv-SE")} SEK,
+                  In 2026, the tax-free level increases to 300 000 SEK. With
+                  your current capital of {formatSEK(capital)},
                   switching to tax year 2026 could
                   {capital <= 300000
                     ? " eliminate"
@@ -219,7 +214,7 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
                 <p className="text-xs text-muted-foreground">
                   Only the{" "}
                   <strong className="text-destructive">
-                    {taxableAmount.toLocaleString("sv-SE")} SEK
+                    {formatSEK(taxableAmount)}
                   </strong>{" "}
                   above the tax-free level is used to calculate your annual tax.
                   The formula: Taxable amount × Schablonränta × 30%.

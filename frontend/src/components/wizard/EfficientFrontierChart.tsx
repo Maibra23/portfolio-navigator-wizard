@@ -37,6 +37,7 @@ import {
   getRechartsTheme,
 } from "@/utils/chartThemes";
 import { getRechartsTooltipProps, RECHARTS_CURSOR } from "@/utils/rechartsTooltipConfig";
+import { ChartLegend } from "@/components/app/ChartLegend";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 
 interface PortfolioPoint {
@@ -570,182 +571,18 @@ export const EfficientFrontierChart = ({
             className="flex flex-wrap gap-2 justify-center border-t pt-3"
             style={{ borderColor: chartTheme.border }}
           >
-            {/* Random Portfolios Toggle */}
-            {randomPortfolios && randomPortfolios.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("randomPortfolios")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.randomPortfolios
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.randomPortfolios
-                    ? "Hide Random Portfolios"
-                    : "Show Random Portfolios"
-                }
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: "#cbd5e1" }}
-                />
-                <span className="font-medium">Random</span>
-              </button>
-            )}
-
-            {/* Efficient Frontier Toggle */}
-            {efficientFrontier && efficientFrontier.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("efficientFrontier")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.efficientFrontier
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.efficientFrontier
-                    ? "Hide Efficient Frontier"
-                    : "Show Efficient Frontier"
-                }
-              >
-                <div
-                  className="w-4 h-0.5"
-                  style={{ backgroundColor: "#64748b" }}
-                />
-                <span className="font-medium text-foreground">Efficient</span>
-              </button>
-            )}
-
-            {/* Inefficient Frontier Toggle */}
-            {inefficientFrontier && inefficientFrontier.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("inefficientFrontier")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.inefficientFrontier
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.inefficientFrontier
-                    ? "Hide Inefficient Frontier"
-                    : "Show Inefficient Frontier"
-                }
-              >
-                <div className="flex gap-0.5">
-                  <div
-                    className="w-1.5 h-0.5"
-                    style={{ backgroundColor: "#64748b" }}
-                  />
-                  <div
-                    className="w-1.5 h-0.5"
-                    style={{ backgroundColor: "#64748b" }}
-                  />
-                </div>
-                <span className="font-medium text-foreground">Inefficient</span>
-              </button>
-            )}
-
-            {/* CML Toggle */}
-            {capitalMarketLine && capitalMarketLine.length > 0 && (
-              <button
-                onClick={() => toggleSeriesVisibility("cml")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.cml
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.cml
-                    ? "Hide Capital Market Line"
-                    : "Show Capital Market Line"
-                }
-              >
-                <div className="flex gap-0.5">
-                  <div
-                    className="w-1 h-0.5"
-                    style={{ backgroundColor: "#9333ea" }}
-                  />
-                  <div
-                    className="w-1 h-0.5"
-                    style={{ backgroundColor: "#9333ea" }}
-                  />
-                </div>
-                <span className="font-medium text-foreground">CML</span>
-              </button>
-            )}
-
-            {/* Current Portfolio Toggle */}
-            {currentPortfolio && (
-              <button
-                onClick={() => toggleSeriesVisibility("currentPortfolio")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.currentPortfolio
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.currentPortfolio
-                    ? "Hide Current Portfolio"
-                    : "Show Current Portfolio"
-                }
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: portfolioColors.current }}
-                />
-                <span className="font-medium text-foreground">Current</span>
-              </button>
-            )}
-
-            {/* Weights-Optimized Toggle */}
-            {weightsOptimizedPortfolio && (
-              <button
-                onClick={() => toggleSeriesVisibility("weightsOptimized")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.weightsOptimized
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.weightsOptimized
-                    ? "Hide Weights-Optimized"
-                    : "Show Weights-Optimized"
-                }
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: portfolioColors.weightsOptimized }}
-                />
-                <span className="font-medium text-foreground">Weights</span>
-              </button>
-            )}
-
-            {/* Market-Optimized Toggle */}
-            {marketOptimizedPortfolio && (
-              <button
-                onClick={() => toggleSeriesVisibility("marketOptimized")}
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                  visibleSeries.marketOptimized
-                    ? "border-border bg-card hover:bg-accent text-foreground"
-                    : "border-border bg-muted/50 text-muted-foreground opacity-70"
-                }`}
-                title={
-                  visibleSeries.marketOptimized
-                    ? "Hide Market-Optimized"
-                    : "Show Market-Optimized"
-                }
-              >
-                <svg width="12" height="12" viewBox="0 0 16 16">
-                  <polygon
-                    points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
-                    fill={portfolioColors.marketOptimized}
-                    stroke="#fff"
-                    strokeWidth="0.5"
-                  />
-                </svg>
-                <span className="font-medium text-foreground">Market</span>
-              </button>
-            )}
+            <ChartLegend
+                ariaLabel="Efficient frontier series"
+                items={[
+                          ...((randomPortfolios && randomPortfolios.length > 0) ? [{ key: "randomPortfolios", label: "Random", color: "hsl(var(--chart-grid))", shape: "circle" as const, active: visibleSeries.randomPortfolios, onToggle: () => toggleSeriesVisibility("randomPortfolios") }] : []),
+                          ...((efficientFrontier && efficientFrontier.length > 0) ? [{ key: "efficientFrontier", label: "Efficient", color: "hsl(var(--muted-foreground))", shape: "line" as const, active: visibleSeries.efficientFrontier, onToggle: () => toggleSeriesVisibility("efficientFrontier") }] : []),
+                          ...((inefficientFrontier && inefficientFrontier.length > 0) ? [{ key: "inefficientFrontier", label: "Inefficient", color: "hsl(var(--muted-foreground))", shape: "dashed" as const, active: visibleSeries.inefficientFrontier, onToggle: () => toggleSeriesVisibility("inefficientFrontier") }] : []),
+                          ...((capitalMarketLine && capitalMarketLine.length > 0) ? [{ key: "cml", label: "CML", color: "hsl(var(--warning))", shape: "dotted" as const, active: visibleSeries.cml, onToggle: () => toggleSeriesVisibility("cml") }] : []),
+                          ...((currentPortfolio) ? [{ key: "currentPortfolio", label: "Current", color: portfolioColors.current, shape: "circle" as const, active: visibleSeries.currentPortfolio, onToggle: () => toggleSeriesVisibility("currentPortfolio") }] : []),
+                          ...((weightsOptimizedPortfolio) ? [{ key: "weightsOptimized", label: "Weights", color: portfolioColors.weightsOptimized, shape: "diamond" as const, active: visibleSeries.weightsOptimized, onToggle: () => toggleSeriesVisibility("weightsOptimized") }] : []),
+                          ...((marketOptimizedPortfolio) ? [{ key: "marketOptimized", label: "Market", color: portfolioColors.marketOptimized, shape: "star" as const, active: visibleSeries.marketOptimized, onToggle: () => toggleSeriesVisibility("marketOptimized") }] : []),
+                        ]}
+              />
           </div>
         )}
       </CardHeader>
@@ -881,7 +718,7 @@ export const EfficientFrontierChart = ({
                   if (isEfficientFrontierLine) {
                     return (
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-xs" style={{ color: "#64748b" }}>Efficient Frontier</p>
+                        <p className="font-semibold text-xs" style={{ color: "hsl(var(--muted-foreground))" }}>Efficient Frontier</p>
                         <p className="text-[10px] opacity-80" style={{ color: chartTheme.text.secondary }}>Max return for risk level</p>
                         <p className="text-[10px]" style={{ color: chartTheme.text.primary }}>
                           Return {formatPercent(data.return)} · Risk {formatPercent(data.risk)}
@@ -894,7 +731,7 @@ export const EfficientFrontierChart = ({
                   if (isInefficientFrontierLine) {
                     return (
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-xs" style={{ color: "#94a3b8" }}>Inefficient Frontier</p>
+                        <p className="font-semibold text-xs" style={{ color: "hsl(var(--muted-foreground))" }}>Inefficient Frontier</p>
                         <p className="text-[10px] opacity-80" style={{ color: chartTheme.text.secondary }}>Min return for risk level</p>
                         <p className="text-[10px]" style={{ color: chartTheme.text.primary }}>
                           Return {formatPercent(data.return)} · Risk {formatPercent(data.risk)}
@@ -906,7 +743,7 @@ export const EfficientFrontierChart = ({
                   if (isCML) {
                     return (
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-xs" style={{ color: "#9333ea" }}>Capital Market Line</p>
+                        <p className="font-semibold text-xs" style={{ color: "hsl(var(--series-market))" }}>Capital Market Line</p>
                         <p className="text-[10px] opacity-80" style={{ color: chartTheme.text.secondary }}>Risk-free + market portfolio</p>
                       </div>
                     );
@@ -952,9 +789,9 @@ export const EfficientFrontierChart = ({
                   y1={Math.min(selectionStart.y, selectionEnd.y)}
                   y2={Math.max(selectionStart.y, selectionEnd.y)}
                   strokeOpacity={0.3}
-                  fill="#3b82f6"
+                  fill="hsl(var(--info))"
                   fillOpacity={0.1}
-                  stroke="#3b82f6"
+                  stroke="hsl(var(--info))"
                   strokeWidth={1}
                 />
               )}
@@ -964,16 +801,16 @@ export const EfficientFrontierChart = ({
                 <Scatter
                   name="Random Portfolios"
                   data={filteredRandomPortfolios}
-                  fill="#cbd5e1"
+                  fill="hsl(var(--chart-grid))"
                   fillOpacity={0.3}
                   shape={(props: any) => (
                     <circle
                       cx={props.cx}
                       cy={props.cy}
                       r={3}
-                      fill="#cbd5e1"
+                      fill="hsl(var(--chart-grid))"
                       fillOpacity={0.3}
-                      stroke="#94a3b8"
+                      stroke="hsl(var(--muted-foreground))"
                       strokeOpacity={0.2}
                       strokeWidth={0.5}
                     />
@@ -988,15 +825,15 @@ export const EfficientFrontierChart = ({
                   type="monotone"
                   dataKey="return"
                   data={sortedInefficientFrontier}
-                  stroke="#64748b"
+                  stroke="hsl(var(--muted-foreground))"
                   strokeWidth={2.5}
                   strokeDasharray="6 4"
                   strokeOpacity={0.7}
                   dot={false}
                   activeDot={{
                     r: 6,
-                    fill: "#64748b",
-                    stroke: "#fff",
+                    fill: "hsl(var(--muted-foreground))",
+                    stroke: "hsl(var(--card))",
                     strokeWidth: 2,
                   }}
                   isAnimationActive={true}
@@ -1013,13 +850,13 @@ export const EfficientFrontierChart = ({
                   type="monotone"
                   dataKey="return"
                   data={sortedFrontier}
-                  stroke="#64748b"
+                  stroke="hsl(var(--muted-foreground))"
                   strokeWidth={2.5}
                   dot={false}
                   activeDot={{
                     r: 4,
-                    fill: "#64748b",
-                    stroke: "#fff",
+                    fill: "hsl(var(--muted-foreground))",
+                    stroke: "hsl(var(--card))",
                     strokeWidth: 2,
                   }}
                   isAnimationActive={true}
@@ -1038,14 +875,14 @@ export const EfficientFrontierChart = ({
                     type="linear"
                     dataKey="return"
                     data={capitalMarketLine.map((p) => ({ ...p, type: "cml" }))}
-                    stroke="#9333ea"
+                    stroke="hsl(var(--warning))"
                     strokeWidth={2}
                     strokeDasharray="4 3"
                     dot={false}
                     activeDot={{
                       r: 4,
-                      fill: "#9333ea",
-                      stroke: "#fff",
+                      fill: "hsl(var(--series-market))",
+                      stroke: "hsl(var(--card))",
                       strokeWidth: 2,
                     }}
                     isAnimationActive={true}
@@ -1080,7 +917,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy - 13} ${props.cx - 7},${props.cy - 3} ${props.cx + 7},${props.cy - 3}`}
                             fill={portfolioColors.current}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1101,7 +938,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy + 13} ${props.cx - 7},${props.cy + 3} ${props.cx + 7},${props.cy + 3}`}
                             fill={portfolioColors.current}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1121,10 +958,10 @@ export const EfficientFrontierChart = ({
                           cy={props.cy}
                           r={10}
                           fill={portfolioColors.current}
-                          stroke="#fff"
+                          stroke="hsl(var(--card))"
                           strokeWidth={3}
                         />
-                        <circle cx={props.cx} cy={props.cy} r={4} fill="#fff" />
+                        <circle cx={props.cx} cy={props.cy} r={4} fill="hsl(var(--card))" />
                       </g>
                     );
                   }}
@@ -1158,7 +995,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy - 13} ${props.cx - 7},${props.cy - 3} ${props.cx + 7},${props.cy - 3}`}
                             fill={portfolioColors.weightsOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1179,7 +1016,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy + 13} ${props.cx - 7},${props.cy + 3} ${props.cx + 7},${props.cy + 3}`}
                             fill={portfolioColors.weightsOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1203,7 +1040,7 @@ export const EfficientFrontierChart = ({
                             `${props.cx - size},${props.cy}`,
                           ].join(" ")}
                           fill={portfolioColors.weightsOptimized}
-                          stroke="#fff"
+                          stroke="hsl(var(--card))"
                           strokeWidth={2}
                         />
                       </g>
@@ -1239,7 +1076,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy - 13} ${props.cx - 7},${props.cy - 3} ${props.cx + 7},${props.cy - 3}`}
                             fill={portfolioColors.marketOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1260,7 +1097,7 @@ export const EfficientFrontierChart = ({
                           <polygon
                             points={`${props.cx},${props.cy + 13} ${props.cx - 7},${props.cy + 3} ${props.cx + 7},${props.cy + 3}`}
                             fill={portfolioColors.marketOptimized}
-                            stroke="#fff"
+                            stroke="hsl(var(--card))"
                             strokeWidth={1.5}
                           />
                         </g>
@@ -1288,7 +1125,7 @@ export const EfficientFrontierChart = ({
                         <polygon
                           points={starPoints.join(" ")}
                           fill={portfolioColors.marketOptimized}
-                          stroke="#fff"
+                          stroke="hsl(var(--card))"
                           strokeWidth={2}
                         />
                       </g>
@@ -1533,7 +1370,7 @@ export const EfficientFrontierChart = ({
           <div className="flex flex-wrap gap-4 text-xs justify-center pt-2">
             {sortedFrontier.length > 0 && (
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-slate-500"></div>
+                <div className="w-3 h-3 rounded-full bg-muted-foreground"></div>
                 <span style={{ color: chartTheme.text.secondary }}>
                   Efficient Frontier
                 </span>
@@ -1541,7 +1378,7 @@ export const EfficientFrontierChart = ({
             )}
             {hasCurrentPortfolio && (
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 rounded-full bg-red-500 border-2 border-background shadow"></div>
+                <div className="w-4 h-4 rounded-full bg-loss border-2 border-background shadow"></div>
                 <span style={{ color: chartTheme.text.secondary }}>
                   Current Portfolio
                 </span>
@@ -1554,7 +1391,7 @@ export const EfficientFrontierChart = ({
                   style={{
                     width: "12px",
                     height: "12px",
-                    backgroundColor: "#3b82f6",
+                    backgroundColor: "hsl(var(--info))",
                     border: "2px solid var(--background)",
                   }}
                 ></div>
@@ -1569,7 +1406,7 @@ export const EfficientFrontierChart = ({
                   <polygon
                     points="8,1 10,6 15,6 11,9 13,15 8,11 3,15 5,9 1,6 6,6"
                     fill={portfolioColors.marketOptimized}
-                    stroke="#fff"
+                    stroke="hsl(var(--card))"
                     strokeWidth="0.5"
                   />
                 </svg>

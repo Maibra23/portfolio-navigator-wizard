@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { formatSEK } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -371,7 +372,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
           <table className="w-full text-[11px] border-collapse">
             <caption className="sr-only">
               Tax cost ISK vs. KF vs. AF at different returns,{" "}
-              {tableCapital.toLocaleString("sv-SE")} SEK
+              {formatSEK(tableCapital)}
             </caption>
             <thead>
               <tr className="bg-muted border-b border-border">
@@ -403,16 +404,16 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                       {row.pct === 7 ? "7% (Avg)" : `${row.pct}%`}
                     </td>
                     <td className="p-1.5 text-right">
-                      {row.gain.toLocaleString("sv-SE")} SEK
+                      {formatSEK(row.gain)}
                     </td>
                     <td className="p-1.5 text-right">
-                      {row.iskTax.toLocaleString("sv-SE")} SEK
+                      {formatSEK(row.iskTax)}
                     </td>
                     <td className="p-1.5 text-right">
-                      {row.kfTax.toLocaleString("sv-SE")} SEK
+                      {formatSEK(row.kfTax)}
                     </td>
                     <td className="p-1.5 text-right">
-                      {row.afTax.toLocaleString("sv-SE")} SEK
+                      {formatSEK(row.afTax)}
                     </td>
                     <td className="p-1.5 text-right">
                       <span
@@ -420,7 +421,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                       >
                         {row.savings === 0
                           ? "0 SEK"
-                          : `+ ${row.savings.toLocaleString("sv-SE")} SEK`}
+                          : `+ ${formatSEK(row.savings)}`}
                       </span>
                     </td>
                     <td className="p-1.5 text-center">
@@ -455,7 +456,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                 <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-2 text-left text-[11px] font-medium hover:bg-muted/50">
                   <span>
                     How the math works (capital{" "}
-                    {tableCapital.toLocaleString("sv-SE")} SEK, highest return{" "}
+                    {formatSEK(tableCapital)}, highest return{" "}
                     {maxReturnPct}%)
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
@@ -463,29 +464,29 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                 <CollapsibleContent>
                   <div className="border-t border-border bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground space-y-2">
                     <p className="font-medium text-foreground">
-                      Capital = {tableCapital.toLocaleString("sv-SE")} SEK, Tax
+                      Capital = {formatSEK(tableCapital)}, Tax
                       year {tableTaxYear} (skattefritt grundavdrag:{" "}
-                      {taxFreeLevel.toLocaleString("sv-SE")} SEK),
+                      {formatSEK(taxFreeLevel)}),
                       schablonrantan: {schablonPct}%.
                     </p>
                     <p>
                       <strong>ISK / KF:</strong> Taxable ={" "}
                       {tableCapital.toLocaleString("sv-SE")} -{" "}
                       {taxFreeLevel.toLocaleString("sv-SE")} ={" "}
-                      {taxableCapital.toLocaleString("sv-SE")} SEK.
+                      {formatSEK(taxableCapital)}.
                       Schablonintakt (imputed income) ={" "}
                       {taxableCapital.toLocaleString("sv-SE")} x {schablonPct}%
-                      = {imputedIncome.toLocaleString("sv-SE")} SEK. Tax ={" "}
+                      = {formatSEK(imputedIncome)}. Tax ={" "}
                       {imputedIncome.toLocaleString("sv-SE")} x 30% ={" "}
-                      <strong>{iskTax.toLocaleString("sv-SE")} SEK</strong>{" "}
+                      <strong>{formatSEK(iskTax)}</strong>{" "}
                       (same every row).
                     </p>
                     <p>
                       <strong>AF at {maxReturnPct}%:</strong> Gain ={" "}
                       {tableCapital.toLocaleString("sv-SE")} x {maxReturnPct}% ={" "}
-                      {gainAtMax.toLocaleString("sv-SE")} SEK. Tax = 30% x{" "}
+                      {formatSEK(gainAtMax)}. Tax = 30% x{" "}
                       {gainAtMax.toLocaleString("sv-SE")} ={" "}
-                      <strong>{afTaxAtMax.toLocaleString("sv-SE")} SEK</strong>.
+                      <strong>{formatSEK(afTaxAtMax)}</strong>.
                     </p>
                     <p>
                       <strong>Savings:</strong> For each row: highest tax -

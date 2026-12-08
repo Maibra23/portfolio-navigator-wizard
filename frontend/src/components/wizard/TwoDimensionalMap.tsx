@@ -27,6 +27,8 @@ interface TwoDimensionalMapProps {
   mptScore: number;
   prospectScore: number;
   isGamifiedPath?: boolean;
+  /** Render only the chart (no explanation card) */
+  chartOnly?: boolean;
   className?: string;
 }
 
@@ -61,10 +63,10 @@ export const QUADRANT_EXPLANATIONS = {
 
 // Quadrant colors (subtle tints)
 const QUADRANT_COLORS = {
-  "high-high": "rgba(34, 197, 94, 0.15)", // green tint
-  "low-high": "rgba(234, 179, 8, 0.15)", // yellow tint
-  "high-low": "rgba(59, 130, 246, 0.15)", // blue tint
-  "low-low": "rgba(107, 114, 128, 0.15)", // gray tint
+  "high-high": "hsl(var(--risk-3) / 0.1)",
+  "low-high": "hsl(var(--warning) / 0.1)",
+  "high-low": "hsl(var(--info) / 0.1)",
+  "low-low": "hsl(var(--muted-foreground) / 0.08)",
 } as const;
 
 type QuadrantKey = keyof typeof QUADRANT_EXPLANATIONS;
@@ -135,44 +137,44 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
               x2={100}
               y1={50}
               y2={100}
-              fill="rgba(16, 185, 129, 0.35)"
+              fill="hsl(var(--risk-3) / 0.25)"
             />
             <ReferenceArea
               x1={0}
               x2={50}
               y1={50}
               y2={100}
-              fill="rgba(245, 158, 11, 0.35)"
+              fill="hsl(var(--warning) / 0.25)"
             />
             <ReferenceArea
               x1={50}
               x2={100}
               y1={0}
               y2={50}
-              fill="rgba(59, 130, 246, 0.35)"
+              fill="hsl(var(--info) / 0.25)"
             />
             <ReferenceArea
               x1={0}
               x2={50}
               y1={0}
               y2={50}
-              fill="rgba(156, 163, 175, 0.35)"
+              fill="hsl(var(--muted-foreground) / 0.2)"
             />
             <ReferenceLine
               x={50}
-              stroke="#6b7280"
+              stroke="hsl(var(--chart-axis))"
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
             <ReferenceLine
               y={50}
-              stroke="#6b7280"
+              stroke="hsl(var(--chart-axis))"
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
             <Scatter
               data={userPoint}
-              fill="#1e40af"
+              fill="hsl(var(--primary))"
               shape={(props) => {
                 const { cx, cy } = props;
                 return (
@@ -181,14 +183,14 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
                       cx={cx}
                       cy={cy}
                       r={14}
-                      fill="rgba(30, 64, 175, 0.15)"
+                      fill="hsl(var(--primary) / 0.15)"
                     />
                     <circle
                       cx={cx}
                       cy={cy}
                       r={8}
-                      fill="#1e40af"
-                      stroke="#fff"
+                      fill="hsl(var(--primary))"
+                      stroke="hsl(var(--card))"
                       strokeWidth={2.5}
                     />
                   </g>
@@ -243,12 +245,12 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
               backgroundColor: QUADRANT_COLORS[quadrant],
               borderColor:
                 quadrant === "high-high"
-                  ? "#10b981"
+                  ? "hsl(var(--risk-3))"
                   : quadrant === "low-high"
-                    ? "#eab308"
+                    ? "hsl(var(--warning))"
                     : quadrant === "high-low"
-                      ? "#3b82f6"
-                      : "#9ca3af",
+                      ? "hsl(var(--info))"
+                      : "hsl(var(--muted-foreground) / 0.5)",
             }}
           >
             <div className="font-bold text-foreground">{explanation.title}</div>

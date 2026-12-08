@@ -1,4 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
+import { Link } from "react-router-dom";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
 import { StepHeaderIcon } from "@/components/wizard/StepHeaderIcon";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import {
   Target,
   Calculator,
   Flame,
+  Receipt,
   TrendingUp,
   RotateCcw,
   PlayCircle,
@@ -72,6 +74,12 @@ export const WelcomeStep = ({
       description:
         "Test your portfolio against historical crises and market scenarios",
     },
+    {
+      icon: Receipt,
+      title: "Finalize, Tax & Export",
+      description:
+        "Compare ISK, KF and AF taxation, see costs and export a PDF or CSV report",
+    },
   ];
 
   return (
@@ -120,27 +128,31 @@ export const WelcomeStep = ({
             </Alert>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
+          <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
             {features.map((feature, index) => {
               const Icon = feature.icon;
+              const isLast = index === features.length - 1;
               return (
-                <div
-                  key={index}
-                  className="flex flex-col items-center text-center p-3 rounded-lg bg-muted hover:bg-muted/80 hover:border-primary/30 border border-transparent transition-all duration-200"
+                <li
+                  key={feature.title}
+                  className={`flex items-start gap-3 p-3 rounded-lg border border-border bg-card transition-colors hover:border-primary/30 ${isLast ? "sm:col-span-2" : ""}`}
                 >
-                  <div className="w-9 h-9 bg-muted rounded-full flex items-center justify-center mb-2 border border-border">
-                    <Icon className="h-4 w-4 text-primary" />
+                  <div className="w-9 h-9 shrink-0 rounded-md bg-primary/10 flex items-center justify-center">
+                    <Icon className="h-4 w-4 text-primary" aria-hidden />
                   </div>
-                  <h3 className="font-semibold text-sm md:text-base mb-1">
-                    {feature.title}
-                  </h3>
-                  <p className="text-xs md:text-sm text-muted-foreground">
-                    {feature.description}
-                  </p>
-                </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm md:text-base">
+                      <span className="tabular mr-1.5 text-muted-foreground">{index + 1}.</span>
+                      {feature.title}
+                    </h3>
+                    <p className="text-xs md:text-sm text-muted-foreground mt-0.5">
+                      {feature.description}
+                    </p>
+                  </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
 
           <div className="bg-muted rounded-lg p-4 mb-4 border border-border">
             <h3 className="font-semibold text-foreground text-base md:text-lg mb-1.5">
@@ -173,7 +185,7 @@ export const WelcomeStep = ({
             <ul className="space-y-1.5 text-sm md:text-base text-muted-foreground">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" aria-hidden />
-                How much you want to invest (minimum 1,000 SEK)
+                How much you want to invest (minimum 1 000 SEK)
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" aria-hidden />
@@ -199,6 +211,12 @@ export const WelcomeStep = ({
             </Button>
             <p className="text-xs md:text-sm text-muted-foreground mt-2">
               This process takes about 10-15 minutes to complete
+            </p>
+            <p className="text-xs md:text-sm text-muted-foreground mt-1">
+              New to the terms?{" "}
+              <Link to="/glossary" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
+                Browse the finance glossary
+              </Link>
             </p>
           </div>
         </CardContent>
