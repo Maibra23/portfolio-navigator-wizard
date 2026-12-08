@@ -36,7 +36,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useTheme } from "@/hooks/useTheme";
-import { getChartTheme, getVisualizationPalette } from "@/utils/chartThemes";
+import { getChartTheme } from "@/utils/chartThemes";
+import { projection } from "@/lib/seriesColors";
 import { getRechartsTooltipProps } from "@/utils/rechartsTooltipConfig";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { DataSourceAttribution } from "./DataSourceAttribution";
@@ -124,10 +125,9 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
 }) => {
   const { theme } = useTheme();
   const chartTheme = getChartTheme(theme);
-  const palette = getVisualizationPalette(theme);
-  const optimisticColor = palette[0];
-  const medianColor = palette[2];
-  const pessimisticColor = palette[1];
+  const optimisticColor = projection.optimistic;
+  const medianColor = projection.realistic;
+  const pessimisticColor = projection.pessimistic;
   const [data, setData] = useState<ProjectionDataPoint[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

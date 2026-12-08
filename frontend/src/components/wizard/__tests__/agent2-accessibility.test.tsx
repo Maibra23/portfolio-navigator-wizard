@@ -73,7 +73,7 @@ describe('Agent 2 Accessibility', () => {
           flags={{
             loss_sensitivity_warning: true,
             response_pattern_warning: false,
-            high_uncertainty: false,
+            high_uncertainty: false, extreme_profile_confirmation: false,
           }}
         />
       );
@@ -86,7 +86,7 @@ describe('Agent 2 Accessibility', () => {
           flags={{
             loss_sensitivity_warning: true,
             response_pattern_warning: false,
-            high_uncertainty: false,
+            high_uncertainty: false, extreme_profile_confirmation: false,
           }}
         />
       );

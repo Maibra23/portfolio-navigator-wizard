@@ -7,7 +7,7 @@ import { FLAG_MESSAGES } from '../safeguards';
 const noFlags = {
   loss_sensitivity_warning: false,
   response_pattern_warning: false,
-  high_uncertainty: false,
+  high_uncertainty: false, extreme_profile_confirmation: false,
 };
 
 describe('FlagAlerts', () => {
@@ -57,7 +57,7 @@ describe('FlagAlerts', () => {
   it('renders high_uncertainty alert with info message', () => {
     render(
       <FlagAlerts
-        flags={{ ...noFlags, high_uncertainty: true }}
+        flags={{ ...noFlags, high_uncertainty: true, extreme_profile_confirmation: false }}
       />
     );
     expect(screen.getByText('High Uncertainty')).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe('FlagAlerts', () => {
         flags={{
           loss_sensitivity_warning: true,
           response_pattern_warning: true,
-          high_uncertainty: true,
+          high_uncertainty: true, extreme_profile_confirmation: false,
         }}
         flagMessages={custom}
       />
@@ -104,7 +104,7 @@ describe('FlagAlerts', () => {
         flags={{
           loss_sensitivity_warning: true,
           response_pattern_warning: true,
-          high_uncertainty: true,
+          high_uncertainty: true, extreme_profile_confirmation: false,
         }}
       />
     );

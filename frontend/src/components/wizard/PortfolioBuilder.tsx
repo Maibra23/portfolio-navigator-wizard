@@ -819,33 +819,33 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-4 gap-3">
-                <div className="text-center p-3 rounded-lg bg-primary/10 border border-primary/20">
-                  <div className="text-lg font-bold text-primary">
+                <div className="text-center p-3 rounded-lg bg-card border border-border">
+                  <div className="text-lg font-bold tabular text-foreground">
                     {(portfolioMetrics.expectedReturn * 100).toFixed(1)}%
                   </div>
-                  <div className="text-xs text-primary/80">
+                  <div className="text-xs text-muted-foreground">
                     Expected Return
                   </div>
                 </div>
-                <div className="text-center p-3 rounded-lg bg-muted border border-border">
+                <div className="text-center p-3 rounded-lg bg-card border border-border">
                   <div className="text-lg font-bold text-muted-foreground">
                     {(portfolioMetrics.risk * 100).toFixed(1)}%
                   </div>
                   <div className="text-xs text-muted-foreground">Risk</div>
                 </div>
-                <div className="text-center p-3 rounded-lg bg-primary/10 border border-primary/20">
-                  <div className="text-lg font-bold text-primary">
+                <div className="text-center p-3 rounded-lg bg-card border border-border">
+                  <div className="text-lg font-bold tabular text-foreground">
                     {portfolioMetrics.diversificationScore.toFixed(0)}%
                   </div>
-                  <div className="text-xs text-primary/80">
+                  <div className="text-xs text-muted-foreground">
                     Diversification
                   </div>
                 </div>
-                <div className="text-center p-3 rounded-lg bg-primary/10 border border-primary/20">
-                  <div className="text-lg font-bold text-primary">
+                <div className="text-center p-3 rounded-lg bg-card border border-border">
+                  <div className="text-lg font-bold tabular text-foreground">
                     {portfolioMetrics.sharpeRatio.toFixed(2)}
                   </div>
-                  <div className="text-xs text-primary/80">Sharpe Ratio</div>
+                  <div className="text-xs text-muted-foreground">Sharpe Ratio</div>
                 </div>
               </div>
             )}

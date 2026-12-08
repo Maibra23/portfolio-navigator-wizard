@@ -46,7 +46,8 @@ import {
   AreaChart,
   Area,
 } from "recharts";
-import type { TooltipProps, ValueType, NameType } from "recharts";
+import type { TooltipProps } from "recharts";
+import type { ValueType, NameType } from "recharts/types/component/DefaultTooltipContent";
 import { API_ENDPOINTS } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { StickyNav } from "@/components/ui/sticky-nav";
@@ -169,7 +170,14 @@ interface EfficientFrontierPoint {
   risk: number;
   return: number;
   weights: number[];
-  type: "current" | "optimized" | "frontier" | "random";
+  type:
+    | "current"
+    | "optimized"
+    | "frontier"
+    | "random"
+    | "inefficient_frontier"
+    | "weights_optimized"
+    | "market_optimized";
   sharpe_ratio?: number;
 }
 
@@ -4129,7 +4137,7 @@ export const PortfolioOptimization = ({
                               className="text-sm font-medium"
                               style={{ color: "hsl(var(--info))" }}
                             >
-                              Optimized for {getRiskProfileDisplay(riskProfile)}{" "}
+                              Optimized for {getRiskProfileDisplay()}{" "}
                               investors
                             </span>
                           </div>
@@ -6809,7 +6817,7 @@ export const PortfolioOptimization = ({
                 <Info className="h-3 w-3 text-muted-foreground cursor-help" aria-label={`About ${factor.name}`} />
               </TooltipTrigger>
               <TooltipContent side="top" className="max-w-xs">
-                {factor.tooltip || factor.description}
+                {(factor as { tooltip?: string }).tooltip || factor.description}
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -8136,7 +8144,7 @@ export const PortfolioOptimization = ({
                     {/* Risk Profile Specific Pre-recommendations */}
                     <div className="bg-muted rounded-lg p-6 border border-border">
                       <h4 className="font-medium text-info mb-3">
-                        General Tips for {getRiskProfileDisplay(riskProfile)}{" "}
+                        General Tips for {getRiskProfileDisplay()}{" "}
                         Investors
                       </h4>
                       <div className="text-sm text-info space-y-2">

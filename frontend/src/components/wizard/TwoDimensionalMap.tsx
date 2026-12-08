@@ -27,6 +27,8 @@ interface TwoDimensionalMapProps {
   mptScore: number;
   prospectScore: number;
   isGamifiedPath?: boolean;
+  /** Render only the chart (no explanation card) */
+  chartOnly?: boolean;
   className?: string;
 }
 
@@ -135,28 +137,28 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
               x2={100}
               y1={50}
               y2={100}
-              fill="rgba(16, 185, 129, 0.35)"
+              fill="hsl(var(--risk-3) / 0.25)"
             />
             <ReferenceArea
               x1={0}
               x2={50}
               y1={50}
               y2={100}
-              fill="rgba(245, 158, 11, 0.35)"
+              fill="hsl(var(--warning) / 0.25)"
             />
             <ReferenceArea
               x1={50}
               x2={100}
               y1={0}
               y2={50}
-              fill="rgba(59, 130, 246, 0.35)"
+              fill="hsl(var(--info) / 0.25)"
             />
             <ReferenceArea
               x1={0}
               x2={50}
               y1={0}
               y2={50}
-              fill="rgba(156, 163, 175, 0.35)"
+              fill="hsl(var(--muted-foreground) / 0.2)"
             />
             <ReferenceLine
               x={50}
@@ -181,7 +183,7 @@ export const TwoDimensionalMap: React.FC<TwoDimensionalMapProps> = ({
                       cx={cx}
                       cy={cy}
                       r={14}
-                      fill="rgba(30, 64, 175, 0.15)"
+                      fill="hsl(var(--primary) / 0.15)"
                     />
                     <circle
                       cx={cx}

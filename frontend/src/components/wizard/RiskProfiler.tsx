@@ -1883,7 +1883,7 @@ export const RiskProfiler = ({
 
     // Get first question
     const firstQuestion = selector.getNextQuestion();
-    setCurrentQuestion(firstQuestion);
+    setCurrentQuestion(firstQuestion as Question);
 
     setStep("questions");
   };
@@ -1914,7 +1914,7 @@ export const RiskProfiler = ({
         setShowFeedback(false);
         const nextQuestion = questionSelector.getNextQuestion();
         if (nextQuestion) {
-          setCurrentQuestion(nextQuestion);
+          setCurrentQuestion(nextQuestion as Question);
           const selectedQuestions = questionSelector.getSelectedQuestions();
           setStorylineProgress(
             (selectedQuestions.length /
@@ -1936,7 +1936,7 @@ export const RiskProfiler = ({
 
       const nextQuestion = questionSelector.getNextQuestion();
       if (nextQuestion) {
-        setCurrentQuestion(nextQuestion);
+        setCurrentQuestion(nextQuestion as Question);
       } else {
         calculateRiskProfile();
       }
@@ -2044,7 +2044,7 @@ export const RiskProfiler = ({
     });
 
     setResult(scoringResult);
-    onProfileUpdate(scoringResult.risk_category, scoringResult);
+    onProfileUpdate(scoringResult.risk_category as RiskProfile, scoringResult);
     setStep("result");
   };
 
