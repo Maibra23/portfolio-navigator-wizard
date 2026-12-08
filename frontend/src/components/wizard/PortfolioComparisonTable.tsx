@@ -273,7 +273,7 @@ export const PortfolioComparisonTable: React.FC<
                     </span>
                     {tripleOptimizationResults.comparison?.weights_vs_current && (
                       <span
-                        className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.risk_difference <= 0 ? "text-gain" : "text-loss"}`}
+                        className="ml-1 text-xs tabular text-muted-foreground"
                       >
                         (
                         {tripleOptimizationResults.comparison.weights_vs_current
@@ -306,7 +306,7 @@ export const PortfolioComparisonTable: React.FC<
                     {tripleOptimizationResults.comparison
                       ?.market_vs_current && (
                       <span
-                        className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.risk_difference <= 0 ? "text-gain" : "text-loss"}`}
+                        className="ml-1 text-xs tabular text-muted-foreground"
                       >
                         (
                         {tripleOptimizationResults.comparison
@@ -660,7 +660,7 @@ export const PortfolioComparisonTable: React.FC<
               selectedPortfolio === "current" ? "default" : "outline"
             }
             onClick={() => onPortfolioSelect("current")}
-            className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-loss hover:bg-loss text-loss-foreground border-loss" : "border-border bg-card"}`}
+            className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-series-current hover:bg-series-current/90 text-background border-series-current" : "border-border bg-card"}`}
           >
             {selectedPortfolio === "current"
               ? "Selected"
@@ -671,7 +671,7 @@ export const PortfolioComparisonTable: React.FC<
               selectedPortfolio === "weights" ? "default" : "outline"
             }
             onClick={() => onPortfolioSelect("weights")}
-            className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-primary hover:bg-primary text-primary-foreground border-primary" : "border-border bg-card"}`}
+            className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-series-weights hover:bg-series-weights/90 text-background border-series-weights" : "border-border bg-card"}`}
           >
             {selectedPortfolio === "weights"
               ? "Selected"
@@ -684,7 +684,7 @@ export const PortfolioComparisonTable: React.FC<
                 selectedPortfolio === "market" ? "default" : "outline"
               }
               onClick={() => onPortfolioSelect("market")}
-              className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-gain hover:bg-gain text-gain-foreground border-gain" : "border-border bg-card"}`}
+              className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-series-market hover:bg-series-market/90 text-background border-series-market" : "border-border bg-card"}`}
             >
               {selectedPortfolio === "market"
                 ? "Selected"

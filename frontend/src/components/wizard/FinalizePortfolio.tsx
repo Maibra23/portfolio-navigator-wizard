@@ -1308,27 +1308,27 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
                   {displayMetrics && (
                     <div className="grid grid-cols-3 gap-3 pt-3 border-t border-border/50">
-                      <div className="text-center p-3 bg-muted/50 dark:bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xl font-bold text-gain">
+                      <div className="text-center p-3 bg-card rounded-lg border border-border">
+                        <div className={`text-xl font-bold tabular ${displayMetrics.expectedReturn >= 0 ? "text-gain" : "text-loss"}`}>
                           {formatPercent(displayMetrics.expectedReturn)}
                         </div>
-                        <div className="text-xs text-gain mt-0.5">
+                        <div className="text-xs text-muted-foreground mt-0.5">
                           Expected Return
                         </div>
                       </div>
-                      <div className="text-center p-3 bg-muted/50 dark:bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xl font-bold text-warning">
+                      <div className="text-center p-3 bg-card rounded-lg border border-border">
+                        <div className="text-xl font-bold tabular text-foreground">
                           {formatPercent(displayMetrics.risk)}
                         </div>
-                        <div className="text-xs text-warning mt-0.5">
+                        <div className="text-xs text-muted-foreground mt-0.5">
                           Risk Level
                         </div>
                       </div>
-                      <div className="text-center p-3 bg-muted/50 dark:bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xl font-bold text-series-market">
+                      <div className="text-center p-3 bg-card rounded-lg border border-border">
+                        <div className="text-xl font-bold tabular text-foreground">
                           {formatPercent(displayMetrics.diversificationScore)}
                         </div>
-                        <div className="text-xs text-series-market mt-0.5">
+                        <div className="text-xs text-muted-foreground mt-0.5">
                           Diversification
                         </div>
                       </div>
