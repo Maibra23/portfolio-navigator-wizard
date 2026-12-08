@@ -1,3 +1,4 @@
+import re
 from fastapi import APIRouter, HTTPException, Query, Depends, BackgroundTasks, Body, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ from utils.swedish_tax_calculator import SwedishTaxCalculator
 from utils.transaction_cost_calculator import AvanzaCourtageCalculator
 from utils.pdf_report_generator import PDFReportGenerator
 from utils.csv_export_generator import CSVExportGenerator
+from utils.report_model import build_report_model
 from utils.shareable_link_generator import ShareableLinkGenerator
 from utils.five_year_projection import run_five_year_projection
 from utils.redis_ttl_monitor import RedisTTLMonitor
@@ -9874,6 +9876,12 @@ class TransactionCostResponse(BaseModel):
     annualRebalancingCost: float
     totalFirstYearCost: float
     costOptimization: Dict[str, Any]
+    # Breakdown: courtage vs currency-exchange fee (foreign listings)
+    setupCourtage: float = 0.0
+    setupFxFee: float = 0.0
+    annualRebalancingFxFee: float = 0.0
+    fxFeeRate: float = 0.0
+    rebalanceTurnover: float = 0.0
 
 @export_router.post("/transaction-costs/estimate", response_model=TransactionCostResponse)
 async def estimate_transaction_costs(request: TransactionCostRequest):
@@ -9928,7 +9936,12 @@ async def estimate_transaction_costs(request: TransactionCostRequest):
             setupBreakdown=setup_data["breakdown"],
             annualRebalancingCost=rebalancing_data["annual_cost"],
             totalFirstYearCost=setup_data["total_setup_cost"] + rebalancing_data["annual_cost"],
-            costOptimization=optimization
+            costOptimization=optimization,
+            setupCourtage=setup_data.get("total_courtage", setup_data["total_setup_cost"]),
+            setupFxFee=setup_data.get("total_fx_fee", 0.0),
+            annualRebalancingFxFee=rebalancing_data.get("annual_fx_fee", 0.0),
+            fxFeeRate=courtage_calculator.FX_FEE_RATE,
+            rebalanceTurnover=courtage_calculator.REBALANCE_TURNOVER,
         )
     
     except ValueError as e:
@@ -9966,6 +9979,11 @@ class FiveYearProjectionResponse(BaseModel):
     mode: str = "deterministic"
     shock_scenario: Optional[str] = None
     statistics: Optional[Dict[str, float]] = None
+    # Reproducibility and assumptions (the export reuses this response)
+    seed: Optional[int] = None
+    setup_cost: Optional[float] = None
+    af_value_basis: Optional[str] = None
+    parameters: Optional[Dict[str, Any]] = None
 
 
 @export_router.post("/projection/five-year", response_model=FiveYearProjectionResponse)
@@ -10004,6 +10022,10 @@ async def projection_five_year(request: FiveYearProjectionRequest):
             mode=result.get("mode", "deterministic"),
             shock_scenario=result.get("shock_scenario"),
             statistics=result.get("statistics"),
+            seed=result.get("seed"),
+            setup_cost=result.get("setup_cost"),
+            af_value_basis=result.get("af_value_basis"),
+            parameters=result.get("parameters"),
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -10439,7 +10461,7 @@ class PDFExportRequest(BaseModel):
     portfolioName: Optional[str] = None
     includeSections: Dict[str, bool] = {}
     optimizationResults: Optional[Dict[str, Any]] = None
-    projectionMetrics: Optional[Dict[str, Any]] = None  # weights, expectedReturn, risk for 5-year projection (recommended portfolio)
+    projectionMetrics: Optional[Dict[str, Any]] = None  # weights, expectedReturn, risk of the selected portfolio
     taxData: Optional[Dict[str, Any]] = None
     costData: Optional[Dict[str, Any]] = None
     stressTestResults: Optional[Dict[str, Any]] = None
@@ -10448,461 +10470,150 @@ class PDFExportRequest(BaseModel):
     taxYear: Optional[int] = None
     courtageClass: Optional[str] = None
     metrics: Optional[Dict[str, Any]] = None
-    # New enhanced fields
     taxComparison: Optional[List[Dict[str, Any]]] = None
     taxFreeData: Optional[Dict[str, Any]] = None
     recommendations: Optional[List[str]] = None
     educationalSummary: Optional[Dict[str, Any]] = None
+    # Report consistency: the portfolio the user selected, their risk profile, and the projection the app showed
+    selectedPortfolio: Optional[str] = None  # "current" | "weights" | "market"
+    riskProfile: Optional[str] = None
+    projection: Optional[Dict[str, Any]] = None
+    projectionSettings: Optional[Dict[str, Any]] = None  # {shockScenario, shockLabel}
 
-@export_router.post("/export/pdf")
-@limiter.limit(RateLimits.EXPORT)
-async def export_pdf(request: Request, body: PDFExportRequest):
-    """
-    Generate PDF report
-    
-    Request:
-    {
-        "portfolio": {...} or [ {...}, ... ],
-        "includeSections": {
-            "optimization": bool,
-            "stressTest": bool,
-            "goals": bool,
-            "rebalancing": bool
-        },
-        "taxData": {...},
-        "costData": {...},
-        "stressTestResults": {...} (optional),
-        "portfolioValue": float,
-        "accountType": str,
-        "taxYear": int,
-        "metrics": {...}
-    }
-    
-    Response:
-    - Returns PDF file as binary response
-    - Content-Type: application/pdf
-    """
-    try:
-        portfolio_list = _normalize_export_portfolio(body.portfolio)
-        portfolio_list = _enrich_export_portfolio_sectors(portfolio_list)
 
-        stress_test_results = body.stressTestResults
-        # Run stress test on the fly when user did not run the stress step, so graph is always in PDF
-        if (stress_test_results is None or not (stress_test_results.get('scenarios'))) and len(portfolio_list) >= 2:
-            on_the_fly = _run_stress_test_for_export(portfolio_list)
-            if on_the_fly:
-                stress_test_results = on_the_fly
-                logger.info("PDF Export: Ran stress test on the fly for drawdown chart")
+class CSVExportRequest(PDFExportRequest):
+    # Kept for API compatibility; the package always contains every file
+    includeFiles: List[str] = ["holdings", "tax", "costs", "metrics", "stressTest", "optimization", "projection"]
 
-        # Ensure both stress test scenarios (COVID-19 and 2008 Crisis) when user ran only one interactively
-        if stress_test_results and body.includeSections.get('stressTest', False):
-            scenarios = stress_test_results.get('scenarios', {})
-            required_scenarios = {'covid19', '2008_crisis'}
-            present_scenarios = set(scenarios.keys())
-            missing_scenarios = required_scenarios - present_scenarios
-
-            if missing_scenarios and portfolio_list:
-                try:
-                    tickers = [h.get('ticker', h.get('symbol', '')) for h in portfolio_list if h.get('ticker') or h.get('symbol')]
-                    weights = {h.get('ticker', h.get('symbol', '')): h.get('allocation', h.get('weight', 0)) for h in portfolio_list if h.get('ticker') or h.get('symbol')}
-                    total_weight = sum(weights.values())
-                    if total_weight > 0 and abs(total_weight - 1.0) > 0.01:
-                        weights = {t: w / total_weight for t, w in weights.items()}
-
-                    if len(tickers) >= 2 and total_weight > 0:
-                        analyzer = StressTestAnalyzer()
-                        logger.info("PDF Export: Fetching missing stress test scenarios: %s", missing_scenarios)
-                        for scenario in missing_scenarios:
-                            try:
-                                if scenario == 'covid19':
-                                    result = analyzer.analyze_covid19_scenario(tickers, weights)
-                                    scenarios['covid19'] = result
-                                elif scenario == '2008_crisis':
-                                    result = analyzer.analyze_2008_crisis_scenario(tickers, weights)
-                                    scenarios['2008_crisis'] = result
-                            except Exception as scenario_err:
-                                logger.warning("Could not fetch %s for PDF: %s", scenario, scenario_err)
-                        stress_test_results = {**stress_test_results, 'scenarios': scenarios}
-                except Exception as stress_err:
-                    logger.warning("Could not enrich stress test data for PDF: %s", stress_err)
-
-        include_sections = dict(body.includeSections)
-        if stress_test_results is not None:
-            include_sections['stressTest'] = True
-
-        # Prepare data for PDF generation
-        pdf_data = {
-            "portfolio": portfolio_list,
-            "portfolioName": body.portfolioName or "Investment Portfolio",
-            "includeSections": include_sections,
-            "optimizationResults": body.optimizationResults,
-            "projectionMetrics": body.projectionMetrics,
-            "taxData": body.taxData or {},
-            "costData": body.costData or {},
-            "stressTestResults": stress_test_results,
-            "portfolioValue": body.portfolioValue or 0.0,
-            "accountType": body.accountType,
-            "taxYear": body.taxYear or datetime.now().year,
-            "courtageClass": body.courtageClass,
-            "metrics": body.metrics or {},
-            # Enhanced data
-            "taxComparison": body.taxComparison,
-            "taxFreeData": body.taxFreeData,
-            "recommendations": body.recommendations,
-            "educationalSummary": body.educationalSummary
-        }
-
-        # Generate PDF
-        pdf_bytes = pdf_generator.generate_portfolio_report(pdf_data)
-        
-        # Return PDF as binary response
-        return Response(
-            content=pdf_bytes,
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": f"attachment; filename=portfolio_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-            }
-        )
-    
-    except Exception as e:
-        logger.error(f"Error generating PDF: {e}")
-        raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to generate PDF"))
-
-# Pydantic models for CSV export (same content as PDF for parity)
-class CSVExportRequest(BaseModel):
-    portfolio: Union[List[Dict[str, Any]], Dict[str, Any]]
-    portfolioName: Optional[str] = None
-    taxData: Optional[Dict[str, Any]] = None
-    costData: Optional[Dict[str, Any]] = None
-    stressTestResults: Optional[Dict[str, Any]] = None
-    metrics: Optional[Dict[str, Any]] = None
-    optimizationResults: Optional[Dict[str, Any]] = None
-    projectionMetrics: Optional[Dict[str, Any]] = None
-    portfolioValue: Optional[float] = None
-    accountType: Optional[str] = None
-    taxYear: Optional[int] = None
-    courtageClass: Optional[str] = None
-    # New enhanced fields
-    taxComparison: Optional[List[Dict[str, Any]]] = None
-    taxFreeData: Optional[Dict[str, Any]] = None
-    recommendations: Optional[List[str]] = None
-    educationalSummary: Optional[Dict[str, Any]] = None
-    includeFiles: List[str] = ["holdings", "tax", "costs", "metrics", "stressTest", "optimization", "projection", "taxComparison", "recommendations"]
 
 class CSVExportResponse(BaseModel):
     files: List[Dict[str, Any]]
     zipFile: Optional[str] = None  # base64 encoded zip if multiple files
 
+
+def _report_positions(body: PDFExportRequest) -> List[Dict[str, Any]]:
+    """Positions of the portfolio the report is about: the selected optimized portfolio when chosen."""
+    positions = _normalize_export_portfolio(body.portfolio)
+    selected = (body.selectedPortfolio or "current").lower()
+    opt = body.optimizationResults or {}
+    if selected in ("weights", "market"):
+        node = (opt.get(f"{selected}_optimized_portfolio") or {}).get("optimized_portfolio") or {}
+        weights = node.get("weights") or (body.projectionMetrics or {}).get("weights") or {}
+        if weights:
+            known = {p.get("ticker"): p for p in positions}
+            positions = [
+                {**known.get(t, {}), "ticker": t, "symbol": t, "allocation": float(w) / 100.0 if float(w) > 1 else float(w)}
+                for t, w in weights.items() if w and float(w) > 0
+            ]
+    return positions
+
+
+def _enrich_report_holdings(positions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Add company name, sector, latest price date and number of monthly data points from the price cache."""
+    positions = _enrich_export_portfolio_sectors(positions)
+    out = []
+    for p in positions:
+        q = dict(p)
+        ticker = (q.get("ticker") or q.get("symbol") or "").strip()
+        try:
+            info = _rds.get_ticker_info(ticker) if ticker else None
+        except Exception:
+            info = None
+        if isinstance(info, dict):
+            if not q.get("name") or q.get("name") == ticker:
+                q["name"] = info.get("company_name") or q.get("name") or ticker
+            if not q.get("sector") or str(q.get("sector")).lower() == "unknown":
+                q["sector"] = info.get("sector") or q.get("sector")
+            q["last_updated"] = info.get("last_updated")
+            q["data_points"] = info.get("data_points")
+        out.append(q)
+    return out
+
+
+def _report_stress(body: PDFExportRequest, positions: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Stress results for exactly the report holdings (re-run when the supplied results cover other holdings)."""
+    provided = body.stressTestResults
+    report_tickers = sorted(p.get("ticker") for p in positions if p.get("ticker"))
+    provided_tickers = sorted(((provided or {}).get("portfolio_summary") or {}).get("tickers") or [])
+    usable = bool(provided and provided.get("scenarios")) and (not provided_tickers or provided_tickers == report_tickers)
+    if usable:
+        scenarios = dict(provided.get("scenarios") or {})
+        missing = {"covid19", "2008_crisis"} - set(scenarios.keys())
+        if missing:
+            extra = _run_stress_test_for_export(positions) or {}
+            for k in missing:
+                if k in (extra.get("scenarios") or {}):
+                    scenarios[k] = extra["scenarios"][k]
+        return {**provided, "scenarios": scenarios}
+    if len(positions) >= 2:
+        return _run_stress_test_for_export(positions)
+    return None
+
+
+def _build_export_model(body: PDFExportRequest) -> Dict[str, Any]:
+    positions = _enrich_report_holdings(_report_positions(body))
+    stress = _report_stress(body, positions)
+    data = {
+        "portfolio": positions,
+        "portfolioName": body.portfolioName,
+        "portfolioValue": body.portfolioValue or 0.0,
+        "accountType": body.accountType,
+        "taxYear": body.taxYear or datetime.now().year,
+        "courtageClass": body.courtageClass or (body.costData or {}).get("courtageClass"),
+        "costData": body.costData or {},
+        "metrics": body.metrics or {},
+        "optimizationResults": body.optimizationResults,
+        "projectionMetrics": body.projectionMetrics,
+        "stressTestResults": stress,
+        "selectedPortfolio": body.selectedPortfolio,
+        "riskProfile": body.riskProfile,
+        "projection": body.projection,
+        "projectionSettings": body.projectionSettings,
+    }
+    model = build_report_model(data)
+    model["__report_model__"] = True
+    return model
+
+
+def _export_filename_stem(model: Dict[str, Any]) -> str:
+    name = re.sub(r"[^A-Za-z0-9]+", "_", model["meta"]["portfolio_name"]).strip("_") or "portfolio"
+    return f"{name}_{model['meta']['date']}"
+
+
+@export_router.post("/export/pdf")
+@limiter.limit(RateLimits.EXPORT)
+async def export_pdf(request: Request, body: PDFExportRequest):
+    """Generate the PDF report (application/pdf). Numbers come from the shared report model."""
+    try:
+        model = _build_export_model(body)
+        pdf_bytes = pdf_generator.generate_portfolio_report(model)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=portfolio_report_{_export_filename_stem(model)}.pdf"},
+        )
+    except Exception as e:
+        logger.error(f"Error generating PDF: {e}")
+        raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to generate PDF"))
+
+
 @export_router.post("/export/csv", response_model=CSVExportResponse)
 @limiter.limit(RateLimits.EXPORT)
 async def export_csv(request: Request, body: CSVExportRequest):
-    """
-    Generate CSV exports
-
-    Request:
-    {
-        "portfolio": {...},
-        "taxData": {...},
-        "costData": {...},
-        "stressTestResults": {...} (optional),
-        "includeFiles": ["holdings", "tax", "costs", "metrics", "stressTest"]
-    }
-
-    Response:
-    {
-        "files": [
-            {
-                "filename": "portfolio_holdings.csv",
-                "content": "base64_encoded_csv",
-                "size": int
-            }
-        ],
-        "zipFile": "base64_encoded_zip" (if multiple files)
-    }
-    """
+    """Generate the CSV package (README, one table per file, charts) from the same model as the PDF."""
     try:
-        files = []
-        portfolio_list = _normalize_export_portfolio(body.portfolio)
-        portfolio_list = _enrich_export_portfolio_sectors(portfolio_list)
-
-        stress_test_results = body.stressTestResults
-        # Run stress test on the fly when user did not run the stress step, so stress CSV is always available
-        if (stress_test_results is None or not (stress_test_results.get('scenarios'))) and len(portfolio_list) >= 2:
-            on_the_fly = _run_stress_test_for_export(portfolio_list)
-            if on_the_fly:
-                stress_test_results = on_the_fly
-                logger.info("CSV Export: Ran stress test on the fly for stress_test_results.csv")
-
-        # Ensure both stress test scenarios when user ran only one interactively
-        if stress_test_results and "stressTest" in body.includeFiles:
-            scenarios = stress_test_results.get('scenarios', {})
-            required_scenarios = {'covid19', '2008_crisis'}
-            present_scenarios = set(scenarios.keys())
-            missing_scenarios = required_scenarios - present_scenarios
-
-            if missing_scenarios and portfolio_list:
-                try:
-                    tickers = [h.get('ticker', h.get('symbol', '')) for h in portfolio_list if h.get('ticker') or h.get('symbol')]
-                    weights = {h.get('ticker', h.get('symbol', '')): h.get('allocation', h.get('weight', 0)) for h in portfolio_list if h.get('ticker') or h.get('symbol')}
-                    total_weight = sum(weights.values())
-                    if total_weight > 0 and abs(total_weight - 1.0) > 0.01:
-                        weights = {t: w / total_weight for t, w in weights.items()}
-
-                    if len(tickers) >= 2 and total_weight > 0:
-                        analyzer = StressTestAnalyzer()
-                        logger.info("CSV Export: Fetching missing stress test scenarios: %s", missing_scenarios)
-                        for scenario in missing_scenarios:
-                            try:
-                                if scenario == 'covid19':
-                                    result = analyzer.analyze_covid19_scenario(tickers, weights)
-                                    scenarios['covid19'] = result
-                                elif scenario == '2008_crisis':
-                                    result = analyzer.analyze_2008_crisis_scenario(tickers, weights)
-                                    scenarios['2008_crisis'] = result
-                            except Exception as scenario_err:
-                                logger.warning("Could not fetch %s for CSV: %s", scenario, scenario_err)
-                        stress_test_results = {**stress_test_results, 'scenarios': scenarios}
-                except Exception as stress_err:
-                    logger.warning("Could not enrich stress test data for CSV: %s", stress_err)
-
-        # Executive summary (same info as PDF Section 1) - include when we have core data
-        if body.portfolioValue is not None and body.accountType and body.taxYear is not None:
-            exec_csv = csv_generator.generate_executive_summary_csv(
-                portfolio_value=float(body.portfolioValue),
-                account_type=body.accountType,
-                tax_year=int(body.taxYear),
-                metrics=body.metrics,
-                portfolio_name=body.portfolioName,
-            )
-            files.append({
-                "filename": "executive_summary.csv",
-                "content": base64.b64encode(exec_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(exec_csv.encode('utf-8')),
-            })
-
-        # Generate requested CSV files
-        if "holdings" in body.includeFiles and portfolio_list:
-            holdings_csv = csv_generator.generate_portfolio_holdings_csv(
-                portfolio_list, portfolio_value=body.portfolioValue
-            )
-            files.append({
-                "filename": "portfolio_holdings.csv",
-                "content": base64.b64encode(holdings_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(holdings_csv.encode('utf-8'))
-            })
-
-        if "tax" in body.includeFiles and body.taxData:
-            tax_csv = csv_generator.generate_tax_analysis_csv(
-                body.taxData,
-                tax_free_data=body.taxFreeData,
-            )
-            files.append({
-                "filename": "tax_analysis.csv",
-                "content": base64.b64encode(tax_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(tax_csv.encode('utf-8'))
-            })
-        
-        if "costs" in body.includeFiles and body.costData:
-            costs_csv = csv_generator.generate_transaction_costs_csv(
-                body.costData,
-                portfolio_value=body.portfolioValue,
-            )
-            files.append({
-                "filename": "transaction_costs.csv",
-                "content": base64.b64encode(costs_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(costs_csv.encode('utf-8'))
-            })
-        
-        if "metrics" in body.includeFiles and body.metrics:
-            metrics_csv = csv_generator.generate_portfolio_metrics_csv(body.metrics)
-            files.append({
-                "filename": "portfolio_metrics.csv",
-                "content": base64.b64encode(metrics_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(metrics_csv.encode('utf-8'))
-            })
-        
-        if "stressTest" in body.includeFiles and stress_test_results:
-            stress_csv = csv_generator.generate_stress_test_csv(stress_test_results)
-            files.append({
-                "filename": "stress_test_results.csv",
-                "content": base64.b64encode(stress_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(stress_csv.encode('utf-8'))
-            })
-
-        # Same content as PDF: optimization comparison, quality scores, Monte Carlo
-        if "optimization" in body.includeFiles and body.optimizationResults:
-            opt = body.optimizationResults
-            try:
-                opt_comp = csv_generator.generate_optimization_comparison_csv(opt)
-                files.append({
-                    "filename": "optimization_comparison.csv",
-                    "content": base64.b64encode(opt_comp.encode('utf-8')).decode('utf-8'),
-                    "size": len(opt_comp.encode('utf-8'))
-                })
-                qual = csv_generator.generate_quality_scores_csv(opt)
-                if qual.strip() and qual.count('\n') >= 1:
-                    files.append({
-                        "filename": "quality_scores.csv",
-                        "content": base64.b64encode(qual.encode('utf-8')).decode('utf-8'),
-                        "size": len(qual.encode('utf-8'))
-                    })
-                mc = csv_generator.generate_monte_carlo_csv(opt)
-                if mc.strip() and mc.count('\n') >= 1:
-                    files.append({
-                        "filename": "monte_carlo_summary.csv",
-                        "content": base64.b64encode(mc.encode('utf-8')).decode('utf-8'),
-                        "size": len(mc.encode('utf-8'))
-                    })
-            except Exception as e:
-                logger.warning("CSV optimization export failed: %s", e)
-
-        # Same content as PDF: 5-year projection (run same projection as PDF)
-        if "projection" in body.includeFiles and body.projectionMetrics and body.portfolioValue and body.accountType and body.taxYear:
-            proj_metrics = body.projectionMetrics
-            weights = proj_metrics.get('weights') or {}
-            if not weights and portfolio_list:
-                weights = {p.get('symbol', p.get('ticker', '')): p.get('allocation', 0) for p in portfolio_list if p.get('symbol') or p.get('ticker')}
-            exp_ret = proj_metrics.get('expectedReturn') or proj_metrics.get('expected_return') or (body.metrics or {}).get('expectedReturn') or (body.metrics or {}).get('expected_return') or 0.08
-            risk_val = proj_metrics.get('risk') or (body.metrics or {}).get('risk') or 0.15
-            cost_data = body.costData or {}
-            courtage_class = (cost_data.get('courtageClass') or cost_data.get('courtage_class') or 'medium').lower() or 'medium'
-            if courtage_class == 'fastpris':
-                courtage_class = 'fastPris'
-            try:
-                if run_five_year_projection and weights and 2025 <= (body.taxYear or 0) <= 2026:
-                    proj = run_five_year_projection(
-                        initial_capital=float(body.portfolioValue),
-                        weights={k: float(v) for k, v in weights.items() if v and k},
-                        expected_return=float(exp_ret) if exp_ret is not None else 0.08,
-                        risk=float(risk_val) if risk_val is not None else 0.15,
-                        account_type=str(body.accountType),
-                        tax_year=int(body.taxYear),
-                        courtage_class=courtage_class or 'medium',
-                        rebalancing_frequency='quarterly',
-                    )
-                    proj_csv = csv_generator.generate_five_year_projection_csv(proj)
-                    files.append({
-                        "filename": "five_year_projection.csv",
-                        "content": base64.b64encode(proj_csv.encode('utf-8')).decode('utf-8'),
-                        "size": len(proj_csv.encode('utf-8'))
-                    })
-            except Exception as e:
-                logger.warning("CSV 5-year projection export failed: %s", e)
-
-        # New enhanced CSV files
-        if "taxComparison" in body.includeFiles and body.taxComparison:
-            try:
-                tax_comp_csv = csv_generator.generate_tax_comparison_csv(
-                    body.taxComparison,
-                    body.accountType
-                )
-                files.append({
-                    "filename": "tax_comparison.csv",
-                    "content": base64.b64encode(tax_comp_csv.encode('utf-8')).decode('utf-8'),
-                    "size": len(tax_comp_csv.encode('utf-8'))
-                })
-            except Exception as e:
-                logger.warning("CSV tax comparison export failed: %s", e)
-
-        if "recommendations" in body.includeFiles and body.recommendations:
-            try:
-                rec_csv = csv_generator.generate_recommendations_csv(body.recommendations)
-                files.append({
-                    "filename": "recommendations.csv",
-                    "content": base64.b64encode(rec_csv.encode('utf-8')).decode('utf-8'),
-                    "size": len(rec_csv.encode('utf-8'))
-                })
-            except Exception as e:
-                logger.warning("CSV recommendations export failed: %s", e)
-
-        if body.educationalSummary:
-            try:
-                edu_csv = csv_generator.generate_educational_summary_csv(body.educationalSummary)
-                files.append({
-                    "filename": "educational_summary.csv",
-                    "content": base64.b64encode(edu_csv.encode('utf-8')).decode('utf-8'),
-                    "size": len(edu_csv.encode('utf-8'))
-                })
-            except Exception as e:
-                logger.warning("CSV educational summary export failed: %s", e)
-
-        # Always include methodology and glossary for user comprehension
+        model = _build_export_model(body)
+        files = csv_generator.generate_package(model)
         try:
-            methodology_csv = csv_generator.generate_methodology_csv(
-                account_type=body.accountType,
-                tax_year=body.taxYear,
-                courtage_class=body.costData.get('courtageClass') if body.costData else None
-            )
-            files.insert(0, {  # Insert at beginning so it's read first
-                "filename": "00_METHODOLOGY.csv",
-                "content": base64.b64encode(methodology_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(methodology_csv.encode('utf-8'))
-            })
+            files.extend(pdf_generator.generate_report_plots(model))
         except Exception as e:
-            logger.warning("CSV methodology export failed: %s", e)
+            logger.warning("Failed to include charts in CSV export: %s", e)
 
-        try:
-            glossary_csv = csv_generator.generate_glossary_csv()
-            files.insert(1, {  # Insert second so it's read after methodology
-                "filename": "01_GLOSSARY.csv",
-                "content": base64.b64encode(glossary_csv.encode('utf-8')).decode('utf-8'),
-                "size": len(glossary_csv.encode('utf-8'))
-            })
-        except Exception as e:
-            logger.warning("CSV glossary export failed: %s", e)
-
-        # Include visualizations in the ZIP file
-        try:
-            pdf_data = {
-                "portfolio": portfolio_list,
-                "portfolioName": body.portfolioName or "Investment Portfolio",
-                "includeSections": {
-                    "optimization": body.optimizationResults is not None,
-                    "stressTest": stress_test_results is not None,
-                    "goals": False,
-                    "rebalancing": False,
-                    "taxEducation": True,
-                    "taxComparison": body.taxComparison is not None,
-                    "recommendations": body.recommendations is not None and len(body.recommendations) > 0
-                },
-                "optimizationResults": body.optimizationResults,
-                "projectionMetrics": body.projectionMetrics,
-                "taxData": body.taxData or {},
-                "costData": body.costData or {},
-                "stressTestResults": stress_test_results,
-                "portfolioValue": body.portfolioValue or 0.0,
-                "accountType": body.accountType,
-                "taxYear": body.taxYear,
-                "courtageClass": body.courtageClass,
-                "metrics": body.metrics or {},
-                "taxComparison": body.taxComparison,
-                "taxFreeData": body.taxFreeData,
-                "recommendations": body.recommendations,
-                "educationalSummary": body.educationalSummary
-            }
-            plots = pdf_generator.generate_report_plots(pdf_data)
-            if plots:
-                files.extend(plots)
-        except Exception as e:
-            logger.warning("Failed to include plots in CSV export: %s", e)
-
-        # Create zip file if multiple files
-        zip_file_base64 = None
-        if len(files) > 1:
-            zip_buffer = BytesIO()
-            with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
-                for file_info in files:
-                    content = base64.b64decode(file_info["content"])
-                    zip_file.writestr(file_info["filename"], content)
-            
-            zip_buffer.seek(0)
-            zip_file_base64 = base64.b64encode(zip_buffer.getvalue()).decode('utf-8')
-        
-        return CSVExportResponse(
-            files=files,
-            zipFile=zip_file_base64
-        )
-    
+        zip_buffer = BytesIO()
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for f in files:
+                zf.writestr(f["filename"], base64.b64decode(f["content"]))
+        return CSVExportResponse(files=files, zipFile=base64.b64encode(zip_buffer.getvalue()).decode("utf-8"))
     except Exception as e:
         logger.error(f"Error generating CSV exports: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to generate CSV exports"))

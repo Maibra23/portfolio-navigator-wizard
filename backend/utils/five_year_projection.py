@@ -30,9 +30,13 @@ def run_five_year_projection(
     mode: Literal["deterministic", "monte_carlo"] = "monte_carlo",
     shock_scenario: Optional[str] = None,
     num_simulations: int = 5000,
+    seed: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Project portfolio value over 5 years with tax and cost drag.
+
+    The simulation is seeded from its inputs (unless a seed is given), so the app, the PDF and the
+    CSV export get identical numbers for the same portfolio and settings.
 
     Args:
         initial_capital: Starting portfolio value (SEK).
@@ -60,6 +64,9 @@ def run_five_year_projection(
             "mode": "monte_carlo" | "deterministic"
         }
     """
+    if seed is None:
+        seed = projection_seed(initial_capital, weights, expected_return, risk, account_type,
+                               tax_year, courtage_class, rebalancing_frequency, shock_scenario, num_simulations)
     if mode == "monte_carlo":
         return _run_monte_carlo_projection(
             initial_capital=initial_capital,
@@ -72,6 +79,7 @@ def run_five_year_projection(
             rebalancing_frequency=rebalancing_frequency,
             shock_scenario=shock_scenario,
             num_simulations=num_simulations,
+            seed=seed,
         )
     else:
         return _run_deterministic_projection(
@@ -86,6 +94,20 @@ def run_five_year_projection(
         )
 
 
+def projection_seed(initial_capital, weights, expected_return, risk, account_type, tax_year,
+                    courtage_class, rebalancing_frequency, shock_scenario, num_simulations) -> int:
+    """Stable 32-bit seed derived from the projection inputs (same inputs -> same numbers)."""
+    import hashlib
+    key = "|".join([
+        f"{float(initial_capital):.2f}",
+        ",".join(f"{k}:{float(v):.6f}" for k, v in sorted((weights or {}).items())),
+        f"{float(expected_return):.6f}", f"{float(risk):.6f}",
+        str(account_type).upper(), str(tax_year), str(courtage_class).lower(),
+        str(rebalancing_frequency), str(shock_scenario or ""), str(num_simulations),
+    ])
+    return int(hashlib.sha256(key.encode("utf-8")).hexdigest()[:8], 16)
+
+
 def _run_monte_carlo_projection(
     initial_capital: float,
     weights: Dict[str, float],
@@ -97,6 +119,7 @@ def _run_monte_carlo_projection(
     rebalancing_frequency: str,
     shock_scenario: Optional[str],
     num_simulations: int,
+    seed: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Run Monte Carlo projection with confidence bands."""
     try:
@@ -115,6 +138,7 @@ def _run_monte_carlo_projection(
             rebalancing_frequency=rebalancing_frequency,
             years=5,
             num_simulations=num_simulations,
+            seed=seed,
         )
 
         # Apply shock scenario if requested
@@ -173,6 +197,9 @@ def _run_monte_carlo_projection(
             "monthly_points": monthly_points,
             "probability_loss": round(probability_loss, 1),
             "probability_loss_20pct": round(probability_loss_20pct, 1),
+            "seed": seed,
+            "setup_cost": (mc_result.get('parameters') or {}).get('setup_cost', 0.0),
+            "af_value_basis": (mc_result.get('parameters') or {}).get('af_value_basis'),
             "mode": "monte_carlo",
             "shock_scenario": shock_scenario,
             "statistics": {
@@ -186,6 +213,7 @@ def _run_monte_carlo_projection(
                 "risk": risk,
                 "account_type": account_type,
                 "num_simulations": num_simulations,
+                "rebalancing_frequency": rebalancing_frequency,
             }
         }
 
@@ -238,7 +266,7 @@ def _run_deterministic_projection(
 
     def positions_from_value(total_value: float) -> List[Dict[str, Any]]:
         return [
-            {"ticker": t, "value": total_value * w, "shares": 1}
+            {"ticker": t, "value": total_value * w}
             for t, w in weights.items()
             if w > 0
         ]
@@ -252,6 +280,7 @@ def _run_deterministic_projection(
             )
             return result.get("annual_tax", 0.0)
         elif account_type.upper() == "AF":
+            return 0.0  # no tax while holding; liquidation tax applied to the reported values
             estimated_gain = value * scenario_return
             result = tax_calc.calculate_tax(
                 account_type=account_type,
@@ -269,7 +298,7 @@ def _run_deterministic_projection(
         positions = positions_from_value(value)
         try:
             rebal = cost_calc.estimate_rebalancing_cost(
-                transactions=[{"value": p["value"]} for p in positions],
+                transactions=[{"ticker": p["ticker"], "value": p["value"]} for p in positions],
                 courtage_class=courtage_class,
                 frequency=rebalancing_frequency,
             )
@@ -308,6 +337,11 @@ def _run_deterministic_projection(
         optimistic.append(round(v_opt, 2))
         base.append(round(v_base, 2))
         pessimistic.append(round(v_pess, 2))
+
+    if account_type.upper() == "AF":
+        rate = tax_calc.AF_CAPITAL_GAINS_TAX_RATE
+        liq = lambda path: [round(v - rate * max(0.0, v - initial_capital), 2) for v in path]
+        optimistic, base, pessimistic = liq(optimistic), liq(base), liq(pessimistic)
 
     return {
         "years": years,
