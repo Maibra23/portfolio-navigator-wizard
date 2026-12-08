@@ -6,6 +6,10 @@
 import { formatSEK } from "@/lib/format";
 import React, { useState } from "react";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
+import { KeyValueList } from "@/components/app/KeyValueList";
+import { DataTable } from "@/components/app/DataTable";
+import { SeriesMarker } from "@/components/app/SeriesMarker";
+import { PercentileStrip } from "@/components/app/PercentileStrip";
 import { mergeHistograms } from "@/lib/histogram";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -469,48 +473,41 @@ export const QualityScoreCard = ({
             <Info className="h-4 w-4" />
             Factor Breakdown
           </h4>
-          {factors.map((factor) => {
-            const Icon = factor.icon;
-            return (
-              <div key={factor.name} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 group relative">
-                    <Icon className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm font-medium text-muted-foreground">
-                      {factor.name}
-                    </span>
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity cursor-help" />
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-xs">
-                          {factor.description}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
-                  <span
-                    className={`text-sm font-bold ${getScoreColor(factor.score)}`}
-                  >
-                    {factor.score.toFixed(0)}/100
+          <KeyValueList
+            items={factors.map((factor) => {
+              const Icon = factor.icon;
+              return {
+                label: (
+                  <span className="flex items-center gap-2 text-foreground">
+                    <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
+                    <span className="text-sm font-medium">{factor.name}</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="h-3 w-3 text-muted-foreground cursor-help" aria-label={`About ${factor.name}`} />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">
+                {factor.description}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
                   </span>
-                </div>
-                <div className="relative h-2 bg-muted rounded-full overflow-hidden">
-                  <div
-                    className="absolute top-0 left-0 h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${factor.score}%`,
-                      backgroundColor: getScoreBarColor(factor.score),
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground italic">
-                  {factor.description}
-                </p>
-              </div>
-            );
-          })}
+                ),
+                hint: (
+                  <>
+                    <span className="mt-1.5 block h-1.5 w-full min-w-[8rem] overflow-hidden rounded-full bg-muted" aria-hidden>
+                      <span
+                        className="block h-full rounded-full transition-all duration-500"
+                        style={{ width: `${factor.score}%`, backgroundColor: getScoreBarColor(factor.score) }}
+                      />
+                    </span>
+                    <span className="mt-1 block italic">{factor.description}</span>
+                  </>
+                ),
+                value: <span className={getScoreColor(factor.score)}>{factor.score.toFixed(0)}/100</span>,
+              };
+            })}
+          />
         </div>
         {isTriple && tripleQuality.market != null && (
           <div className="pt-4 border-t border-border">
@@ -519,32 +516,32 @@ export const QualityScoreCard = ({
             </h4>
             <div className="grid grid-cols-3 gap-3">
               <div
-                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "current" ? "border-loss bg-loss/10" : "border-border"}`}
+                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "current" ? "border-series-current bg-series-current/10" : "border-border"}`}
               >
                 <div className="text-xs text-muted-foreground mb-1">
                   Current
                 </div>
-                <div className={`text-lg font-bold ${colors.negative}`}>
+                <div className={`text-lg font-bold text-series-current tabular`}>
                   {tripleQuality.current.composite_score.toFixed(0)}
                 </div>
               </div>
               <div
-                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "weights" ? "border-primary bg-primary/10" : "border-border"}`}
+                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "weights" ? "border-series-weights bg-series-weights/10" : "border-border"}`}
               >
                 <div className="text-xs text-muted-foreground mb-1">
                   Weights-Opt
                 </div>
-                <div className={`text-lg font-bold ${colors.info}`}>
+                <div className={`text-lg font-bold text-series-weights tabular`}>
                   {tripleQuality.weights.composite_score.toFixed(0)}
                 </div>
               </div>
               <div
-                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "market" ? "border-gain bg-gain/10" : "border-border"}`}
+                className={`p-3 rounded-lg border-2 ${selectedPortfolio === "market" ? "border-series-market bg-series-market/10" : "border-border"}`}
               >
                 <div className="text-xs text-muted-foreground mb-1">
                   Market-Opt
                 </div>
-                <div className={`text-lg font-bold ${colors.positive}`}>
+                <div className={`text-lg font-bold text-series-market tabular`}>
                   {tripleQuality.market.composite_score.toFixed(0)}
                 </div>
               </div>
@@ -700,149 +697,144 @@ export const MonteCarloCard = ({
             <div className="text-sm font-medium text-muted-foreground mb-2">
               Return distribution comparison (5th, 50th, 95th percentiles)
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border border-border rounded-lg">
-                <thead>
-                  <tr className="bg-muted/50">
-                    <th className="text-left p-2 font-medium border-b border-border rounded-tl-lg">
-                      Percentile
-                    </th>
-                    <th className="text-center p-2 font-medium border-b border-border text-loss">
-                      Current
-                    </th>
-                    <th className="text-center p-2 font-medium border-b border-border text-info">
-                      Weights-Opt
-                    </th>
-                    {tripleMonteCarlo.market?.percentiles != null && (
-                      <th className="text-center p-2 font-medium border-b border-border text-gain rounded-tr-lg">
-                        Market-Opt
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b border-border">
-                    <td className="p-2 text-muted-foreground">
-                      5th (worst 5%)
-                    </td>
-                    <td className="p-2 text-center font-medium text-loss">
-                      {(
-                        (tripleMonteCarlo.current.percentiles?.p5 ?? 0) * 100
-                      ).toFixed(1)}
-                      %
-                    </td>
-                    <td className="p-2 text-center font-medium text-info">
-                      {(
-                        (tripleMonteCarlo.weights.percentiles?.p5 ?? 0) * 100
-                      ).toFixed(1)}
-                      %
-                    </td>
-                    {tripleMonteCarlo.market?.percentiles != null && (
-                      <td className="p-2 text-center font-medium text-gain">
-                        {(
-                          (tripleMonteCarlo.market.percentiles?.p5 ?? 0) * 100
-                        ).toFixed(1)}
-                        %
-                      </td>
-                    )}
-                  </tr>
-                  <tr className="border-b border-border">
-                    <td className="p-2 text-muted-foreground">50th (median)</td>
-                    <td className="p-2 text-center font-medium text-loss">
-                      {(
-                        (tripleMonteCarlo.current.percentiles?.p50 ?? 0) * 100
-                      ).toFixed(1)}
-                      %
-                    </td>
-                    <td className="p-2 text-center font-medium text-info">
-                      {(
-                        (tripleMonteCarlo.weights.percentiles?.p50 ?? 0) * 100
-                      ).toFixed(1)}
-                      %
-                    </td>
-                    {tripleMonteCarlo.market?.percentiles != null && (
-                      <td className="p-2 text-center font-medium text-gain">
-                        {(
-                          (tripleMonteCarlo.market.percentiles?.p50 ?? 0) * 100
-                        ).toFixed(1)}
-                        %
-                      </td>
-                    )}
-                  </tr>
-                  <tr>
-                    <td className="p-2 text-muted-foreground rounded-bl-lg">
-                      95th (best 5%)
-                    </td>
-                    <td className="p-2 text-center font-medium text-loss">
-                      {(
-                        (tripleMonteCarlo.current.percentiles?.p95 ?? 0) * 100
-                      ).toFixed(1)}
-                      %
-                    </td>
-                    <td className="p-2 text-center font-medium text-info">
-                      {(
-                        (tripleMonteCarlo.weights.percentiles?.p95 ?? 0) * 100
-                      ).toFixed(1)}
-                      %
-                    </td>
-                    {tripleMonteCarlo.market?.percentiles != null && (
-                      <td className="p-2 text-center font-medium text-gain rounded-br-lg">
-                        {(
-                          (tripleMonteCarlo.market.percentiles?.p95 ?? 0) * 100
-                        ).toFixed(1)}
-                        %
-                      </td>
-                    )}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Return distribution comparison by portfolio"
+              minWidth={420}
+              columns={[
+                { key: "pct", header: "Percentile" },
+                { key: "current", align: "center", header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.current.shape} color={portfolioIdentity.current.color} size={10} />Current</span> },
+                { key: "weights", align: "center", header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.weights.shape} color={portfolioIdentity.weights.color} size={10} />Weights-Opt</span> },
+                ...(tripleMonteCarlo.market?.percentiles != null
+                  ? [{ key: "market", align: "center" as const, header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.market.shape} color={portfolioIdentity.market.color} size={10} />Market-Opt</span> }]
+                  : []),
+              ]}
+              rows={[
+              {
+                key: "p5",
+                cells: {
+                  pct: (
+                    <>
+                    5th (worst 5%)
+
+                    </>
+                  ),
+                  current: (
+                    <>
+                    {(
+                      (tripleMonteCarlo.current.percentiles?.p5 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ),
+                  weights: (
+                    <>
+                    {(
+                      (tripleMonteCarlo.weights.percentiles?.p5 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ),
+                  market: tripleMonteCarlo.market?.percentiles != null ? (
+                    <>
+                    {(
+                      (tripleMonteCarlo.market.percentiles?.p5 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ) : null,
+                },
+              },
+              {
+                key: "p50",
+                cells: {
+                  pct: (
+                    <>
+                    50th (median)
+                    </>
+                  ),
+                  current: (
+                    <>
+                    {(
+                      (tripleMonteCarlo.current.percentiles?.p50 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ),
+                  weights: (
+                    <>
+                    {(
+                      (tripleMonteCarlo.weights.percentiles?.p50 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ),
+                  market: tripleMonteCarlo.market?.percentiles != null ? (
+                    <>
+                    {(
+                      (tripleMonteCarlo.market.percentiles?.p50 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ) : null,
+                },
+              },
+              {
+                key: "p95",
+                cells: {
+                  pct: (
+                    <>
+                    95th (best 5%)
+
+                    </>
+                  ),
+                  current: (
+                    <>
+                    {(
+                      (tripleMonteCarlo.current.percentiles?.p95 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ),
+                  weights: (
+                    <>
+                    {(
+                      (tripleMonteCarlo.weights.percentiles?.p95 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ),
+                  market: tripleMonteCarlo.market?.percentiles != null ? (
+                    <>
+                    {(
+                      (tripleMonteCarlo.market.percentiles?.p95 ?? 0) * 100
+                    ).toFixed(1)}
+                    %
+
+                    </>
+                  ) : null,
+                },
+              },
+              ]}
+            />
           </>
         ) : (
-          <div className="grid grid-cols-3 gap-4">
-            <div className="p-4 rounded-lg bg-loss/10 border border-loss/30">
-              <div className="flex items-center gap-2 mb-2">
-                <AlertCircle className="h-4 w-4 text-loss" />
-                <span className="text-xs font-medium text-loss">
-                  5th percentile return (worst 5%)
-                </span>
-              </div>
-              <div className="text-2xl font-bold text-loss">
-                {(var95 * 100).toFixed(1)}%
-              </div>
-              <div className="text-xs text-loss mt-1">
-                Worst 5% of simulated outcomes
-              </div>
-            </div>
-            <div className="p-4 rounded-lg bg-primary/10 border border-primary/30">
-              <div className="flex items-center gap-2 mb-2">
-                <TrendingUp className="h-4 w-4 text-info" />
-                <span className="text-xs font-medium text-info">
-                  Median return (50th percentile)
-                </span>
-              </div>
-              <div className="text-2xl font-bold text-info">
-                {(expectedReturn * 100).toFixed(1)}%
-              </div>
-              <div className="text-xs text-info mt-1">
-                Center of simulated outcomes
-              </div>
-            </div>
-            <div className="p-4 rounded-lg bg-gain/10 border border-gain/30">
-              <div className="flex items-center gap-2 mb-2">
-                <Activity className="h-4 w-4 text-gain" />
-                <span className="text-xs font-medium text-gain">
-                  Best Case (95%)
-                </span>
-              </div>
-              <div className="text-2xl font-bold text-gain">
-                {(bestCase * 100).toFixed(1)}%
-              </div>
-              <div className="text-xs text-gain mt-1">
-                Optimistic scenario
-              </div>
-            </div>
-          </div>
+          <PercentileStrip
+            ariaLabel="Simulated return percentiles"
+            color="hsl(var(--primary))"
+            points={[
+              { key: "p5", label: "5th percentile (worst 5%)", value: var95 * 100, caption: "Worst 5% of simulated outcomes" },
+              { key: "p50", label: "Median (50th percentile)", value: expectedReturn * 100, caption: "Center of simulated outcomes" },
+              { key: "p95", label: "95th percentile (best 5%)", value: bestCase * 100, caption: "Optimistic scenario" },
+            ]}
+          />
         )}
 
         {/* Return Scenarios + explanation: consolidated above chart for better demo */}
@@ -856,47 +848,21 @@ export const MonteCarloCard = ({
             chart. Expand &quot;How to read this&quot; for the 500 000 SEK
             example for each portfolio.
           </p>
-          <div className="flex flex-wrap gap-2 justify-center">
-            {(
-              [
-                { key: "p5" as const, label: "5th", color: "hsl(var(--loss))" },
-                { key: "p25" as const, label: "25th", color: "hsl(var(--warning))" },
-                { key: "p50" as const, label: "50th", color: "hsl(var(--info))" },
-                { key: "p75" as const, label: "75th", color: "hsl(var(--gain))" },
-                { key: "p95" as const, label: "95th", color: "hsl(var(--gain))" },
-              ] as const
-            ).map((p) => {
-              const isSelected = selectedReturnScenario === p.key;
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() =>
-                    setSelectedReturnScenario(isSelected ? null : p.key)
-                  }
-                  className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                    isSelected
-                      ? "border-info/60 bg-primary/10 text-foreground"
-                      : "border-border bg-muted/50 text-muted-foreground hover:bg-muted opacity-70 hover:opacity-100"
-                  }`}
-                  title={
-                    isSelected
-                      ? `Hide ${p.label} percentile`
-                      : `Show ${p.label} percentile for all portfolios`
-                  }
-                >
-                  <div
-                    className="w-3 h-0.5 rounded-full"
-                    style={{
-                      backgroundColor: p.color,
-                      opacity: isSelected ? 1 : 0.5,
-                    }}
-                  />
-                  <span className="font-medium">{p.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <PercentileStrip
+            ariaLabel="Return scenarios: show a percentile for all portfolios in the chart"
+            color="hsl(var(--primary))"
+            points={(["p5", "p25", "p50", "p75", "p95"] as const).map((key) => ({
+              key,
+              label: ({ p5: "5th", p25: "25th", p50: "50th", p75: "75th", p95: "95th" })[key],
+              value: (selectedMonteCarlo.percentiles?.[key] ?? 0) * 100,
+            }))}
+            selectedKey={selectedReturnScenario}
+            onSelect={(key) =>
+              setSelectedReturnScenario(
+                selectedReturnScenario === key ? null : (key as "p5" | "p25" | "p50" | "p75" | "p95"),
+              )
+            }
+          />
           {selectedReturnScenario &&
             (() => {
               const scenarioKey = selectedReturnScenario as
@@ -1368,7 +1334,7 @@ export const MonteCarloCard = ({
               onClick={() => toggleVisibility("current")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                 returnScenarioVisibility.current
-                  ? "border-loss/40 bg-loss/10 hover:bg-loss/20"
+                  ? "border-series-current/40 bg-series-current/10 hover:bg-series-current/20"
                   : "border-border bg-muted opacity-50"
               }`}
               title={
@@ -1378,19 +1344,19 @@ export const MonteCarloCard = ({
               }
             >
               {returnScenarioVisibility.current ? (
-                <Eye className="h-4 w-4 text-loss" />
+                <Eye className="h-4 w-4 text-series-current" />
               ) : (
                 <EyeOff className="h-4 w-4 text-muted-foreground" />
               )}
-              <div className="w-3 h-3 rounded-full bg-loss" />
-              <span className="font-medium text-loss">Current</span>
+              <div className="w-3 h-3 rounded-full bg-series-current" />
+              <span className="font-medium text-series-current">Current</span>
             </button>
             <button
               type="button"
               onClick={() => toggleVisibility("weights")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                 returnScenarioVisibility.weights
-                  ? "border-info/40 bg-primary/10 hover:bg-primary/20"
+                  ? "border-series-weights/40 bg-series-weights/10 hover:bg-series-weights/20"
                   : "border-border bg-muted opacity-50"
               }`}
               title={
@@ -1400,12 +1366,12 @@ export const MonteCarloCard = ({
               }
             >
               {returnScenarioVisibility.weights ? (
-                <Eye className="h-4 w-4 text-info" />
+                <Eye className="h-4 w-4 text-series-weights" />
               ) : (
                 <EyeOff className="h-4 w-4 text-muted-foreground" />
               )}
-              <div className="w-3 h-3 rounded-full bg-primary" />
-              <span className="font-medium text-info">Weights-Opt</span>
+              <div className="w-3 h-3 rounded-full bg-series-weights" />
+              <span className="font-medium text-series-weights">Weights-Opt</span>
             </button>
             {tripleMonteCarlo.market && (
               <button
@@ -1413,7 +1379,7 @@ export const MonteCarloCard = ({
                 onClick={() => toggleVisibility("market")}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
                   returnScenarioVisibility.market
-                    ? "border-gain/40 bg-gain/10 hover:bg-gain/15"
+                    ? "border-series-market/40 bg-series-market/10 hover:bg-series-market/15"
                     : "border-border bg-muted opacity-50"
                 }`}
                 title={
@@ -1423,12 +1389,12 @@ export const MonteCarloCard = ({
                 }
               >
                 {returnScenarioVisibility.market ? (
-                  <Eye className="h-4 w-4 text-gain" />
+                  <Eye className="h-4 w-4 text-series-market" />
                 ) : (
                   <EyeOff className="h-4 w-4 text-muted-foreground" />
                 )}
-                <div className="w-3 h-3 rounded-full bg-gain" />
-                <span className="font-medium text-gain">Market-Opt</span>
+                <div className="w-3 h-3 rounded-full bg-series-market" />
+                <span className="font-medium text-series-market">Market-Opt</span>
               </button>
             )}
           </div>

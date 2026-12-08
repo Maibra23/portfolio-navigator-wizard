@@ -54,6 +54,8 @@ import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 import { ChartPanel } from "@/components/app/ChartPanel";
 import { ChartLegend } from "@/components/app/ChartLegend";
 import { DataTable } from "@/components/app/DataTable";
+import { KeyValueList } from "@/components/app/KeyValueList";
+import { PercentileStrip } from "@/components/app/PercentileStrip";
 import { SeriesMarker } from "@/components/app/SeriesMarker";
 import { mergeHistograms } from "@/lib/histogram";
 import { DataSourceAttribution } from "./DataSourceAttribution";
@@ -6797,53 +6799,44 @@ export const PortfolioOptimization = ({
                                 Factor Breakdown
                               </h4>
 
-                              {factors.map((factor) => {
-                                const Icon = factor.icon;
-                                return (
-                                  <div key={factor.name} className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                      <div className="flex items-center gap-2 group relative">
-                                        <Icon className="h-4 w-4 text-muted-foreground" />
-                                        <span className="text-sm font-medium text-foreground flex items-center gap-1">
-                                          {factor.name}
-                                          {"glossaryTerm" in factor && factor.glossaryTerm && (
-                                            <FinanceTooltip term={factor.glossaryTerm} />
-                                          )}
-                                        </span>
-                                        <div className="absolute left-0 top-6 z-10 hidden group-hover:block max-w-xs p-2 bg-popover text-popover-foreground text-xs rounded-md shadow-md border">
-                                          <div className="font-semibold mb-1">
-                                            {factor.name}
-                                          </div>
-                                          <div>
-                                            {factor.tooltip ||
-                                              factor.description}
-                                          </div>
-                                        </div>
-                                        <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                                      </div>
-                                      <span
-                                        className={`text-sm font-bold ${getScoreColor(factor.score)}`}
-                                      >
-                                        {factor.score.toFixed(0)}/100
+                              <KeyValueList
+                                items={factors.map((factor) => {
+                                  const Icon = factor.icon;
+                                  return {
+                                    label: (
+                                      <span className="flex items-center gap-2 text-foreground">
+                                        <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
+                                        <span className="text-sm font-medium">{factor.name}</span>
+          {"glossaryTerm" in factor && factor.glossaryTerm && (
+            <FinanceTooltip term={factor.glossaryTerm} />
+          )}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="h-3 w-3 text-muted-foreground cursor-help" aria-label={`About ${factor.name}`} />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">
+                {factor.tooltip || factor.description}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
                                       </span>
-                                    </div>
-                                    <div className="relative h-2 bg-muted rounded-full overflow-hidden">
-                                      <div
-                                        className="absolute top-0 left-0 h-full rounded-full transition-all duration-500"
-                                        style={{
-                                          width: `${factor.score}%`,
-                                          backgroundColor: getScoreBarColor(
-                                            factor.score,
-                                          ),
-                                        }}
-                                      />
-                                    </div>
-                                    <p className="text-xs text-muted-foreground italic">
-                                      {factor.description}
-                                    </p>
-                                  </div>
-                                );
-                              })}
+                                    ),
+                                    hint: (
+                                      <>
+                                        <span className="mt-1.5 block h-1.5 w-full min-w-[8rem] overflow-hidden rounded-full bg-muted" aria-hidden>
+                                          <span
+                                            className="block h-full rounded-full transition-all duration-500"
+                                            style={{ width: `${factor.score}%`, backgroundColor: getScoreBarColor(factor.score) }}
+                                          />
+                                        </span>
+                                        <span className="mt-1 block italic">{factor.description}</span>
+                                      </>
+                                    ),
+                                    value: <span className={getScoreColor(factor.score)}>{factor.score.toFixed(0)}/100</span>,
+                                  };
+                                })}
+                              />
                             </div>
 
                             {/* Comparison with other portfolios */}
@@ -7002,118 +6995,143 @@ export const PortfolioOptimization = ({
                                   Return distribution comparison (5th, 50th,
                                   95th percentiles)
                                 </div>
-                                <div className="overflow-x-auto">
-                                  <table className="w-full text-sm border border-border rounded-lg">
-                                    <thead>
-                                      <tr className="bg-muted/50">
-                                        <th className="text-left p-2 font-medium border-b border-border rounded-tl-lg">
-                                          Percentile
-                                        </th>
-                                        <th className="text-center p-2 font-medium border-b border-border text-series-current">
-                                          Current
-                                        </th>
-                                        <th className="text-center p-2 font-medium border-b border-border text-series-weights">
-                                          Weights-Opt
-                                        </th>
-                                        {monteCarloData.market?.percentiles !=
-                                          null && (
-                                          <th className="text-center p-2 font-medium border-b border-border text-series-market rounded-tr-lg">
-                                            Market-Opt
-                                          </th>
-                                        )}
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      <tr className="border-b border-border">
-                                        <td className="p-2 text-muted-foreground">
-                                          5th (worst 5%)
-                                        </td>
-                                        <td className="p-2 text-center font-medium tabular text-foreground">
-                                          {(
-                                            (monteCarloData.current.percentiles
-                                              ?.p5 ?? 0) * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </td>
-                                        <td className="p-2 text-center font-medium tabular text-foreground">
-                                          {(
-                                            (monteCarloData.weights.percentiles
-                                              ?.p5 ?? 0) * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </td>
-                                        {monteCarloData.market?.percentiles !=
-                                          null && (
-                                          <td className="p-2 text-center font-medium tabular text-foreground">
-                                            {(
-                                              (monteCarloData.market.percentiles
-                                                ?.p5 ?? 0) * 100
-                                            ).toFixed(1)}
-                                            %
-                                          </td>
-                                        )}
-                                      </tr>
-                                      <tr className="border-b border-border">
-                                        <td className="p-2 text-muted-foreground">
-                                          50th (median)
-                                        </td>
-                                        <td className="p-2 text-center font-medium tabular text-foreground">
-                                          {(
-                                            (monteCarloData.current.percentiles
-                                              ?.p50 ?? 0) * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </td>
-                                        <td className="p-2 text-center font-medium tabular text-foreground">
-                                          {(
-                                            (monteCarloData.weights.percentiles
-                                              ?.p50 ?? 0) * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </td>
-                                        {monteCarloData.market?.percentiles !=
-                                          null && (
-                                          <td className="p-2 text-center font-medium tabular text-foreground">
-                                            {(
-                                              (monteCarloData.market.percentiles
-                                                ?.p50 ?? 0) * 100
-                                            ).toFixed(1)}
-                                            %
-                                          </td>
-                                        )}
-                                      </tr>
-                                      <tr>
-                                        <td className="p-2 text-muted-foreground rounded-bl-lg">
-                                          95th (best 5%)
-                                        </td>
-                                        <td className="p-2 text-center font-medium tabular text-foreground">
-                                          {(
-                                            (monteCarloData.current.percentiles
-                                              ?.p95 ?? 0) * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </td>
-                                        <td className="p-2 text-center font-medium tabular text-foreground">
-                                          {(
-                                            (monteCarloData.weights.percentiles
-                                              ?.p95 ?? 0) * 100
-                                          ).toFixed(1)}
-                                          %
-                                        </td>
-                                        {monteCarloData.market?.percentiles !=
-                                          null && (
-                                          <td className="p-2 text-center font-medium tabular text-foreground rounded-br-lg">
-                                            {(
-                                              (monteCarloData.market.percentiles
-                                                ?.p95 ?? 0) * 100
-                                            ).toFixed(1)}
-                                            %
-                                          </td>
-                                        )}
-                                      </tr>
-                                    </tbody>
-                                  </table>
-                                </div>
+                                <DataTable
+                                  caption="Return distribution comparison by portfolio"
+                                  minWidth={420}
+                                  columns={[
+                                    { key: "pct", header: "Percentile" },
+                                    { key: "current", align: "center", header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.current.shape} color={portfolioIdentity.current.color} size={10} />Current</span> },
+                                    { key: "weights", align: "center", header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.weights.shape} color={portfolioIdentity.weights.color} size={10} />Weights-Opt</span> },
+                                    ...(monteCarloData.market?.percentiles != null
+                                      ? [{ key: "market", align: "center" as const, header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.market.shape} color={portfolioIdentity.market.color} size={10} />Market-Opt</span> }]
+                                      : []),
+                                  ]}
+                                  rows={[
+                                  {
+                                    key: "p5",
+                                    cells: {
+                                      pct: (
+                                        <>
+                                        5th (worst 5%)
+
+                                        </>
+                                      ),
+                                      current: (
+                                        <>
+                                        {(
+                                          (monteCarloData.current.percentiles
+                                            ?.p5 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ),
+                                      weights: (
+                                        <>
+                                        {(
+                                          (monteCarloData.weights.percentiles
+                                            ?.p5 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ),
+                                      market: monteCarloData.market?.percentiles != null ? (
+                                        <>
+                                        {(
+                                          (monteCarloData.market.percentiles
+                                            ?.p5 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ) : null,
+                                    },
+                                  },
+                                  {
+                                    key: "p50",
+                                    cells: {
+                                      pct: (
+                                        <>
+                                        50th (median)
+
+                                        </>
+                                      ),
+                                      current: (
+                                        <>
+                                        {(
+                                          (monteCarloData.current.percentiles
+                                            ?.p50 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ),
+                                      weights: (
+                                        <>
+                                        {(
+                                          (monteCarloData.weights.percentiles
+                                            ?.p50 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ),
+                                      market: monteCarloData.market?.percentiles != null ? (
+                                        <>
+                                        {(
+                                          (monteCarloData.market.percentiles
+                                            ?.p50 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ) : null,
+                                    },
+                                  },
+                                  {
+                                    key: "p95",
+                                    cells: {
+                                      pct: (
+                                        <>
+                                        95th (best 5%)
+
+                                        </>
+                                      ),
+                                      current: (
+                                        <>
+                                        {(
+                                          (monteCarloData.current.percentiles
+                                            ?.p95 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ),
+                                      weights: (
+                                        <>
+                                        {(
+                                          (monteCarloData.weights.percentiles
+                                            ?.p95 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ),
+                                      market: monteCarloData.market?.percentiles != null ? (
+                                        <>
+                                        {(
+                                          (monteCarloData.market.percentiles
+                                            ?.p95 ?? 0) * 100
+                                        ).toFixed(1)}
+                                        %
+
+                                        </>
+                                      ) : null,
+                                    },
+                                  },
+                                  ]}
+                                />
                                 <p className="text-xs text-muted-foreground">
                                   Same definitions as in the Example below: 5th
                                   = worst 5% of outcomes, 50th = median, 95th =
@@ -7123,52 +7141,15 @@ export const PortfolioOptimization = ({
                                 </p>
                               </>
                             ) : (
-                              <div className="grid grid-cols-3 gap-4">
-                                <div className="p-4 rounded-lg bg-loss/10 border border-loss/30">
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <AlertCircle className="h-4 w-4 text-loss" />
-                                    <span className="text-xs font-medium text-loss">
-                                      5th percentile return (worst 5%)
-                                    </span>
-                                  </div>
-                                  <div className="text-2xl font-bold text-loss">
-                                    {(var95 * 100).toFixed(1)}%
-                                  </div>
-                                  <div className="text-xs text-loss mt-1">
-                                    Worst 5% of simulated outcomes
-                                  </div>
-                                </div>
-
-                                <div className="p-4 rounded-lg bg-info/10 border border-info/30">
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <TrendingUp className="h-4 w-4 text-info" />
-                                    <span className="text-xs font-medium text-info">
-                                      Median return (50th percentile)
-                                    </span>
-                                  </div>
-                                  <div className="text-2xl font-bold text-info">
-                                    {(expectedReturn * 100).toFixed(1)}%
-                                  </div>
-                                  <div className="text-xs text-info mt-1">
-                                    Center of simulated outcomes
-                                  </div>
-                                </div>
-
-                                <div className="p-4 rounded-lg bg-gain/10 border border-gain/30">
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <Activity className="h-4 w-4 text-gain" />
-                                    <span className="text-xs font-medium text-gain">
-                                      Best Case (95%)
-                                    </span>
-                                  </div>
-                                  <div className="text-2xl font-bold text-gain">
-                                    {(bestCase * 100).toFixed(1)}%
-                                  </div>
-                                  <div className="text-xs text-gain mt-1">
-                                    Optimistic scenario
-                                  </div>
-                                </div>
-                              </div>
+                              <PercentileStrip
+                                ariaLabel="Simulated return percentiles"
+                                color="hsl(var(--primary))"
+                                points={[
+                                  { key: "p5", label: "5th percentile (worst 5%)", value: var95 * 100, caption: "Worst 5% of simulated outcomes" },
+                                  { key: "p50", label: "Median (50th percentile)", value: expectedReturn * 100, caption: "Center of simulated outcomes" },
+                                  { key: "p95", label: "95th percentile (best 5%)", value: bestCase * 100, caption: "Optimistic scenario" },
+                                ]}
+                              />
                             )}
 
                             {/* Return Distribution Area Chart with Multiple Portfolios */}
@@ -7858,71 +7839,21 @@ export const PortfolioOptimization = ({
                                 Click a percentile to show it for all portfolio
                                 distributions in the chart
                               </div>
-                              <div className="flex flex-wrap gap-2 justify-center py-2 border rounded-lg bg-muted/30 px-3">
-                                {(
-                                  [
-                                    {
-                                      key: "p5" as const,
-                                      label: "5th",
-                                      color: "hsl(var(--loss))",
-                                    },
-                                    {
-                                      key: "p25" as const,
-                                      label: "25th",
-                                      color: "hsl(var(--warning))",
-                                    },
-                                    {
-                                      key: "p50" as const,
-                                      label: "50th",
-                                      color: "hsl(var(--info))",
-                                    },
-                                    {
-                                      key: "p75" as const,
-                                      label: "75th",
-                                      color: "hsl(var(--gain))",
-                                    },
-                                    {
-                                      key: "p95" as const,
-                                      label: "95th",
-                                      color: "hsl(var(--gain))",
-                                    },
-                                  ] as const
-                                ).map((p) => {
-                                  const isSelected =
-                                    selectedReturnScenario === p.key;
-                                  return (
-                                    <button
-                                      key={p.key}
-                                      onClick={() =>
-                                        setSelectedReturnScenario(
-                                          isSelected ? null : p.key,
-                                        )
-                                      }
-                                      className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs transition-all ${
-                                        isSelected
-                                          ? "border-info/60 bg-info/10 text-foreground"
-                                          : "border-border bg-muted/50 text-muted-foreground hover:bg-muted opacity-70 hover:opacity-100"
-                                      }`}
-                                      title={
-                                        isSelected
-                                          ? `Hide ${p.label} percentile`
-                                          : `Show ${p.label} percentile for all portfolios`
-                                      }
-                                    >
-                                      <div
-                                        className="w-3 h-0.5"
-                                        style={{
-                                          backgroundColor: p.color,
-                                          opacity: isSelected ? 1 : 0.5,
-                                        }}
-                                      />
-                                      <span className="font-medium">
-                                        {p.label}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                              <PercentileStrip
+                                ariaLabel="Return scenarios: show a percentile for all portfolios in the chart"
+                                color="hsl(var(--primary))"
+                                points={(["p5", "p25", "p50", "p75", "p95"] as const).map((key) => ({
+                                  key,
+                                  label: ({ p5: "5th", p25: "25th", p50: "50th", p75: "75th", p95: "95th" })[key],
+                                  value: (selectedMonteCarlo.percentiles?.[key] ?? 0) * 100,
+                                }))}
+                                selectedKey={selectedReturnScenario}
+                                onSelect={(key) =>
+                                  setSelectedReturnScenario(
+                                    selectedReturnScenario === key ? null : (key as "p5" | "p25" | "p50" | "p75" | "p95"),
+                                  )
+                                }
+                              />
                               {selectedReturnScenario &&
                                 (() => {
                                   const scenarioKey = selectedReturnScenario as
