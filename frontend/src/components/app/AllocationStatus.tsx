@@ -27,7 +27,16 @@ const encouragingTexts = (total: number) => {
   ];
 };
 
-export function AllocationStatus({ totalAllocation }: { totalAllocation: number }) {
+interface AllocationStatusProps {
+  totalAllocation: number;
+  /** Only exactly 100% is valid (e.g. the Finalize builder): no "cash is fine" states */
+  requireFull?: boolean;
+  /** Message for the valid state in requireFull mode */
+  readyText?: string;
+  className?: string;
+}
+
+export function AllocationStatus({ totalAllocation, requireFull = false, readyText, className = 'mt-3' }: AllocationStatusProps) {
   const state = getAllocationState(totalAllocation);
   // Copy variant is picked once per state change (not on every render)
   const [variant, setVariant] = useState(() => Math.floor(Math.random() * 3));
@@ -38,6 +47,28 @@ export function AllocationStatus({ totalAllocation }: { totalAllocation: number 
   let tone: Tone;
   let title: string;
   let body: string;
+
+  if (requireFull) {
+    const ready = Math.abs(totalAllocation - 100) < 0.1;
+    if (ready) {
+      tone = 'gain';
+      title = 'Allocation complete';
+      body = readyText ?? 'Your weights sum to 100%.';
+    } else if (totalAllocation > 100) {
+      tone = 'warning';
+      title = 'Over 100%';
+      body = `Reduce allocation by ${(totalAllocation - 100).toFixed(1)}% to reach 100%`;
+    } else {
+      tone = 'info';
+      title = 'Allocation incomplete';
+      body = `Add ${(100 - totalAllocation).toFixed(1)}% to complete allocation`;
+    }
+    return (
+      <InlineAlert tone={tone} title={title} className={className}>
+        {body}
+      </InlineAlert>
+    );
+  }
 
   switch (state) {
     case 'over':
@@ -76,7 +107,7 @@ export function AllocationStatus({ totalAllocation }: { totalAllocation: number 
   }
 
   return (
-    <InlineAlert tone={tone} title={title} className="mt-3">
+    <InlineAlert tone={tone} title={title} className={className}>
       {body}
     </InlineAlert>
   );

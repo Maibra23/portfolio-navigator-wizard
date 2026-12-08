@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { AllocationStatus } from "@/components/app/AllocationStatus";
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -784,25 +785,13 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
                 </div>
               )}
 
-              {isValidStockCount && !isValidAllocation && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted rounded-md px-3 py-2 animate-in fade-in slide-in-from-top-1 duration-200">
-                  <Info className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span>
-                    {totalAllocation > 100
-                      ? `Reduce allocation by ${(totalAllocation - 100).toFixed(1)}% to reach 100%`
-                      : `Add ${(100 - totalAllocation).toFixed(1)}% to complete allocation`}
-                  </span>
-                </div>
-              )}
-
-              {isValid && (
-                <div className="flex items-center gap-2 text-xs text-primary bg-primary/10 rounded-md px-3 py-2 animate-in fade-in slide-in-from-top-1 duration-200">
-                  <CheckCircle className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span>
-                    Portfolio ready - {selectedStocks.length} stocks, 100%
-                    allocated
-                  </span>
-                </div>
+              {isValidStockCount && (!isValidAllocation || isValid) && (
+                <AllocationStatus
+                  totalAllocation={totalAllocation}
+                  requireFull
+                  readyText={`Portfolio ready - ${selectedStocks.length} stocks, 100% allocated`}
+                  className="animate-in fade-in slide-in-from-top-1 duration-200"
+                />
               )}
             </div>
           )}
