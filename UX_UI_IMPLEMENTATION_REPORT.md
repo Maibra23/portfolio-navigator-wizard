@@ -105,6 +105,44 @@ The deployed version was modernized as a presentation-only change. Every task in
 - **From V10 on, work ran in the main session while the user approved prompts.** Agent launches were failing during an auto-mode classifier outage.
 - **The follow-up round (F1–F7) ran without a time cap**, as the user asked.
 
+## Export quality: PDF report and CSV package (E1–E6)
+
+A pre-merge review of the downloads found 18 issues. They fell into three groups: numbers that disagreed between files, methodology text that didn't match the code, and missing content expected in a Swedish retail report. All 18 are fixed (commits ff342805, e549fe6f).
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The app, PDF and CSV showed three different 5-year projections (unseeded Monte Carlo, run separately) | One report model renders both files. The export reuses the projection the app displayed, or a projection seeded from its inputs. Verified live: identical percentiles in the app, PDF and CSV |
+| 2 | The methodology described a formula that wasn't used | Text is generated from the actual method: percentiles of 5 000 simulated paths |
+| 3 | Glossary probabilities were wrong ("50–60% chance") | Percentile definitions are now correct |
+| 4 | "3–5 years daily data" (prices are monthly) | Monthly SEK-converted data, with the actual window and price as-of date |
+| 5 | Share counts of 0 or invented (150 AAPL for 15 000 SEK) | Removed; the report explains that shares depend on the purchase price |
+| 6 | Max drawdown was labelled "Estimated impact" | Separate max drawdown, return over the window, and recovery |
+| 7 | Downside understated (the worst case shown was the 25th percentile) | 5th–95th percentiles. Chance of loss is calculated exactly; the old interpolation floored it at 5% |
+| 8 | The forward return assumption had no caution | A "Things to be aware of" list, plus a reading note on the projection |
+| 9 | No currency disclosure, and no currency-exchange fee | Currency exposure table. The 0.25% fee is included in costs, the projection and the app's cost card |
+| 10 | AF taxed every year; the shared tax-free level wasn't mentioned | AF is taxed on sale (the projection shows values as if sold) in a 5-year account comparison. The note now says the tax-free level is shared across ISK and KF |
+| 11 | "Diversification excellent" next to 55% in one sector | The score is explained, and the concentration notes take priority |
+| 12 | Risk profile, Monte Carlo, quality scores, names, risk-free rate and as-of date were missing | All are included |
+| 13 | Contents page numbers were hard-coded and wrong | Contents, figure list and table list are generated with real page numbers, plus bookmarks |
+| 14 | Near-empty pages | Content flows, and headings are never left at the bottom of a page |
+| 15 | Mixed formats (50,000.00 SEK, US dates) | `50 000 SEK` and ISO dates throughout |
+| 16 | Chart colors didn't match the app; axes showed decimals | The app's identity colors, percent axes, and a fan chart for the projection |
+| 17 | Metadata showed "(anonymous)" and the wrong timezone | Title, author, subject and keywords set; Europe/Stockholm timestamp; embedded fonts |
+| 18 | CSVs broke in Swedish Excel; narrative text inside CSVs | UTF-8 BOM, semicolons, decimal comma, one table per file, `README.txt` |
+
+Engine corrections found along the way (they apply to the app as well):
+- The setup cost is now deducted in the projection, as the app already stated.
+- Rebalancing costs the drift (10% of each position) instead of the full position.
+- Costs are computed for the selected portfolio.
+
+**Verification:**
+- Backend 157/157, including 9 new export tests.
+- Frontend tsc 0 errors, vitest 232/232, lint 0 errors.
+- Parity 24/24.
+- Live run: PDF (10 pages, `%PDF`) and ZIP downloaded from the app. The 5-year values (72 966 / 117 290 / 166 523 / 235 951 SEK) are identical in the app, the PDF and the CSV.
+
+**Known limitation:** ReportLab (open source) cannot produce tagged PDF/UA. The report has bookmarks, metadata, embedded fonts and selectable text, but it is not tagged for screen readers.
+
 ## Notes (outside the UI scope; not blocking)
 
 - **`warm-tickers` 503s:** the frontend calls `POST /api/v1/portfolio/warm-tickers` on some screens, as it already did before this work. That is an admin endpoint, and the backend answers 503 "Admin API not configured" when `ADMIN_API_KEY` is unset (locally). It is only best-effort cache warming; nothing in the UI depends on it.

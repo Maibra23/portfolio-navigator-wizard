@@ -185,8 +185,8 @@ def main():
     print("\nOpen the PDF to visually inspect:")
     print("  - Chart sharpness (300 DPI)")
     print("  - Color consistency (unified palette)")
-    print("  - Font rendering (Helvetica)")
-    print("  - Crisis graph label ('Peak-to-Trough Drawdown')")
+    print("  - Font rendering (embedded DejaVu Sans)")
+    print("  - Contents page numbers, bookmarks and metadata")
     return 0
 
 
