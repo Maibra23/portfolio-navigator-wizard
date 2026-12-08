@@ -59,6 +59,11 @@ interface FiveYearProjectionChartProps {
   expectedReturn: number;
   risk: number;
   rebalancingFrequency?: string;
+  /** Receives the projection exactly as displayed (used by the PDF/CSV export) */
+  onProjectionChange?: (
+    projection: Record<string, unknown> | null,
+    settings: { shockScenario: string | null; shockLabel: string | null },
+  ) => void;
 }
 
 interface ProjectionDataPoint {
@@ -122,6 +127,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   expectedReturn,
   risk,
   rebalancingFrequency = "quarterly",
+  onProjectionChange,
 }) => {
   const { theme } = useTheme();
   const chartTheme = getChartTheme(theme);
@@ -199,6 +205,11 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
         return res.json();
       })
       .then((json: ProjectionResponse) => {
+        const shock = selectedShock && selectedShock !== "none" ? selectedShock : null;
+        onProjectionChange?.(json as unknown as Record<string, unknown>, {
+          shockScenario: shock,
+          shockLabel: shock ? shockScenarios.find((sc) => sc.id === shock)?.name ?? shock : null,
+        });
         setProjectionMode(json.mode || "deterministic");
         setProbabilityLoss(json.probability_loss ?? null);
         setProbabilityLoss20(json.probability_loss_20pct ?? null);
@@ -736,8 +747,12 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
               <strong>Included costs:</strong>
             </p>
             <ul className="list-disc ml-5 space-y-0.5">
-              <li>Annual {accountType} tax based on {taxYear} rates</li>
-              <li>Transaction costs ({courtageClass} courtage class)</li>
+              <li>
+                {accountType === "AF"
+                  ? "AF: values shown as if sold at that date (30% tax on the gain)"
+                  : `Annual ${accountType} standard tax based on ${taxYear} rates`}
+              </li>
+              <li>One-time setup: courtage ({courtageClass} class) and 0.25% currency-exchange fee on foreign holdings</li>
               <li>Quarterly rebalancing costs</li>
             </ul>
           </div>

@@ -124,6 +124,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     null,
   );
   const [portfolioName, setPortfolioName] = useState("My Investment Portfolio");
+  // Projection exactly as displayed in the 5-year chart; the export reuses it so numbers match
+  const exportProjectionRef = useRef<{
+    projection: Record<string, unknown> | null;
+    settings: { shockScenario: string | null; shockLabel: string | null };
+  } | null>(null);
   const [selectedPortfolioType, setSelectedPortfolioType] = useState<
     "current" | "weights" | "market"
   >("current");
@@ -582,17 +587,22 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       setIsLoadingCosts(true);
       const calculateCosts = async () => {
         try {
-          // Convert portfolio to transaction format
-          const portfolio = state.constructedPortfolio.map((stock) => {
-            const value = capital * (stock.allocation / 100);
-            // Estimate shares (simplified - would need actual stock prices)
-            const estimatedShares = Math.floor(value / 100); // Rough estimate
-            return {
-              ticker: stock.symbol,
-              shares: estimatedShares,
-              value: value,
-            };
-          });
+          // Positions of the selected portfolio (costs depend on order sizes and trading currency)
+          const opt = state.optimizedPortfolio;
+          const selectedWeights: Record<string, number> | undefined =
+            selectedPortfolioType === "market"
+              ? opt?.market_optimized_portfolio?.optimized_portfolio?.weights
+              : selectedPortfolioType === "weights"
+                ? opt?.weights_optimized_portfolio?.optimized_portfolio?.weights
+                : undefined;
+          const portfolio = selectedWeights
+            ? Object.entries(selectedWeights)
+                .filter(([, w]) => w > 0)
+                .map(([ticker, w]) => ({ ticker, value: capital * w }))
+            : state.constructedPortfolio.map((stock) => ({
+                ticker: stock.symbol,
+                value: capital * (stock.allocation / 100),
+              }));
 
           const response = await fetch(
             "/api/v1/portfolio/transaction-costs/estimate",
@@ -634,6 +644,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     activeTab,
     state.taxSettings.courtagClass,
     state.constructedPortfolio,
+    state.optimizedPortfolio,
+    selectedPortfolioType,
     capital,
   ]);
 
@@ -829,6 +841,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       taxYear: state.taxSettings.taxYear,
       courtageClass: state.taxSettings.courtagClass,
       metrics: metricsForExport,
+      // The report covers the selected portfolio, states the risk profile and reuses the displayed projection
+      selectedPortfolio: selectedPortfolioType,
+      riskProfile,
+      projection: exportProjectionRef.current?.projection ?? undefined,
+      projectionSettings: exportProjectionRef.current?.settings ?? undefined,
       // New enhanced data for visualizations
       taxComparison,
       taxFreeData,
@@ -891,36 +908,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       const csvResponse = await fetch("/api/v1/portfolio/export/csv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          portfolio: exportRequest.portfolio,
-          portfolioName: exportRequest.portfolioName,
-          taxData: exportRequest.taxData,
-          costData: exportRequest.costData,
-          stressTestResults: exportRequest.stressTestResults,
-          metrics: exportRequest.metrics,
-          optimizationResults: exportRequest.optimizationResults,
-          projectionMetrics: exportRequest.projectionMetrics,
-          portfolioValue: exportRequest.portfolioValue,
-          accountType: exportRequest.accountType,
-          taxYear: exportRequest.taxYear,
-          courtageClass: exportRequest.courtageClass,
-          // Enhanced data
-          taxComparison: exportRequest.taxComparison,
-          taxFreeData: exportRequest.taxFreeData,
-          recommendations: exportRequest.recommendations,
-          educationalSummary: exportRequest.educationalSummary,
-          includeFiles: [
-            "holdings",
-            "tax",
-            "costs",
-            "metrics",
-            "stressTest",
-            "optimization",
-            "projection",
-            "taxComparison",
-            "recommendations",
-          ],
-        }),
+        // Same request as the PDF, so both exports are built from identical input
+        body: JSON.stringify(exportRequest),
       });
       if (!csvResponse.ok)
         throw new Error(`CSV export failed: ${csvResponse.statusText}`);
@@ -2247,6 +2236,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   expectedReturn={projectionExpectedReturn}
                   risk={projectionRisk}
                   rebalancingFrequency="quarterly"
+                  onProjectionChange={(projection, settings) => {
+                    exportProjectionRef.current = { projection, settings };
+                  }}
                 />
               );
             })()}

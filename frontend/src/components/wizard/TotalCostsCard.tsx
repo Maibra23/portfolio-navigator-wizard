@@ -49,7 +49,8 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
                     class has different per-order fees (e.g. Start: 50k SEK or
                     500 trades free; Medium: 69 SEK or 0.069% per order). Setup
                     cost = per-order fee × number of holdings for your initial
-                    purchases.
+                    purchases, plus a 0.25% currency-exchange fee on holdings
+                    traded in another currency than SEK.
                   </TooltipContent>
                 </Tooltip>
               </span>
@@ -60,7 +61,11 @@ export const TotalCostsCard: React.FC<TotalCostsCardProps> = ({
             <StatCard
               label="Setup Cost"
               value={formatSEK(transactionCosts.setupCost || 0)}
-              caption="One order per holding"
+              caption={
+                transactionCosts.setupFxFee > 0
+                  ? `Courtage ${formatSEK(transactionCosts.setupCourtage || 0)} + currency exchange ${formatSEK(transactionCosts.setupFxFee)}`
+                  : "One order per holding"
+              }
             />
           </div>
         </div>
