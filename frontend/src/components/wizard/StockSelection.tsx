@@ -2477,7 +2477,7 @@ export const StockSelection = ({
                                   <span className="text-xs text-muted-foreground">
                                     vs
                                   </span>
-                                  <span className="text-sm font-medium text-warning">
+                                  <span className="text-sm font-medium text-foreground">
                                     {pair.ticker2}
                                   </span>
                                 </div>
@@ -2564,7 +2564,7 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Volatility:
                             </span>
-                            <span className="font-medium text-warning">
+                            <span className="font-medium tabular text-foreground">
                               {(
                                 twoAssetAnalysis.asset1_stats
                                   .annualized_volatility * 100
@@ -2577,7 +2577,7 @@ export const StockSelection = ({
                               <span className="text-muted-foreground">
                                 Sector:
                               </span>
-                              <span className="font-medium text-info">
+                              <span className="font-medium text-foreground">
                                 {twoAssetAnalysis.asset1_stats.sector}
                               </span>
                             </div>
@@ -2618,7 +2618,7 @@ export const StockSelection = ({
                             <span className="text-muted-foreground">
                               Volatility:
                             </span>
-                            <span className="font-medium text-warning">
+                            <span className="font-medium tabular text-foreground">
                               {(
                                 twoAssetAnalysis.asset2_stats
                                   .annualized_volatility * 100
@@ -2631,7 +2631,7 @@ export const StockSelection = ({
                               <span className="text-muted-foreground">
                                 Sector:
                               </span>
-                              <span className="font-medium text-info">
+                              <span className="font-medium text-foreground">
                                 {twoAssetAnalysis.asset2_stats.sector}
                               </span>
                             </div>
@@ -3594,7 +3594,7 @@ export const StockSelection = ({
                             selectedStrategy.slice(1)}{" "}
                           Strategy Portfolios
                           {(generationCounts[selectedStrategy] || 0) >= 2 && (
-                            <span className="ml-2 text-xs text-warning font-normal">
+                            <span className="ml-2 text-xs text-muted-foreground font-normal">
                               ({strategyPortfolios.length} total - Select one to
                               proceed)
                             </span>
@@ -3650,7 +3650,7 @@ export const StockSelection = ({
                                     <div className="text-muted-foreground mb-0.5">
                                       Risk Level
                                     </div>
-                                    <div className="font-semibold text-warning">
+                                    <div className="font-semibold tabular text-foreground">
                                       {(portfolio.risk * 100).toFixed(1)}%
                                     </div>
                                   </div>
