@@ -1,3 +1,4 @@
+import { celebrationColors } from "@/lib/tokenColor";
 import { useEffect, useMemo, useRef } from "react";
 import { formatSEK } from "@/lib/format";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,14 +8,6 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle, ArrowLeft, RotateCcw } from "lucide-react";
 import confetti from "canvas-confetti";
 
-const CONFETTI_COLORS = [
-  "#2563eb",
-  "#3b82f6",
-  "#16a34a",
-  "#22c55e",
-  "#6366f1",
-  "#8b5cf6",
-];
 
 interface ThankYouStepProps {
   onBackToSummary: () => void;
@@ -77,7 +70,7 @@ export const ThankYouStep = ({
         particleCount: 80,
         spread: 70,
         origin: { y: 0.6 },
-        colors: CONFETTI_COLORS,
+        colors: celebrationColors(),
         ...options,
       });
     };

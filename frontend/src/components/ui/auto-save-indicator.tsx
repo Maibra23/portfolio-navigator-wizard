@@ -56,26 +56,26 @@ export function AutoSaveIndicator({
     saved: {
       icon: Check,
       text: "Saved",
-      color: "text-green-600 dark:text-green-400",
-      bgColor: "bg-green-50 dark:bg-green-950/30",
+      color: "text-gain",
+      bgColor: "bg-gain/10",
     },
     saving: {
       icon: Loader2,
       text: "Saving...",
-      color: "text-blue-600 dark:text-blue-400",
-      bgColor: "bg-blue-50 dark:bg-blue-950/30",
+      color: "text-info",
+      bgColor: "bg-info/10",
     },
     error: {
       icon: CloudOff,
       text: "Save failed",
-      color: "text-red-600 dark:text-red-400",
-      bgColor: "bg-red-50 dark:bg-red-950/30",
+      color: "text-destructive",
+      bgColor: "bg-destructive/10",
     },
     offline: {
       icon: CloudOff,
       text: "Offline",
-      color: "text-amber-600 dark:text-amber-400",
-      bgColor: "bg-amber-50 dark:bg-amber-950/30",
+      color: "text-warning",
+      bgColor: "bg-warning/10",
     },
   };
 

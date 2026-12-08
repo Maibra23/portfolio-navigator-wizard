@@ -81,3 +81,7 @@ export const area = {
   valueFill: token('info'),
   distribution: token('info'),
 } as const;
+
+/** Categorical palette (sectors, individual holdings): distinct hues, no direction meaning */
+export const categorical = Array.from({ length: 10 }, (_, i) => token(`cat-${i + 1}`));
+export const categoricalColor = (i: number): string => categorical[((i % categorical.length) + categorical.length) % categorical.length];

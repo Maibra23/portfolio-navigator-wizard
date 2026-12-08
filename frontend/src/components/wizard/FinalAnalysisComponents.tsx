@@ -1042,7 +1042,7 @@ export const MonteCarloCard = ({
                                       backgroundColor:
                                         nameToColor[entry.name as string] ??
                                         entry.color ??
-                                        "#888",
+                                        "hsl(var(--chart-axis))",
                                     }}
                                   />
                                   <span className="text-muted-foreground truncate">

@@ -34,35 +34,35 @@ const RISK_ZONES = [
     max: 20,
     category: "very-conservative",
     label: "Very Conservative",
-    color: "#2357c7",
+    color: "hsl(var(--risk-1))",
   }, // Deep blue
   {
     min: 21,
     max: 40,
     category: "conservative",
     label: "Conservative",
-    color: "#5c6b85",
+    color: "hsl(var(--risk-2))",
   }, // Lighter blue
   {
     min: 41,
     max: 60,
     category: "moderate",
     label: "Moderate",
-    color: "#0d8378",
+    color: "hsl(var(--risk-3))",
   }, // Emerald green
   {
     min: 61,
     max: 80,
     category: "aggressive",
     label: "Aggressive",
-    color: "#d5770b",
+    color: "hsl(var(--risk-4))",
   }, // Amber
   {
     min: 81,
     max: 100,
     category: "very-aggressive",
     label: "Very Aggressive",
-    color: "#c52626",
+    color: "hsl(var(--risk-5))",
   }, // Red
 ] as const;
 

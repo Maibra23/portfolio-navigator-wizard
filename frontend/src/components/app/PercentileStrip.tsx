@@ -23,7 +23,7 @@ interface PercentileStripProps {
 }
 
 /** Percentiles laid out on one horizontal scale with their values as cards beneath. */
-export function PercentileStrip({ points, color = '#2357c7', selectedKey, onSelect, className, ariaLabel = 'Percentiles' }: PercentileStripProps) {
+export function PercentileStrip({ points, color = 'hsl(var(--primary))', selectedKey, onSelect, className, ariaLabel = 'Percentiles' }: PercentileStripProps) {
   if (points.length === 0) return null;
   const min = Math.min(...points.map(p => p.value));
   const max = Math.max(...points.map(p => p.value));

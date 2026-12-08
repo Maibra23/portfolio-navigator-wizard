@@ -72,6 +72,17 @@ All colors MUST be HSL.
     --chart-grid: 220 14% 88%;
     --chart-axis: 220 10% 60%;
     --chart-text: 222 20% 25%;
+    /* Categorical series (sectors, holdings): no direction meaning */
+    --cat-1: 221 70% 46%;
+    --cat-2: 174 80% 28%;
+    --cat-3: 32 90% 44%;
+    --cat-4: 262 52% 52%;
+    --cat-5: 340 62% 47%;
+    --cat-6: 199 80% 37%;
+    --cat-7: 84 55% 33%;
+    --cat-8: 12 70% 48%;
+    --cat-9: 290 40% 45%;
+    --cat-10: 215 14% 46%;
 
     --border: 220 14% 90%;
     --input: 220 14% 86%;
@@ -157,6 +168,17 @@ All colors MUST be HSL.
     --chart-grid: 220 8% 20%;
     --chart-axis: 220 8% 45%;
     --chart-text: 220 8% 80%;
+    /* Categorical series (sectors, holdings): no direction meaning */
+    --cat-1: 217 85% 66%;
+    --cat-2: 172 60% 50%;
+    --cat-3: 36 90% 58%;
+    --cat-4: 262 70% 72%;
+    --cat-5: 340 75% 68%;
+    --cat-6: 195 75% 58%;
+    --cat-7: 84 50% 55%;
+    --cat-8: 14 80% 64%;
+    --cat-9: 290 45% 66%;
+    --cat-10: 215 15% 65%;
 
     --gradient-primary: linear-gradient(hsl(var(--primary)), hsl(var(--primary)));
     --gradient-accent: linear-gradient(hsl(var(--muted)), hsl(var(--muted)));
