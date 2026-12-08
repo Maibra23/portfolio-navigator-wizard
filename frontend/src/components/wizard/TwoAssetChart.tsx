@@ -140,7 +140,7 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
                 <TableCell className="text-gain font-medium">
                   {(portfolio.return * 100).toFixed(1)}%
                 </TableCell>
-                <TableCell className="text-warning font-medium">
+                <TableCell className="tabular text-foreground font-medium">
                   {(portfolio.risk * 100).toFixed(1)}%
                 </TableCell>
               </TableRow>
