@@ -44,3 +44,7 @@ frontend/bun.lockb
 
 # GitHub token for scripts (do not commit)
 scripts/.github_token
+
+# Local development settings
+.cursor/
+.claude/
