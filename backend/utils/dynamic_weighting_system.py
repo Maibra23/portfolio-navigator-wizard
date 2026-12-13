@@ -167,7 +167,12 @@ class DynamicWeightingSystem:
 
         except Exception as e:
             logger.error(f"Dynamic weighting calculation failed: {e}")
-            fallback_weights = self._return_proportional_fallback_weights(stocks, target_return)
+            try:
+                fallback_weights = self._return_proportional_fallback_weights(stocks, target_return)
+            except Exception as fallback_error:
+                # The fallback reads the same stock data, so it can fail for the same reason
+                logger.error(f"Return-proportional fallback failed: {fallback_error}")
+                fallback_weights = [1.0 / len(stocks)] * len(stocks) if stocks else []
             return fallback_weights, {
                 'success': False,
                 'portfolio_return': 0.10,

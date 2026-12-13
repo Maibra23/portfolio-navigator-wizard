@@ -374,7 +374,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
         )}
         <div className="border-t border-border pt-1 mt-1 text-[10px] text-muted-foreground">
           Growth:{" "}
-          <span style={{ color: totalGrowthBase >= 0 ? optimisticColor : pessimisticColor }}>
+          <span style={{ color: point.base >= initialValue ? optimisticColor : pessimisticColor }}>
             {((point.base / initialValue - 1) * 100).toFixed(1)}%
           </span>
         </div>
