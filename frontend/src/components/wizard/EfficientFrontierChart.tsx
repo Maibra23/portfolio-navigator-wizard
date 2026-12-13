@@ -247,9 +247,15 @@ export const EfficientFrontierChart = ({
       }));
     if (sorted.length === 0 || sortedFrontier.length === 0) return sorted;
     const minVarPoint = sortedFrontier[0];
+    // Replace the first inefficient point only when it is the min-variance point itself;
+    // a distinct lower-risk point is kept and the min-variance point is added before it
+    const first = sorted[0];
+    const sameAsMinVar =
+      Math.abs(first.risk - minVarPoint.risk) < 1e-6 &&
+      Math.abs(first.return - minVarPoint.return) < 1e-6;
     return [
       { ...minVarPoint, type: "inefficient_frontier" as const },
-      ...sorted.slice(1),
+      ...(sameAsMinVar ? sorted.slice(1) : sorted),
     ];
   }, [inefficientFrontier, visibleSeries.inefficientFrontier, sortedFrontier]);
 
