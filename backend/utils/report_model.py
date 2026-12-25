@@ -644,7 +644,8 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
         window = "the available history"
     asof = f" (latest price {meta['data_asof']})" if meta.get("data_asof") else ""
     items = [
-        ("Data", f"Monthly adjusted closing prices from Yahoo Finance, {window}{asof}. "
+        ("Data", f"Monthly closing prices from Yahoo Finance, adjusted for share splits, {window}{asof}. "
+                 "Dividends are not included, so shares that pay dividends gave more than the returns show. "
                  "All prices are converted to US dollars with historical exchange rates, so returns and volatility are "
                  "measured in US dollars. Changes in the krona against the dollar are not included, although your "
                  "own result in kronor depends on them."),

@@ -60,6 +60,12 @@ def redis_retry(max_retries: int = 3, base_delay: float = 0.1, max_delay: float 
         return wrapper
     return decorator
 
+def compound_or_lowest(portfolio: Dict) -> float:
+    """The compound return for sorting. A portfolio without one comes last."""
+    value = portfolio.get('compoundReturn')
+    return float('-inf') if value is None else value
+
+
 class RedisPortfolioManager:
     """
     Manages portfolio storage and retrieval in Redis
@@ -352,59 +358,30 @@ class RedisPortfolioManager:
                 else:
                     logger.debug(f"Portfolio {i} not found in Redis for {risk_profile}")
             
+            # The same shares and weights under another name are the same portfolio
+            unique_portfolios = {}
+            for p in available_portfolios:
+                allocations = p.get('allocations') or p.get('portfolio') or []
+                composition = tuple(sorted(
+                    (a.get('symbol') or a.get('ticker') or '', round(float(a.get('allocation', 0.0)), 1)) for a in allocations
+                ))
+                unique_portfolios.setdefault(composition, p)
+            available_portfolios = list(unique_portfolios.values())
             if len(available_portfolios) < count:
                 logger.warning(f"⚠️ Only {len(available_portfolios)} portfolios available for {risk_profile}, need {count}")
-                return available_portfolios
-            
-            # Deduplicate portfolios by composition or identifiers (variation_id/data_dependency_hash)
-            def _make_signature(portfolio: Dict):
-                vid = portfolio.get('variation_id')
-                ddh = portfolio.get('data_dependency_hash')
-                if vid:
-                    return ('vid', str(vid))
-                if ddh:
-                    return ('ddh', str(ddh))
-                allocs = portfolio.get('allocations') or portfolio.get('portfolio') or []
-                pairs = []
-                for a in allocs:
-                    sym = a.get('symbol') or a.get('ticker') or ''
-                    alloc = float(a.get('allocation', 0.0))
-                    pairs.append((sym, round(alloc, 4)))
-                return ('comp', tuple(sorted(pairs, key=lambda x: (x[0], x[1]))))
+            if not available_portfolios:
+                return []
 
-            unique_portfolios = []
-            seen = set()
-            for p in available_portfolios:
-                sig = _make_signature(p)
-                if sig in seen:
-                    logger.debug("Duplicate portfolio skipped in recommendations (signature matched)")
-                    continue
-                seen.add(sig)
-                unique_portfolios.append(p)
+            # Which portfolios are shown changes every minute
+            rotation = int(time.time() // 60) % len(available_portfolios)
+            selected_portfolios = (available_portfolios[rotation:] + available_portfolios[:rotation])[:count]
 
-            available_portfolios = unique_portfolios
-            
-            # Add rotation logic: use time-based seed for consistent rotation
-            import time
-            rotation_seed = int(time.time() // 60) % len(available_portfolios)  # Rotate every 1 minute
-            
-            # Sort portfolios by expected return (highest first) for Top Pick selection
-            available_portfolios.sort(key=lambda p: p.get('expectedReturn', 0), reverse=True)
-            
-            # Rotate the portfolio selection
-            rotated_portfolios = available_portfolios[rotation_seed:] + available_portfolios[:rotation_seed]
-            
-            # Return top portfolios with Top Pick being the highest return
-            selected_portfolios = rotated_portfolios[:count]
-            
-            # Mark the first portfolio (highest return) as Top Pick
-            if selected_portfolios:
-                selected_portfolios[0]['isTopPick'] = True
-                # Clean up any existing "Top Pick -" prefix from the name
-                portfolio_name = selected_portfolios[0].get('name', 'Portfolio')
-                if portfolio_name.startswith('Top Pick - '):
-                    selected_portfolios[0]['name'] = portfolio_name.replace('Top Pick - ', '')
-            
+            # The highest compound return comes first, and only that one is the top pick
+            selected_portfolios.sort(key=compound_or_lowest, reverse=True)
+            for position, portfolio in enumerate(selected_portfolios):
+                portfolio['isTopPick'] = position == 0
+                portfolio['name'] = portfolio.get('name', 'Portfolio').removeprefix('Top Pick - ')
+
             logger.info(f"✅ Retrieved {len(selected_portfolios)} portfolio recommendations for {risk_profile}")
             return selected_portfolios
                 

@@ -3952,14 +3952,6 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
             logger.warning(f"⚠️ No portfolios available for {risk_profile}, falling back to static portfolios")
             return _get_static_portfolio_recommendations(risk_profile)
         
-        # Light randomization to reshuffle candidates per request
-        try:
-            import random
-            random.seed(datetime.now().timestamp())
-            random.shuffle(portfolios)
-        except Exception:
-            pass
-        
         # Collect symbols to warm in background (do not block the response)
         symbols_to_warm = []
         for p in portfolios:
@@ -3970,13 +3962,7 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
         if symbols_to_warm:
             background_tasks.add_task(_warm_tickers_for_recommendations, list(set(symbols_to_warm)))
 
-        # Order portfolios by expectedReturn (desc) and convert to response format
-        # Top Pick first
-        try:
-            portfolios.sort(key=lambda p: (_sanitize_number(p.get('expectedReturn'), -1.0)), reverse=True)
-        except Exception:
-            pass
-
+        # They come with the highest compound return first
         responses = []
         for idx, portfolio in enumerate(portfolios):
             try:

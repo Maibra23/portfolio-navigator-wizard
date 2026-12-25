@@ -26,7 +26,7 @@ This document is the single source of truth for data provenance, processing pipe
 | **Provider** | Yahoo Finance |
 | **Libraries** | yfinance 0.2.66, yahooquery >= 2.4.1 |
 | **Base URL** | https://query1.finance.yahoo.com |
-| **Data** | Monthly adjusted close prices |
+| **Data** | Monthly close prices, adjusted for share splits but not for dividends |
 | **History** | Up to 20 years (required for stress tests including 2008 crisis) |
 | **Authentication** | None (public, unauthenticated API) |
 | **Rate limits** | ~2,000 requests/day; batch size 20; 1.3–4 seconds delay between requests |
@@ -76,7 +76,8 @@ This document is the single source of truth for data provenance, processing pipe
 
 - **Flow**: Master ticker list (Redis or CSV or Wikipedia bootstrap) → `EnhancedDataFetcher.fetch_ticker_data()`.
 - **Request handling**: Single worker (`MAX_WORKERS = 1`), batch size 20, random delay 1.3–4 seconds between batches to respect rate limits.
-- **Data fetched**: 20-year monthly adjusted close from Yahoo Finance; sector/metadata from Yahoo.
+- **Data fetched**: 20 years of monthly closing prices from Yahoo Finance; sector/metadata from Yahoo. A month that is not over is left out. Each refresh fetches the whole history again, so currencies and share splits are never mixed.
+- **Dividends**: Not included in any return. Shares that pay dividends gave more than the app shows. The app and the reports say so.
 
 ### 3.2 Validation Rules
 
@@ -93,14 +94,15 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 ### 3.3 FX Conversion
 
 - **When**: Non-USD tickers are converted to USD at storage time (in `enhanced_data_fetcher.py`) using `FXRateFetcher`.
-- **Method**: Historical daily FX rates from Yahoo; for each date in the price series, the corresponding FX rate is applied. Missing dates (e.g. weekends) are forward-filled from the last available rate. Months before the first rate are left out. Without rates the share is not stored, because prices in mixed currencies give wrong returns.
+- **Method**: Historical daily FX rates from Yahoo; each monthly price is multiplied by the last rate of the same month. Months before the first rate are left out. Without rates the share is not stored, because prices in mixed currencies give wrong returns.
+- **Why the last rate**: The price is the last one of the month, although Yahoo dates it on the first.
 - **What it means**: All returns and risks in the app are measured in US dollars, while amounts are shown in kronor. The movement of the krona against the dollar is not included. The app and the reports say so.
 - **Metadata**: Stored in `ticker_data:meta:{TICKER}`: `native_currency`, `stored_currency`, `converted`.
 
 ### 3.4 Metric Computation
 
 - **Location**: `port_analytics.py` (primary for API/UI), `batch_compute_all_metrics.py` / `calculate_portfolio_ticker_metrics.py` for batch backfill.
-- **Input**: Monthly adjusted close prices (after validation and FX conversion).
+- **Input**: Monthly close prices (after validation and FX conversion).
 - **Outputs**: Average yearly return, compound yearly return, risk (volatility), max drawdown, Sharpe ratio, skewness, kurtosis, data quality flag. See [Section 4](#4-financial-methodology) for formulas.
 - **Storage**: Computed at fetch time; stored in Redis `ticker_data:metrics:{TICKER}` with same TTL as prices.
 

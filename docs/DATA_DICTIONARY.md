@@ -12,10 +12,10 @@ This document maps every Redis key pattern used in the Portfolio Navigator Wizar
 |----------|--------|
 | **Pattern** | `ticker_data:prices:{TICKER}` e.g. `ticker_data:prices:AAPL` |
 | **Data type** | Binary (gzip-compressed JSON) |
-| **Schema** | `{"YYYY-MM-DD": price_float, ...}` — date string to adjusted close price; month-end dates |
+| **Schema** | `{"YYYY-MM-DD": price_float, ...}` — date string to the closing price of the month, dated on its first day |
 | **Source** | Yahoo Finance via `EnhancedDataFetcher`; non-USD converted to USD before storage |
 | **TTL** | 28 days ± 15% jitter (from `RedisFirstDataService.CACHE_TTL_DAYS` and `jittered_ttl`) |
-| **Purpose** | Primary cache of monthly adjusted close prices (up to 20 years) for portfolio and analytics |
+| **Purpose** | Primary cache of monthly close prices (up to 20 years) for portfolio and analytics |
 
 ### ticker_data:sector:{TICKER}
 

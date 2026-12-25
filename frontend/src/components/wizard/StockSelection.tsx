@@ -47,7 +47,6 @@ import {
   PieChart,
   LineChart,
   Settings,
-  Database,
   XCircle,
   Loader2,
   RefreshCw,
@@ -78,6 +77,7 @@ import {
 } from "@/lib/portfolioMetrics";
 import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
 import { toneText } from "@/components/app/tones";
+import { DataSourceAttribution } from "./DataSourceAttribution";
 import { YearlyReturn } from "@/components/app/YearlyReturn";
 import { PortfolioPerformance } from "./PortfolioPerformance";
 
@@ -2107,8 +2107,8 @@ export const StockSelection = ({
                           Your Portfolio Metrics
                         </CardTitle>
                         <p className="text-xs text-muted-foreground mt-1">
-                          Real-time metrics based on your current allocation and
-                          market data
+                          Calculated from monthly prices with the weights you
+                          chose
                         </p>
                       </CardHeader>
                       <CardContent className="pt-0">
@@ -2168,19 +2168,7 @@ export const StockSelection = ({
                             more uncertainty.
                           </div>
                         </div>
-                        <div className="pt-1.5 border-t border-border/30 mt-1.5 flex items-start gap-2">
-                          <Database className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                          <div>
-                            <strong className="text-foreground">
-                              Data Source:
-                            </strong>{" "}
-                            Yahoo Finance (monthly returns, annualized).
-                            Returns are measured in US dollars, so a result in
-                            kronor also depends on how the krona moves against
-                            the dollar. Historical data for educational purposes
-                            only.
-                          </div>
-                        </div>
+                        <DataSourceAttribution />
                       </div>
                       </Expandable>
                     </div>
@@ -2205,8 +2193,9 @@ export const StockSelection = ({
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   Personalized recommendations optimized for your{" "}
-                  {getRiskProfileDisplay().toLowerCase()} risk profile using
-                  live market data
+                  {getRiskProfileDisplay().toLowerCase()} risk profile
+                  from monthly prices. The first one had the highest compound return
+                  of those shown, which says little about the future.
                 </p>
               </div>
 
@@ -2255,7 +2244,7 @@ export const StockSelection = ({
                               variant={index === 0 ? "default" : "secondary"}
                               className="text-xs"
                             >
-                              {index === 0 ? "Top Pick" : "Alt " + (index + 1)}
+                              {index === 0 ? "Highest return" : "Alt " + (index + 1)}
                             </Badge>
                           </div>
                         </div>

@@ -1,7 +1,7 @@
 """
 Portfolio analytics — return, risk, Sharpe, drawdown, diversification, MVO.
 
-Input: monthly adjusted close prices (typically from Redis/cache, ultimately Yahoo Finance).
+Input: monthly close prices (typically from Redis/cache, ultimately Yahoo Finance).
 Formulas: average yearly return (1+r)^12-1 and compound yearly return, both in utils/return_metrics.py;
 annualized volatility = monthly_std * sqrt(12);
 max drawdown from cumulative returns; Sharpe with risk_free_rate=0.038. Data quality:
@@ -44,7 +44,7 @@ class PortfolioAnalytics:
     
     def calculate_asset_metrics(self, prices: List[float]) -> Dict:
         """
-        Return and risk for a single asset from monthly adjusted close prices.
+        Return and risk for a single asset from monthly close prices.
 
         Raises:
             ValueError: fewer than 12 monthly returns. No default values are used.

@@ -19,7 +19,8 @@ export const DataSourceAttribution: React.FC<{ className?: string }> = ({
       <strong className="text-foreground">Data source:</strong> Yahoo Finance
       (monthly returns, annualized). Returns are measured in US dollars, so a
       result in kronor also depends on how the krona moves against the dollar.
-      Historical data for educational purposes only.
+      Dividends are not included, so shares that pay dividends gave more than
+      shown. Historical data for educational purposes only.
     </span>
   </div>
 );

@@ -189,7 +189,10 @@ class FXRateFetcher:
 
     def convert_series(self, prices: pd.Series, from_currency: str) -> pd.Series:
         """
-        Convert a price series from local currency to USD.
+        Convert monthly closing prices from local currency to USD.
+
+        Yahoo dates the closing price of a month on the first of that month, so each price
+        uses the last exchange rate of its month, not the rate on the date.
 
         Handles mixed tz-aware/tz-naive and datetime/date index types by normalizing
         to naive DatetimeIndex before conversion. Uses string date comparisons to
@@ -201,7 +204,7 @@ class FXRateFetcher:
 
         Returns:
             New Series with USD prices (price_usd = price_local * fx_rate).
-            A date without a rate uses the latest earlier rate. Dates before the first rate are left out.
+            Months before the first rate are left out.
 
         Raises:
             ValueError: when there are no usable exchange rates.
@@ -229,7 +232,7 @@ class FXRateFetcher:
             except Exception as e2:
                 raise ValueError(f"The dates of the {from_currency} prices can not be read: {e}, {e2}")
         min_date = self._to_date_str(idx.min())
-        max_date = self._to_date_str(idx.max())
+        max_date = self._to_date_str(idx.max() + pd.offsets.MonthEnd(0))
         if not min_date or not max_date:
             raise ValueError(f"The {from_currency} prices have no dates")
 
@@ -240,7 +243,7 @@ class FXRateFetcher:
         sorted_rate_dates = sorted(rates.keys())
         usd_prices, usd_dates = [], []
         for i, ts in enumerate(idx):
-            ds = self._to_date_str(ts)
+            ds = self._to_date_str(ts + pd.offsets.MonthEnd(0))
             rate = rates.get(ds)
             if rate is None:
                 for d in reversed(sorted_rate_dates):
