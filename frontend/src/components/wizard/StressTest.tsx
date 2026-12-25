@@ -679,7 +679,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                             {stressTestResults.scenarios.covid19.metrics
                               .max_drawdown_data?.is_significant &&
                               stressTestResults.scenarios.covid19.metrics
-                                .recovery_needed_pct !== undefined && (
+                                .recovery_needed_pct > 0 && (
                                 <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-muted/50 border border-border">
                                   <span className="text-xs text-muted-foreground font-medium">
                                     Recovery Needed
@@ -1972,7 +1972,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                             {stressTestResults.scenarios["2008_crisis"].metrics
                               .max_drawdown_data?.is_significant &&
                               stressTestResults.scenarios["2008_crisis"].metrics
-                                .recovery_needed_pct !== undefined && (
+                                .recovery_needed_pct > 0 && (
                                 <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-muted/50 border border-border">
                                   <span className="text-xs text-muted-foreground font-medium">
                                     Recovery Needed

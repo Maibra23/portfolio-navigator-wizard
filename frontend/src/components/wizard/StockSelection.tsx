@@ -77,6 +77,7 @@ import {
 } from "@/lib/portfolioMetrics";
 import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
 import { toneText } from "@/components/app/tones";
+import { maxRiskFor } from "@/lib/riskLimits";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { YearlyReturn } from "@/components/app/YearlyReturn";
 import { PortfolioPerformance } from "./PortfolioPerformance";
@@ -2262,6 +2263,11 @@ export const StockSelection = ({
                             </dd>
                           </div>
                         </dl>
+                        {recommendation.risk > maxRiskFor(riskProfile) && (
+                          <p className="text-xs text-warning">
+                            Risk above the limit of {(maxRiskFor(riskProfile) * 100).toFixed(0)} % for your profile
+                          </p>
+                        )}
 
                         <div>
                           <div className="flex justify-between text-xs mb-1">
@@ -2830,6 +2836,11 @@ export const StockSelection = ({
                                     </div>
                                   </div>
                                 </div>
+                                {portfolio.risk > maxRiskFor(riskProfile) && (
+                                  <p className="text-xs text-warning">
+                                    Risk above the limit of {(maxRiskFor(riskProfile) * 100).toFixed(0)} % for your profile
+                                  </p>
+                                )}
 
                                 <div>
                                   <div className="flex justify-between text-xs mb-1">

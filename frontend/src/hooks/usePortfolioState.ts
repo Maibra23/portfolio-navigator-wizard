@@ -24,6 +24,8 @@ export interface TabCompletion {
 
 export interface PortfolioState {
   constructedPortfolio: PortfolioAllocation[];
+  /** The portfolio from the earlier steps that the final step started from */
+  startedFrom: { key: string; holdings: number } | null;
   optimizedPortfolio: any | null;
   stressTestResults: any | null;
   taxSettings: TaxSettings;
@@ -34,8 +36,18 @@ export interface PortfolioState {
 // v2: state saved by the first version could hold invented figures and is not restored
 export const STORAGE_KEY = 'finalize_portfolio_state_v2';
 
+/**
+ * How many holdings the final step accepts. A person builds with 3 or 4, but a
+ * portfolio that the app itself optimized can hold more or fewer.
+ */
+export const holdingLimits = ({ startedFrom }: Pick<PortfolioState, 'startedFrom'>) => ({
+  min: Math.min(3, startedFrom?.holdings ?? 3),
+  max: Math.max(4, startedFrom?.holdings ?? 4)
+});
+
 const defaultState: PortfolioState = {
   constructedPortfolio: [],
+  startedFrom: null,
   optimizedPortfolio: null,
   stressTestResults: null,
   taxSettings: {
@@ -60,7 +72,7 @@ function loadInitialState(): PortfolioState {
       // Restore full state so refresh preserves builder and optimization progress.
       // taxSettings and tabCompletion always merge; constructedPortfolio and
       // optimizedPortfolio restore from saved when present and valid.
-      const constructedPortfolio = Array.isArray(parsed.constructedPortfolio) && parsed.constructedPortfolio.length >= 3
+      const constructedPortfolio = Array.isArray(parsed.constructedPortfolio)
         ? parsed.constructedPortfolio
         : defaultState.constructedPortfolio;
       const taxSettings = { ...defaultState.taxSettings, ...parsed.taxSettings };
@@ -71,6 +83,7 @@ function loadInitialState(): PortfolioState {
         tabCompletion: { ...defaultState.tabCompletion, ...parsed.tabCompletion },
         lastSaved: parsed.lastSaved ?? defaultState.lastSaved,
         constructedPortfolio,
+        startedFrom: parsed.startedFrom ?? null,
         optimizedPortfolio: parsed.optimizedPortfolio ?? defaultState.optimizedPortfolio,
         stressTestResults: parsed.stressTestResults ?? defaultState.stressTestResults,
       };
@@ -111,16 +124,30 @@ export const usePortfolioState = () => {
   // Update constructed portfolio
   const updateConstructedPortfolio = useCallback((portfolio: PortfolioAllocation[]) => {
     const totalAllocation = portfolio.reduce((sum, s) => sum + (s.allocation || 0), 0);
-    const isValidCount = portfolio.length >= 3 && portfolio.length <= 4;
     const isValidAllocation = Math.abs(totalAllocation - 100) < 0.1;
 
+    setState(prev => {
+      const { min, max } = holdingLimits(prev);
+      return {
+        ...prev,
+        constructedPortfolio: portfolio,
+        tabCompletion: {
+          ...prev.tabCompletion,
+          builder: portfolio.length >= min && portfolio.length <= max && isValidAllocation
+        }
+      };
+    });
+  }, []);
+
+  // Start the final step from the portfolio of the earlier steps. Results for an earlier portfolio are dropped.
+  const startFrom = useCallback((key: string, portfolio: PortfolioAllocation[]) => {
     setState(prev => ({
       ...prev,
+      startedFrom: { key, holdings: portfolio.length },
       constructedPortfolio: portfolio,
-      tabCompletion: {
-        ...prev.tabCompletion,
-        builder: isValidCount && isValidAllocation
-      }
+      optimizedPortfolio: null,
+      stressTestResults: null,
+      tabCompletion: { ...prev.tabCompletion, builder: true, optimize: false, analysis: false }
     }));
   }, []);
 
@@ -181,6 +208,7 @@ export const usePortfolioState = () => {
     isLoaded,
     updateState,
     updateConstructedPortfolio,
+    startFrom,
     updateOptimizedPortfolio,
     updateStressTestResults,
     updateTaxSettings,

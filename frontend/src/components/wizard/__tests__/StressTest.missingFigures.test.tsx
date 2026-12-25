@@ -80,3 +80,10 @@ it("says that a hypothetical scenario is built on assumptions and how the loss i
   expect(await screen.findByText(/assumptions, not measured figures/)).toHaveTextContent(/market decline you chose plus half of the assumed sector falls/);
   expect(document.body.textContent).toMatch(/the yearly rate that gives the estimated loss/);
 });
+
+it("asks for no recovery when the portfolio is already above its old top", async () => {
+  await run({ metrics: { ...metrics, recovery_needed_pct: -62.1 }, missing_tickers: [], covered_weight: 1 }, 40);
+
+  expect(screen.getByText(/Already above/)).toBeInTheDocument();
+  expect(screen.queryByText("Recovery Needed")).not.toBeInTheDocument();
+});

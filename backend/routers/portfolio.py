@@ -2322,7 +2322,6 @@ class DualOptimizationRequest(BaseModel):
     include_random_portfolios: bool = True
     num_frontier_points: int = 20
     num_random_portfolios: int = 200
-    test_hour: Optional[int] = None  # For testing: override hour for diversity seed (0-23)
     # Optional: Current portfolio weights and metrics (if already calculated)
     current_portfolio_weights: Optional[Dict[str, float]] = None  # Actual allocation weights
     current_portfolio_metrics: Optional[Dict[str, float]] = None  # Pre-calculated metrics (expected_return, risk, sharpe_ratio)
@@ -2373,6 +2372,20 @@ def _postprocess_weights(weights: Dict[str, float], max_assets: int = 10, min_we
     if total <= 0:
         return trimmed
     return {k: v / total for k, v in trimmed.items()}
+def _candidates_best_first(eligible: List[Dict[str, Any]], user_tickers: set, pool_size: int = 200) -> List[str]:
+    """
+    The user's own shares first, then the market's shares with the highest Sharpe ratio.
+
+    Nothing is drawn at random, so the same portfolio gets the same answer every time.
+    """
+    ranked = sorted(
+        (t for t in eligible if t.get('ticker')),
+        key=lambda t: (-(t.get('sharpe_ratio') or 0.0), t['ticker'])
+    )
+    symbols = [t['ticker'].upper() for t in ranked]
+    own = [t for t in symbols if t in user_tickers]
+    return own + [t for t in symbols if t not in user_tickers][:pool_size]
+
 def _portfolio_metrics_for_weights(weights: Dict[str, float]) -> Dict[str, Any]:
     """
     Real figures for exactly the weights shown to the user (0 to 1 per ticker).
@@ -2572,12 +2585,12 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
     
     This endpoint:
     1. Calculates current portfolio metrics (user's selected tickers with current weights)
-    2. Gets eligible tickers from entire market matching risk profile (with diversity rotation)
+    2. Gets eligible tickers from entire market matching risk profile (best first)
     3. Optimizes best portfolio from eligible market tickers
     4. Returns current portfolio + optimized portfolio for comparison
     
-    The optimized portfolio uses diversity rotation to provide different ticker combinations
-    over time while maintaining quality (high Sharpe ratio).
+    The market's shares with the highest Sharpe ratio are tried first, so the same
+    portfolio gets the same answer every time.
     """
     import time
     start_time = time.time()
@@ -2602,16 +2615,14 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
         logger.info(f"🔧 Step 2: Getting eligible tickers for {request.risk_profile} risk profile...")
         try:
             # Get eligible tickers using the internal function (not the endpoint)
-            # CRITICAL: Request MANY more tickers to ensure sufficient pool for diversity rotation
-            # We need a large pool so that shuffling and sampling can produce variation
-            # Use 50x multiplier or minimum 2000 to ensure we have enough tickers after filtering
+            # Ask for every share, because the filter below removes many of them
             per_page_size = max(request.max_eligible_tickers * 50, 2000)
             eligible_response = _get_eligible_tickers_internal(
                 min_data_points=36,  # Recommended V2: 36 months (3 years) for excellent covariance reliability
                 filter_negative_returns=True,
                 per_page=per_page_size,
                 page=1,
-                sort_by='return'  # Sort by return, but we'll shuffle by quality tiers later
+                sort_by='return'
             )
             
             eligible_tickers_data = eligible_response.get('eligible_tickers', [])
@@ -2643,188 +2654,10 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
             
             logger.info(f"📊 Filtered {len(filtered_tickers)} tickers in volatility range {min_vol:.2%}-{max_vol:.2%} for {request.risk_profile}")
             
-            # DIVERSITY ROTATION: Quality tier selection (NO metric manipulation)
-            # Create deterministic but varied seed based on user tickers + hourly rotation
-            import hashlib
-            import random as diversity_random
-            import random
-            import numpy as np
-            
-            user_key = "_".join(sorted(user_tickers))
-            current_datetime = datetime.now()
-            date_seed = current_datetime.date().toordinal() % 7  # Weekly component for stability
-            # Use test_hour if provided (for testing), otherwise use actual hour
-            hour_seed = request.test_hour if request.test_hour is not None else current_datetime.hour  # Hourly rotation (0-23)
-            # Increase hour component impact for better diversity (multiply by larger factor)
-            # Calculate base hash (consistent for same user + risk profile)
-            base_hash = int(hashlib.md5(f"{user_key}_{request.risk_profile}".encode()).hexdigest()[:8], 16)
-            # Make hour component more significant by using it as a multiplier factor
-            # This ensures different hours produce significantly different seeds
-            # Calculate diversity_seed_value for ticker count determination (keep for compatibility)
-            diversity_seed_value = (
-                base_hash +
-                date_seed * 100000 +  # Weekly variation (increased)
-                hour_seed * 10000     # Hourly variation (increased significantly)
-            )
-            if request.test_hour is not None:
-                logger.info(f"🔀 Diversity seed (TEST MODE): base_hash({base_hash}) + date({date_seed}*100000) + hour({hour_seed}*10000) = {diversity_seed_value}")
-            else:
-                logger.debug(f"🔀 Diversity seed: base_hash({base_hash}) + date({date_seed}*100000) + hour({hour_seed}*10000) = {diversity_seed_value}")
-            # DO NOT seed diversity_random here - it will be seeded separately for shuffling and selection
-            
-            # Sort by overlap first, then by Sharpe ratio (NO manipulation)
-            # This creates deterministic order BEFORE shuffling - this is intentional
-            # We'll shuffle within quality tiers to introduce diversity
-            filtered_tickers.sort(
-                key=lambda x: (
-                    bool(x.get('recommended_for_optimization', False)),  # Full overlap first
-                    x.get('sharpe_ratio', x.get('expected_return', 0))  # Pure quality metric
-                ),
-                reverse=True
-            )
-            
-            if request.test_hour is not None and filtered_tickers:
-                sorted_order = [t['ticker'] for t in filtered_tickers[:10]]
-                logger.info(f"🔀 After sort by Sharpe (first 10): {sorted_order}")
-            
-            # Quality tier selection (NO metric manipulation)
-            # Categorize tickers into quality tiers based on actual Sharpe ratios
-            sharpe_values = [t.get('sharpe_ratio', t.get('expected_return', 0)) for t in filtered_tickers if t.get('sharpe_ratio') is not None or t.get('expected_return') is not None]
-            
-            if sharpe_values and len(sharpe_values) > 0:
-                top_tier_threshold = np.percentile(sharpe_values, 80)  # Top 20%
-                mid_tier_threshold = np.percentile(sharpe_values, 50)  # Top 50%
-                
-                # Group by tier
-                top_tier_tickers = []
-                mid_tier_tickers = []
-                lower_tier_tickers = []
-                
-                for t in filtered_tickers:
-                    sharpe = t.get('sharpe_ratio', t.get('expected_return', 0))
-                    if sharpe >= top_tier_threshold:
-                        top_tier_tickers.append(t)
-                    elif sharpe >= mid_tier_threshold:
-                        mid_tier_tickers.append(t)
-                    else:
-                        lower_tier_tickers.append(t)
-                
-                # Randomize order within each tier (for diversity, NO metric modification)
-                # CRITICAL: Use hour_seed as PRIMARY component to ensure different hours = different orders
-                # Create dedicated Random instances for each tier to avoid seed conflicts
-                user_hash_component = int(hashlib.md5(f"{user_key}_{request.risk_profile}".encode()).hexdigest()[:4], 16) % 1000
-                shuffle_seed_top = hour_seed * 1000000 + date_seed * 10000 + user_hash_component
-                shuffle_seed_mid = hour_seed * 1000000 + date_seed * 10000 + user_hash_component + 50000  # Different offset
-                
-                # Use dedicated Random instances to ensure isolation - SHUFFLE IN PLACE
-                shuffle_random_top = random.Random(shuffle_seed_top)
-                shuffle_random_top.shuffle(top_tier_tickers)  # Shuffles the list in place
-                
-                shuffle_random_mid = random.Random(shuffle_seed_mid)
-                shuffle_random_mid.shuffle(mid_tier_tickers)  # Shuffles the list in place
-                
-                # Rebuild filtered_tickers with shuffled tier-based ordering
-                # This order will vary by hour due to shuffling above
-                filtered_tickers = top_tier_tickers + mid_tier_tickers + lower_tier_tickers
-                
-                if request.test_hour is not None:
-                    top_tickers_sample = [t['ticker'] for t in top_tier_tickers[:3]]
-                    filtered_sample = [t['ticker'] for t in filtered_tickers[:6]]
-                    logger.info(f"🔀 Shuffle (hour={hour_seed}): Top seed={shuffle_seed_top}, Top 3={top_tickers_sample}, Filtered first 6={filtered_sample}")
-                
-                logger.info(f"📊 Quality tiers: Top 20%: {len(top_tier_tickers)}, Mid 30%: {len(mid_tier_tickers)}, Lower: {len(lower_tier_tickers)}")
-            else:
-                logger.warning("⚠️ Could not calculate quality tiers, using original order")
-            
-            # Count full overlap tickers in filtered set
-            full_overlap_count = sum(1 for t in filtered_tickers if t.get('recommended_for_optimization', False))
-            logger.info(f"📊 Found {full_overlap_count} tickers with full date overlap ({full_overlap_count/len(filtered_tickers)*100:.1f}%)" if filtered_tickers else "📊 No tickers found")
-            
-            # Dynamic ticker count: Select between 3-7 tickers based on pool size and hour-based seed
-            # CRITICAL: Use hour_seed directly to ensure target_count varies by hour
-            def determine_ticker_count(filtered_count: int, hour_seed: int, date_seed: int) -> int:
-                """Determine ticker count (3-7) based on available pool and hour-based seed"""
-                if filtered_count < 3:
-                    return max(2, filtered_count)  # Minimum 2 for optimization
-                if filtered_count < 5:
-                    return 3  # Use minimum if pool is small
-                
-                # CRITICAL: Use hour as primary component to ensure variation
-                count_seed = hour_seed * 1000000 + date_seed * 10000
-                temp_random = random.Random(count_seed)
-                
-                # CRITICAL: Ensure we leave room for variation
-                # If pool is small (<=8), use smaller target to allow sampling variation
-                if filtered_count <= 8:
-                    # Small pool - use 3-5 to ensure we can sample different combinations
-                    count = temp_random.choice([3, 4, 5])
-                    return min(count, filtered_count)
-                
-                # Larger pool - random selection between 3-7, weighted towards 4-6
-                weights = [0.1, 0.2, 0.3, 0.3, 0.1]  # 3, 4, 5, 6, 7
-                count = temp_random.choices([3, 4, 5, 6, 7], weights=weights, k=1)[0]
-                return min(count, filtered_count)
-            
             # Select tickers: Can include user's tickers if they're high quality
             user_tickers_set = set(t.upper() for t in user_tickers)
             
-            # CRITICAL FIX: Use dedicated Random instance for selection to avoid seed conflicts
-            # Hour component MUST be primary to ensure different hours = different selections
-            # Use a DIFFERENT seed calculation than shuffle to ensure independence
-            user_hash_small = int(hashlib.md5(f"{user_key}_{request.risk_profile}_SELECTION".encode()).hexdigest()[:4], 16) % 1000
-            # Make hour component EXTREMELY dominant for selection (increased multiplier)
-            selection_seed = hour_seed * 1000000000 + date_seed * 100000 + user_hash_small
-            
-            # Create dedicated random instance for selection (isolated from tier shuffling)
-            selection_random = random.Random(selection_seed)
-            
-            # ================================================================
-            # HYBRID POOL APPROACH: Include user's tickers + market tickers
-            # This gives Market-Opt access to user's good picks while exploring alternatives
-            # (Same approach as triple optimization for consistency across both pages)
-            # ================================================================
-
-            # Build hybrid candidate pool:
-            # 1. Start with user's tickers (they may be high performers)
-            # 2. Add top market tickers sorted by Sharpe
-            candidate_pool_size = 200
-
-            # Get user ticker data from filtered pool (if available)
-            user_ticker_data = [
-                t for t in filtered_tickers
-                if t.get('ticker') and t['ticker'].upper() in user_tickers_set
-            ]
-
-            # Get market tickers (excluding user's) sorted by Sharpe
-            market_tickers_sorted = sorted(
-                [
-                    t for t in filtered_tickers
-                    if t.get('ticker') and t['ticker'].upper() not in user_tickers_set
-                ],
-                key=lambda t: t.get('sharpe_ratio', t.get('expected_return', 0.0)),
-                reverse=True
-            )
-
-            # Combine: user tickers first (prioritized), then top market tickers
-            combined_pool = user_ticker_data + market_tickers_sorted[:candidate_pool_size]
-            all_candidates = [t['ticker'].upper() for t in combined_pool]
-
-            # CONTROLLED SHUFFLE: Shuffle top candidates while keeping high-Sharpe focus
-            # This provides variation while maintaining quality
-            import time as time_module
-            seed_value = int(hashlib.md5(f"{','.join(sorted(user_tickers))}_{int(time_module.time())}".encode()).hexdigest()[:8], 16)
-            variation_random = random.Random(seed_value)
-
-            # Split into tiers: top 30 (best), middle 70, rest
-            # Only shuffle within tiers to maintain quality while adding variation
-            top_tier = all_candidates[:30]
-            middle_tier = all_candidates[30:100]
-            rest_tier = all_candidates[100:]
-
-            variation_random.shuffle(top_tier)
-            variation_random.shuffle(middle_tier)
-
-            shuffled_candidates = top_tier + middle_tier + rest_tier
+            candidates = _candidates_best_first(filtered_tickers, user_tickers_set)
 
             # Basket size by risk profile
             BASKET_SIZE_BY_PROFILE = {
@@ -2836,18 +2669,14 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
             }
             target_pool_size = BASKET_SIZE_BY_PROFILE.get(request.risk_profile, 14)
 
-            logger.info(f"📊 HYBRID POOL selection: {len(user_ticker_data)} user + {len(market_tickers_sorted[:candidate_pool_size])} market tickers")
-            logger.info(f"📊 Target basket: {target_pool_size} tickers (shuffled within quality tiers)")
-            logger.info(f"📊 Top-10 shuffled candidates: {shuffled_candidates[:10]}")
-
             # Validate each ticker has sufficient data overlap with others
             # by checking metrics calculation doesn't produce NaN
             best_tickers = []
 
             # PRIORITIZE USER TICKERS: Process user tickers FIRST
             # This ensures market tickers are selected based on overlap with user's choices
-            user_ticker_symbols = [t['ticker'].upper() for t in user_ticker_data]
-            market_only_candidates = [c for c in shuffled_candidates if c not in user_ticker_symbols]
+            user_ticker_symbols = [c for c in candidates if c in user_tickers_set]
+            market_only_candidates = [c for c in candidates if c not in user_tickers_set]
 
             # First, try to add user tickers
             logger.info(f"🔍 PRIORITY: Adding user tickers first ({len(user_ticker_symbols)})...")
@@ -2928,7 +2757,7 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
                 detail=f"Failed to get eligible tickers for best available portfolio: {str(e)}"
             )
         
-        # Step 3: Optimize portfolio from market tickers (with diversity rotation)
+        # Step 3: Optimize portfolio from market tickers (best first)
         # Use 24 months overlap requirement (eligible tickers have 36 months individually, 
         # so overlap should be at least 24 months) and strict_overlap=False for leniency
         logger.info(f"🔧 Step 3: Optimizing portfolio from market tickers ({len(best_tickers)} tickers, 24mo overlap, lenient)...")
@@ -3043,8 +2872,7 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
                     "ticker_count": len(final_tickers),
                     "risk_profile": request.risk_profile,
                     "min_overlap_months": 24,
-                    "strict_overlap": False,
-                    "diversity_seed": diversity_seed_value
+                    "strict_overlap": False
                 }
             )
         except Exception as e:
@@ -3269,51 +3097,7 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                 if not eligible_tickers_data:
                     logger.warning("⚠️ No eligible tickers found for market exploration")
                 else:
-                    # HYBRID POOL APPROACH: Include user's tickers + market tickers
-                    # This gives Market-Opt access to user's good picks while exploring alternatives
-                    user_tickers_set = set(t.upper() for t in user_tickers)
-
-                    # Build hybrid candidate pool:
-                    # 1. Start with user's tickers (they may be high performers)
-                    # 2. Add top market tickers sorted by Sharpe
-                    candidate_pool_size = 200
-
-                    # Get user ticker data from eligible pool (if available)
-                    user_ticker_data = [
-                        t for t in eligible_tickers_data
-                        if t.get('ticker') and t['ticker'].upper() in user_tickers_set
-                    ]
-
-                    # Get market tickers (excluding user's) sorted by Sharpe
-                    market_tickers_sorted = sorted(
-                        [
-                            t for t in eligible_tickers_data
-                            if t.get('ticker') and t['ticker'].upper() not in user_tickers_set
-                        ],
-                        key=lambda t: t.get('sharpe_ratio', t.get('expected_return', 0.0)),
-                        reverse=True
-                    )
-
-                    # Combine: user tickers first (prioritized), then top market tickers
-                    combined_pool = user_ticker_data + market_tickers_sorted[:candidate_pool_size]
-                    all_candidates = [t['ticker'].upper() for t in combined_pool]
-
-                    # CONTROLLED SHUFFLE: Shuffle top candidates while keeping high-Sharpe focus
-                    # This provides variation while maintaining quality
-                    import time
-                    seed_value = int(hashlib.md5(f"{','.join(sorted(user_tickers))}_{int(time.time())}".encode()).hexdigest()[:8], 16)
-                    variation_random = random.Random(seed_value)
-
-                    # Split into tiers: top 30 (best), middle 70, rest
-                    # Only shuffle within tiers to maintain quality while adding variation
-                    top_tier = all_candidates[:30]
-                    middle_tier = all_candidates[30:100]
-                    rest_tier = all_candidates[100:]
-
-                    variation_random.shuffle(top_tier)
-                    variation_random.shuffle(middle_tier)
-
-                    shuffled_candidates = top_tier + middle_tier + rest_tier
+                    candidates = _candidates_best_first(eligible_tickers_data, set(user_tickers))
 
                     # Basket size by risk profile
                     BASKET_SIZE_BY_PROFILE = {
@@ -3324,18 +3108,14 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                         'very-aggressive': 10
                     }
                     target_pool_size = BASKET_SIZE_BY_PROFILE.get(request.risk_profile, 14)
-                    logger.info(f"📊 Hybrid pool selection: {len(user_ticker_data)} user + {len(market_tickers_sorted[:candidate_pool_size])} market tickers")
-                    logger.info(f"📊 Target basket: {target_pool_size} tickers (shuffled within quality tiers)")
-                    logger.info(f"📊 Top-10 shuffled candidates: {shuffled_candidates[:10]}")
-                    
                     # Validate each ticker has sufficient data overlap with others
                     # by checking metrics calculation doesn't produce NaN
                     best_tickers = []
-                    logger.info(f"🔍 Validating {len(shuffled_candidates)} candidate tickers for data overlap...")
+                    logger.info(f"🔍 Validating {len(candidates)} candidate tickers for data overlap...")
 
                     # Try to find a subset with valid overlap
-                    # Build basket from shuffled candidates (quality tiers maintained)
-                    for candidate in shuffled_candidates:
+                    # Build the basket from the best candidates first
+                    for candidate in candidates:
                         test_set = best_tickers + [candidate]
                         if len(test_set) >= 2:
                             try:

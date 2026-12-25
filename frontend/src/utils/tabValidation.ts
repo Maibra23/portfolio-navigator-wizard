@@ -1,4 +1,4 @@
-import { PortfolioState } from "@/hooks/usePortfolioState";
+import { holdingLimits, PortfolioState } from "@/hooks/usePortfolioState";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -15,20 +15,20 @@ export const validateTab = (
 
   switch (tabId) {
     case "builder": {
-      // Tab 1 validation: 3-4 stocks required to proceed; 100% allocation recommended
+      const { min, max } = holdingLimits(state);
       const stockCount = state.constructedPortfolio.length;
       const totalAllocation = state.constructedPortfolio.reduce(
         (sum, stock) => sum + (stock.allocation || 0),
         0,
       );
 
-      if (stockCount < 3) {
+      if (stockCount < min) {
         errors.push(
-          `You need at least 3 stocks. Currently have ${stockCount}.`,
+          `You need at least ${min} stocks. Currently have ${stockCount}.`,
         );
       }
-      if (stockCount > 4) {
-        errors.push(`Maximum 4 stocks allowed. Currently have ${stockCount}.`);
+      if (stockCount > max) {
+        errors.push(`Maximum ${max} stocks allowed. Currently have ${stockCount}.`);
       }
       if (Math.abs(totalAllocation - 100) > 0.1) {
         warnings.push(
@@ -36,8 +36,8 @@ export const validateTab = (
         );
       }
 
-      // Allow navigation to Optimize when 3-4 stocks are selected (allocation can be fixed on next step)
-      if (stockCount >= 3 && stockCount <= 4) {
+      // Allow navigation to Optimize when the number of stocks is right (allocation can be fixed on next step)
+      if (stockCount >= min && stockCount <= max) {
         return { isValid: true, errors: [], warnings };
       }
 

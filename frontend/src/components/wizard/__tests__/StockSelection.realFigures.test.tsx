@@ -104,3 +104,11 @@ it("calculates new figures when the weights of a chosen portfolio change", async
   await waitFor(() => expect(panel()).toHaveTextContent("3.1%"));
   expect(metricRequests.at(-1).allocations[2]).toEqual({ symbol: "CCC", allocation: 50 });
 });
+
+it("says when a recommended portfolio has a higher risk than the profile allows", async () => {
+  answers["recommendations/moderate"] = { body: [{ ...losing, risk: 0.41 }, { ...losing, name: "Calm portfolio", risk: 0.2 }] };
+  render(<Page start={holdings} />);
+
+  await screen.findByText("Calm portfolio");
+  expect(screen.getAllByText(/above the limit of 32 % for your profile/)).toHaveLength(1);
+});

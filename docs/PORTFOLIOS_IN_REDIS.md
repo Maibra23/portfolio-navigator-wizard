@@ -1,963 +1,914 @@
 # Portfolios in Redis
-Generated: 2026-12-25T12:48:23.601194
+Generated: 2026-03-06T13:42:41.917244
 
 ## very-conservative (12 portfolios)
 
-### 1. Low-Volatility Core Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.16
-- risk: 0.2185470074681995
-- diversificationScore: 88.2
-- variation_id: 11
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.586614
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| BRAV.ST | 38.0% | Industrials |  |
-| A | 40.2% | Healthcare |  |
-| NN.AS | 11.0% | Financial Services |  |
-| ACAD.ST | 10.8% | Consumer Defensive |  |
-
-### 2. Conservative Haven Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.15
-- risk: 0.2151529586824552
-- diversificationScore: 100.0
-- variation_id: 7
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.313096
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| HD | 25.0% | Consumer Cyclical |  |
-| INTC | 25.0% | Technology |  |
-| UNH | 25.0% | Healthcare |  |
-| LATO-B.ST | 25.0% | Industrials |  |
-
-### 3. Income Fortress Portfolio ⚠️ Above cap (12%)
+### 1. Dividend Guardian Portfolio ⚠️ Above cap (12%)
 - expectedReturn: 0.14
-- risk: 0.17404016562296906
-- diversificationScore: 97.9
-- variation_id: 1
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.007087
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| AIZ | 26.0% | Financial Services |  |
-| RSG | 22.0% | Industrials |  |
-| RVTY | 37.5% | Healthcare |  |
-| LIN | 14.5% | Basic Materials |  |
-
-### 4. Safety Net Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.14
-- risk: 0.21167668483133
-- diversificationScore: 100.0
-- variation_id: 5
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.217664
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| UNH | 25.0% | Healthcare |  |
-| LATO-B.ST | 25.0% | Industrials |  |
-| ADBE | 25.0% | Technology |  |
-| JPM | 25.0% | Financial Services |  |
-
-### 5. Stability First Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.14
-- risk: 0.22732313124814307
-- diversificationScore: 91.0
-- variation_id: 2
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.048893
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| ATCO-A.ST | 35.0% | Industrials |  |
-| INTC | 26.9% | Technology |  |
-| HD | 38.2% | Consumer Cyclical |  |
-
-### 6. Defensive Anchor Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.14
-- risk: 0.22369827027735079
-- diversificationScore: 88.0
-- variation_id: 9
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.407178
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| ATCO-A.ST | 30.6% | Industrials |  |
-| AIZ | 20.2% | Financial Services |  |
-| ADBE | 44.2% | Technology |  |
-| WMT | 5.0% | Consumer Defensive |  |
-
-### 7. Risk-Minimizer Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.14
-- risk: 0.200431667730025
-- diversificationScore: 68.2
-- variation_id: 8
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.367895
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| SCHW | 50.0% | Financial Services |  |
-| RSG | 45.0% | Industrials |  |
-| LIN | 5.0% | Basic Materials |  |
-
-### 8. Secure Income Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.14
-- risk: 0.21368311215505448
-- diversificationScore: 86.5
-- variation_id: 10
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.519015
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| BEIA-B.ST | 45.0% | Industrials |  |
-| SCHW | 32.0% | Financial Services |  |
-| WMT | 23.0% | Consumer Defensive |  |
-
-### 9. Steady Income Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.14
-- risk: 0.23542062399895208
-- diversificationScore: 86.9
-- variation_id: 6
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.267839
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| RVTY | 35.6% | Healthcare |  |
-| BEIA-B.ST | 41.5% | Industrials |  |
-| JPM | 22.9% | Financial Services |  |
-
-### 10. Dividend Guardian Portfolio ⚠️ Above cap (12%)
-- expectedReturn: 0.12
-- risk: 0.19524871277616992
+- risk: 0.1956528119560672
 - diversificationScore: 100.0
 - variation_id: 3
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.115652
+- generated_at: 2026-03-06T13:34:28.039296
 - risk_profile: very-conservative
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| BALL | 26.2% | Consumer Cyclical |  |
-| SAP.DE | 23.3% | Technology |  |
-| CB | 22.7% | Financial Services |  |
-| ACAD.ST | 27.8% | Consumer Defensive |  |
+| LMT | 25.0% | Industrials |  |
+| DRI | 25.0% | Consumer Cyclical |  |
+| GRMN | 25.0% | Technology |  |
+| MTCH | 25.0% | Communication Services |  |
 
-### 11. Wealth Preservation Portfolio
-- expectedReturn: 0.05
-- risk: 0.2096345984942408
-- diversificationScore: 90.4
-- variation_id: 4
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:17.168076
-- risk_profile: very-conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| SAN.MC | 33.9% | Financial Services |  |
-| PEP | 40.0% | Consumer Defensive |  |
-| AC.PA | 26.2% | Consumer Cyclical |  |
-
-### 12. Capital Shield Portfolio
-- expectedReturn: 0.04
-- risk: 0.22730594834412512
-- diversificationScore: 66.2
+### 2. Capital Shield Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.19926514052265581
+- diversificationScore: 78.9
 - variation_id: 0
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:16.955964
+- generated_at: 2026-03-06T13:34:10.033574
 - risk_profile: very-conservative
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| ELE.MC | 50.0% | Utilities |  |
-| TTE.PA | 45.0% | Energy |  |
-| LRE.L | 5.0% | Financial Services |  |
+| SOON.SW | 34.9% | Healthcare |  |
+| F | 15.1% | Consumer Cyclical |  |
+| CLNX.MC | 50.0% | Real Estate |  |
+
+### 3. Steady Income Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.1795033304812834
+- diversificationScore: 94.2
+- variation_id: 6
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:34:48.674177
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| SYK | 33.3% | Healthcare |  |
+| DNLM.L | 33.3% | Consumer Cyclical |  |
+| ASSA-B.ST | 33.3% | Industrials |  |
+
+### 4. Wealth Preservation Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.1918819209346177
+- diversificationScore: 94.2
+- variation_id: 4
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:34:33.176388
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| MLM | 33.3% | Basic Materials |  |
+| IGG.L | 33.3% | Financial Services |  |
+| KNEBV.HE | 33.3% | Industrials |  |
+
+### 5. Defensive Anchor Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.1676841569774423
+- diversificationScore: 100.0
+- variation_id: 9
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:17.757991
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| FER.MC | 25.0% | Industrials |  |
+| PGR | 25.0% | Financial Services |  |
+| LEHN.SW | 25.0% | Technology |  |
+| NEE | 25.0% | Utilities |  |
+
+### 6. Safety Net Portfolio
+- expectedReturn: 0.06
+- risk: 0.24902590424999707
+- diversificationScore: 97.5
+- variation_id: 5
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:34:41.512201
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| SRG.MI | 34.0% | Utilities |  |
+| HOLN.SW | 26.6% | Basic Materials |  |
+| FRVIA.PA | 25.1% | Consumer Cyclical |  |
+| UCG.MI | 14.4% | Financial Services |  |
+
+### 7. Risk-Minimizer Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.15
+- risk: 0.18383047171599223
+- diversificationScore: 75.8
+- variation_id: 8
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:10.991758
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| GTT.PA | 50.0% | Energy |  |
+| BANB.SW | 38.6% | Basic Materials |  |
+| TEL | 11.4% | Technology |  |
+
+### 8. Income Fortress Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.15
+- risk: 0.16896736634724563
+- diversificationScore: 100.0
+- variation_id: 1
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:34:18.317023
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| BANB.SW | 27.6% | Basic Materials |  |
+| TEL | 24.3% | Technology |  |
+| GTT.PA | 31.9% | Energy |  |
+| DAE.SW | 16.2% | Industrials |  |
+
+### 9. Secure Income Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.15
+- risk: 0.22650717953490895
+- diversificationScore: 92.7
+- variation_id: 10
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:22.321353
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ADI | 36.5% | Technology |  |
+| ROK | 33.6% | Industrials |  |
+| BKT.MC | 30.0% | Financial Services |  |
+
+### 10. Low-Volatility Core Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.2681713442450959
+- diversificationScore: 97.8
+- variation_id: 11
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:27.227869
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| VLO | 22.7% | Energy |  |
+| EBAY | 37.4% | Consumer Cyclical |  |
+| KLR.L | 23.5% | Industrials |  |
+| HIG | 16.5% | Financial Services |  |
+
+### 11. Conservative Haven Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.23654445619766254
+- diversificationScore: 100.0
+- variation_id: 7
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:34:57.783958
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| HD | 26.5% | Consumer Cyclical |  |
+| BEIA-B.ST | 25.3% | Industrials |  |
+| HIG | 23.7% | Financial Services |  |
+| VLO | 24.5% | Energy |  |
+
+### 12. Stability First Portfolio ⚠️ Above cap (12%)
+- expectedReturn: 0.14
+- risk: 0.1627467388992598
+- diversificationScore: 94.2
+- variation_id: 2
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:34:21.685167
+- risk_profile: very-conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| FOXA | 33.3% | Communication Services |  |
+| SLHN.SW | 33.3% | Financial Services |  |
+| ACN | 33.3% | Technology |  |
 
 ## conservative (12 portfolios)
 
-### 1. Moderate Shield Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.24
-- risk: 0.24347213941377385
-- diversificationScore: 100.0
-- variation_id: 1
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:18.954454
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| AMBEA.ST | 25.0% | Healthcare |  |
-| FCX | 25.0% | Basic Materials |  |
-| CAT | 25.0% | Industrials |  |
-| MSFT | 25.0% | Technology |  |
-
-### 2. Cautious Growth Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.23
-- risk: 0.1885601541667296
-- diversificationScore: 100.0
-- variation_id: 7
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.249720
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| ABBV | 25.0% | Healthcare |  |
-| FFIV | 25.0% | Technology |  |
-| CTAS | 25.0% | Industrials |  |
-| DESN.SW | 25.0% | Basic Materials |  |
-
-### 3. Income Stability Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.22
-- risk: 0.19726648652769516
-- diversificationScore: 94.1
-- variation_id: 6
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.218412
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| GDDY | 33.3% | Technology |  |
-| ABBV | 33.3% | Healthcare |  |
-| CTAS | 33.3% | Industrials |  |
-
-### 4. Stable Appreciation Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.20
-- risk: 0.2242225583319695
-- diversificationScore: 100.0
-- variation_id: 11
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.414678
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| INSTAL.ST | 25.0% | Industrials |  |
-| BIOG-B.ST | 25.0% | Healthcare |  |
-| HLT | 25.0% | Consumer Cyclical |  |
-| GOOGL | 25.0% | Communication Services |  |
-
-### 5. Defensive Opportunity Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.18
-- risk: 0.2344846495423806
-- diversificationScore: 68.5
-- variation_id: 8
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.276554
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| MSFT | 50.0% | Technology |  |
-| CAT | 45.0% | Industrials |  |
-| FCX | 5.0% | Basic Materials |  |
-
-### 6. Balanced Safety Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.18
-- risk: 0.2474124833802587
+### 1. Balanced Safety Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.17
+- risk: 0.19220649450798216
 - diversificationScore: 100.0
 - variation_id: 5
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.191249
+- generated_at: 2026-03-06T13:36:04.336768
 - risk_profile: conservative
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| INSTAL.ST | 25.0% | Industrials |  |
-| DESN.SW | 25.0% | Basic Materials |  |
-| GDDY | 25.0% | Technology |  |
-| BIOG-B.ST | 25.0% | Healthcare |  |
+| COR | 25.0% | Healthcare |  |
+| HOFI.ST | 25.0% | Financial Services |  |
+| PNDORA.CO | 25.0% | Consumer Cyclical |  |
+| HILS.L | 25.0% | Industrials |  |
 
-### 7. Quality Dividend Portfolio ⚠️ Above cap (15%)
-- expectedReturn: 0.17
-- risk: 0.2532768286342899
-- diversificationScore: 82.8
-- variation_id: 2
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:18.976671
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| A | 26.3% | Healthcare |  |
-| JBHT | 25.8% | Industrials |  |
-| FFIV | 47.9% | Technology |  |
-
-### 8. Reliable Returns Portfolio ⚠️ Above cap (15%)
+### 2. Conservative Accumulation Portfolio ⚠️ Above cap (15%)
 - expectedReturn: 0.16
-- risk: 0.22806599074387895
-- diversificationScore: 73.1
-- variation_id: 9
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.326294
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| JBHT | 40.0% | Industrials |  |
-| A | 50.0% | Healthcare |  |
-| ADBE | 5.0% | Technology |  |
-| HD | 5.0% | Consumer Cyclical |  |
-
-### 9. Income Plus Growth Portfolio
-- expectedReturn: 0.15
-- risk: 0.22815430014414745
-- diversificationScore: 93.4
-- variation_id: 0
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:18.896909
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| LATO-B.ST | 33.3% | Industrials |  |
-| UNH | 33.3% | Healthcare |  |
-| ADBE | 33.3% | Technology |  |
-
-### 10. Steady Builder Portfolio
-- expectedReturn: 0.14
-- risk: 0.19745925317652943
-- diversificationScore: 87.1
-- variation_id: 3
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.022381
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| JPM | 39.2% | Financial Services |  |
-| RVTY | 41.5% | Healthcare |  |
-| RSG | 10.4% | Industrials |  |
-| LIN | 8.9% | Basic Materials |  |
-
-### 11. Conservative Advantage Portfolio
-- expectedReturn: 0.15
-- risk: 0.23968356565624513
-- diversificationScore: 68.6
-- variation_id: 10
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.357368
-- risk_profile: conservative
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| LATO-B.ST | 50.0% | Industrials |  |
-| UNH | 45.0% | Healthcare |  |
-| INTC | 5.0% | Technology |  |
-
-### 12. Conservative Accumulation Portfolio
-- expectedReturn: 0.14
-- risk: 0.2509282762382315
-- diversificationScore: 68.6
+- risk: 0.18750848099944584
+- diversificationScore: 94.2
 - variation_id: 4
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:19.072134
+- generated_at: 2026-03-06T13:35:59.177561
 - risk_profile: conservative
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| HD | 50.0% | Consumer Cyclical |  |
-| INTC | 45.0% | Technology |  |
-| ATCO-A.ST | 5.0% | Industrials |  |
+| RL | 33.3% | Consumer Cyclical |  |
+| NDA.DE | 33.3% | Industrials |  |
+| DG | 33.3% | Consumer Defensive |  |
+
+### 3. Income Stability Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.16
+- risk: 0.22287233362239783
+- diversificationScore: 93.9
+- variation_id: 6
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:08.491145
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| SNR.L | 33.0% | Industrials |  |
+| TPR | 32.7% | Consumer Cyclical |  |
+| ROVI.MC | 34.3% | Healthcare |  |
+
+### 4. Defensive Opportunity Portfolio
+- expectedReturn: 0.14
+- risk: 0.1481262293419535
+- diversificationScore: 94.2
+- variation_id: 8
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:17.731642
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| FOXA | 33.3% | Communication Services |  |
+| SLHN.SW | 33.3% | Financial Services |  |
+| HLE.DE | 33.3% | Consumer Cyclical |  |
+
+### 5. Moderate Shield Portfolio
+- expectedReturn: 0.12
+- risk: 0.16647434930754323
+- diversificationScore: 100.0
+- variation_id: 1
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:45.837830
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| SBUX | 25.0% | Consumer Cyclical |  |
+| KAR.ST | 25.0% | Industrials |  |
+| FDS | 25.0% | Financial Services |  |
+| CATE.ST | 25.0% | Real Estate |  |
+
+### 6. Conservative Advantage Portfolio
+- expectedReturn: 0.12
+- risk: 0.23104077655950245
+- diversificationScore: 75.8
+- variation_id: 10
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:27.542689
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ARCAD.AS | 38.6% | Industrials |  |
+| AMBEA.ST | 50.0% | Healthcare |  |
+| G24.DE | 11.4% | Communication Services |  |
+
+### 7. Income Plus Growth Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.24
+- risk: 0.16311880023279451
+- diversificationScore: 79.7
+- variation_id: 0
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:40.893487
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ORLY | 33.7% | Consumer Cyclical |  |
+| SUNN.SW | 50.0% | Communication Services |  |
+| MSCI | 16.3% | Financial Services |  |
+
+### 8. Stable Appreciation Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.21
+- risk: 0.18544760849302064
+- diversificationScore: 100.0
+- variation_id: 11
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:33.831920
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| EXPE | 25.0% | Consumer Cyclical |  |
+| KNOS.L | 25.0% | Technology |  |
+| MTD | 25.0% | Healthcare |  |
+| V | 25.0% | Financial Services |  |
+
+### 9. Reliable Returns Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.19
+- risk: 0.25815841507701703
+- diversificationScore: 100.0
+- variation_id: 9
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:24.123746
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| INRN.SW | 25.0% | Industrials |  |
+| OPM.PA | 25.0% | Consumer Cyclical |  |
+| SOBI.ST | 25.0% | Healthcare |  |
+| FCX | 25.0% | Basic Materials |  |
+
+### 10. Quality Dividend Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.18
+- risk: 0.2117687648815
+- diversificationScore: 66.7
+- variation_id: 2
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:50.052259
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ICE | 45.0% | Financial Services |  |
+| AME | 50.0% | Industrials |  |
+| FFIV | 5.0% | Technology |  |
+
+### 11. Cautious Growth Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.18
+- risk: 0.22028798160949395
+- diversificationScore: 98.3
+- variation_id: 7
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:14.339649
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| FFIV | 31.2% | Technology |  |
+| HLMA.L | 20.8% | Industrials |  |
+| ICE | 33.0% | Financial Services |  |
+| EQIX | 15.1% | Real Estate |  |
+
+### 12. Steady Builder Portfolio ⚠️ Above cap (15%)
+- expectedReturn: 0.18
+- risk: 0.2294047903529148
+- diversificationScore: 92.0
+- variation_id: 3
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:35:54.619292
+- risk_profile: conservative
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ALFEN.AS | 27.6% | Industrials |  |
+| PTC | 27.1% | Technology |  |
+| CHTR | 40.3% | Communication Services |  |
+| BOL.ST | 5.0% | Basic Materials |  |
 
 ## moderate (12 portfolios)
 
-### 1. Core Diversification Portfolio ⚠️ Above cap (25%)
-- expectedReturn: 0.28
-- risk: 0.24307136334593063
-- diversificationScore: 87.1
+### 1. Growth & Income Portfolio
+- expectedReturn: 0.19
+- risk: 0.24943437541120728
+- diversificationScore: 94.2
+- variation_id: 2
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:03.474566
+- risk_profile: moderate
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| INRN.SW | 33.3% | Industrials |  |
+| OPM.PA | 33.3% | Consumer Cyclical |  |
+| SOBI.ST | 33.3% | Healthcare |  |
+
+### 2. Balanced Horizon Portfolio
+- expectedReturn: 0.18
+- risk: 0.20044769363035336
+- diversificationScore: 82.4
+- variation_id: 0
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:36:52.819947
+- risk_profile: moderate
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| SYF | 50.0% | Financial Services |  |
+| GWW | 26.9% | Industrials |  |
+| TMO | 23.1% | Healthcare |  |
+
+### 3. Strategic Balance Portfolio
+- expectedReturn: 0.18
+- risk: 0.21169075199874668
+- diversificationScore: 83.7
+- variation_id: 3
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:08.157854
+- risk_profile: moderate
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| SPIE.PA | 33.3% | Industrials |  |
+| IFCN.SW | 5.0% | Technology |  |
+| LONN.SW | 48.2% | Healthcare |  |
+| HEX.OL | 13.5% | Consumer Cyclical |  |
+
+### 4. Diversified Opportunity Portfolio
+- expectedReturn: 0.17
+- risk: 0.19906058422237724
+- diversificationScore: 94.2
+- variation_id: 4
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:10.629915
+- risk_profile: moderate
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| IG.MI | 33.3% | Utilities |  |
+| KGH.WA | 33.3% | Basic Materials |  |
+| WDAY | 33.3% | Technology |  |
+
+### 5. Core Diversification Portfolio
+- expectedReturn: 0.16
+- risk: 0.232147529002044
+- diversificationScore: 81.6
 - variation_id: 1
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.146232
+- generated_at: 2026-03-06T13:36:58.470129
 - risk_profile: moderate
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| GDDY | 31.8% | Technology |  |
-| ABBV | 12.2% | Healthcare |  |
-| CTAS | 9.2% | Industrials |  |
-| DESN.SW | 46.8% | Basic Materials |  |
+| VRSN | 9.3% | Technology |  |
+| HLN.L | 5.0% | Healthcare |  |
+| DHI | 47.0% | Consumer Cyclical |  |
+| BGN.MI | 38.6% | Financial Services |  |
 
-### 2. All-Equity Balanced Portfolio ⚠️ Above cap (25%)
-- expectedReturn: 0.26
-- risk: 0.20875733867406127
-- diversificationScore: 76.8
-- variation_id: 5
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.279544
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| MSFT | 48.8% | Technology |  |
-| CAT | 41.2% | Industrials |  |
-| FCX | 5.0% | Basic Materials |  |
-| AMBEA.ST | 5.0% | Healthcare |  |
-
-### 3. Multi-Strategy Core Portfolio ⚠️ Above cap (25%)
-- expectedReturn: 0.26
-- risk: 0.2752593671740965
-- diversificationScore: 100.0
+### 6. Multi-Strategy Core Portfolio
+- expectedReturn: 0.16
+- risk: 0.22520882688873758
+- diversificationScore: 82.9
 - variation_id: 11
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.685411
+- generated_at: 2026-03-06T13:37:40.116583
 - risk_profile: moderate
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| MA | 25.0% | Financial Services |  |
-| BUFAB.ST | 25.0% | Industrials |  |
-| RCL | 25.0% | Consumer Cyclical |  |
-| SAGA-B.ST | 25.0% | Real Estate |  |
+| HLN.L | 5.5% | Healthcare |  |
+| VRSN | 13.4% | Technology |  |
+| DHI | 50.0% | Consumer Cyclical |  |
+| OKE | 31.1% | Energy |  |
 
-### 4. Long-Term Balance Portfolio
-- expectedReturn: 0.23
-- risk: 0.20026222178265568
+### 7. All-Weather Equity Portfolio
+- expectedReturn: 0.24
+- risk: 0.22491819724428871
+- diversificationScore: 94.2
+- variation_id: 6
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:17.985146
+- risk_profile: moderate
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| PWR | 33.3% | Industrials |  |
+| KIT.OL | 33.3% | Technology |  |
+| AKRBP.OL | 33.3% | Energy |  |
+
+### 8. Long-Term Balance Portfolio
+- expectedReturn: 0.20
+- risk: 0.26422122979963886
 - diversificationScore: 68.6
 - variation_id: 10
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.644604
+- generated_at: 2026-03-06T13:37:36.456931
 - risk_profile: moderate
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| LLY | 5.0% | Healthcare |  |
-| HLT | 45.0% | Consumer Cyclical |  |
-| GOOGL | 50.0% | Communication Services |  |
+| SALM.OL | 50.0% | Consumer Defensive |  |
+| COPN.SW | 45.0% | Healthcare |  |
+| FXPO.L | 5.0% | Basic Materials |  |
 
-### 5. Growth & Income Portfolio
-- expectedReturn: 0.22
-- risk: 0.29232362248730864
-- diversificationScore: 92.1
-- variation_id: 2
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.162740
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| MCOV-B.ST | 33.3% | Healthcare |  |
-| MNST | 33.3% | Consumer Defensive |  |
-| SDIP-B.ST | 33.3% | Industrials |  |
-
-### 6. All-Weather Equity Portfolio
+### 9. Moderate Accumulator Portfolio
 - expectedReturn: 0.20
-- risk: 0.2131736782951792
-- diversificationScore: 68.6
-- variation_id: 6
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.336253
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| GDDY | 50.0% | Technology |  |
-| ABBV | 45.0% | Healthcare |  |
-| CTAS | 5.0% | Industrials |  |
-
-### 7. Diversified Foundation Portfolio
-- expectedReturn: 0.20
-- risk: 0.23057710222721509
-- diversificationScore: 85.3
-- variation_id: 9
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.600299
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| MSFT | 8.7% | Technology |  |
-| CAT | 14.0% | Industrials |  |
-| FCX | 27.3% | Basic Materials |  |
-| LLY | 50.0% | Healthcare |  |
-
-### 8. Balanced Horizon Portfolio
-- expectedReturn: 0.18
-- risk: 0.20430632447089928
-- diversificationScore: 82.6
-- variation_id: 0
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.106214
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| FFIV | 50.0% | Technology |  |
-| ABBV | 25.9% | Healthcare |  |
-| CTAS | 24.1% | Industrials |  |
-
-### 9. Equilibrium Portfolio
-- expectedReturn: 0.18
-- risk: 0.2344846495423806
-- diversificationScore: 68.5
-- variation_id: 8
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.411692
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| MSFT | 50.0% | Technology |  |
-| CAT | 45.0% | Industrials |  |
-| FCX | 5.0% | Basic Materials |  |
-
-### 10. Moderate Accumulator Portfolio
-- expectedReturn: 0.18
-- risk: 0.2456649892457261
+- risk: 0.2458951016585498
 - diversificationScore: 100.0
 - variation_id: 7
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.362786
+- generated_at: 2026-03-06T13:37:21.841903
 - risk_profile: moderate
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| FFIV | 25.0% | Technology |  |
-| INSTAL.ST | 25.0% | Industrials |  |
-| DESN.SW | 25.0% | Basic Materials |  |
-| BIOG-B.ST | 25.0% | Healthcare |  |
+| TNXT.MI | 25.0% | Technology |  |
+| FXPO.L | 25.0% | Basic Materials |  |
+| COPN.SW | 25.0% | Healthcare |  |
+| SALM.OL | 25.0% | Consumer Defensive |  |
 
-### 11. Strategic Balance Portfolio
-- expectedReturn: 0.18
-- risk: 0.2474124833802587
-- diversificationScore: 100.0
-- variation_id: 3
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.202145
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| GDDY | 25.0% | Technology |  |
-| INSTAL.ST | 25.0% | Industrials |  |
-| DESN.SW | 25.0% | Basic Materials |  |
-| BIOG-B.ST | 25.0% | Healthcare |  |
-
-### 12. Diversified Opportunity Portfolio
-- expectedReturn: 0.15
-- risk: 0.25163974395329197
-- diversificationScore: 94.2
-- variation_id: 4
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:20.229728
-- risk_profile: moderate
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| INSTAL.ST | 33.3% | Industrials |  |
-| FFIV | 33.3% | Technology |  |
-| BIOG-B.ST | 33.3% | Healthcare |  |
-
-## aggressive (10 portfolios)
-
-### 1. Capital Appreciation Portfolio ⚠️ Above cap (35%)
-- expectedReturn: 0.35
-- risk: 0.3437052420861791
-- diversificationScore: 82.6
-- variation_id: 2
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:21.397413
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| PDD | 25.3% | Consumer Cyclical |  |
-| AMD | 24.7% | Technology |  |
-| NFLX | 50.0% | Communication Services |  |
-
-### 2. High-Octane Growth Portfolio
-- expectedReturn: 0.30
-- risk: 0.2744688350964704
-- diversificationScore: 98.2
-- variation_id: 3
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:21.576867
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| META | 28.4% | Communication Services |  |
-| AAPL | 30.2% | Technology |  |
-| ALIF-B.ST | 30.3% | Healthcare |  |
-| BLDR | 11.2% | Industrials |  |
-
-### 3. Growth-Driven Portfolio
-- expectedReturn: 0.28
-- risk: 0.27809935713726275
-- diversificationScore: 100.0
-- variation_id: 11
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.532931
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| DECK | 27.6% | Consumer Cyclical |  |
-| SAGA-B.ST | 21.9% | Real Estate |  |
-| BLDR | 32.6% | Industrials |  |
-| MA | 18.0% | Financial Services |  |
-
-### 4. Dynamic Growth Portfolio
-- expectedReturn: 0.25
-- risk: 0.24598509663415094
-- diversificationScore: 68.6
-- variation_id: 6
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.017870
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| V | 50.0% | Financial Services |  |
-| JBL | 45.0% | Technology |  |
-| IAG | 5.0% | Basic Materials |  |
-
-### 5. Equity-Focused Portfolio
-- expectedReturn: 0.25
-- risk: 0.23736307260583103
-- diversificationScore: 100.0
-- variation_id: 1
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:21.378221
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| IAG | 25.0% | Basic Materials |  |
-| JBL | 25.0% | Technology |  |
-| GOOGL | 25.0% | Communication Services |  |
-| V | 25.0% | Financial Services |  |
-
-### 6. Growth Maximizer Portfolio
-- expectedReturn: 0.24
-- risk: 0.24146783368699995
-- diversificationScore: 67.2
-- variation_id: 4
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:21.623910
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| MA | 50.0% | Financial Services |  |
-| BUFAB.ST | 45.0% | Industrials |  |
-| ULTA | 5.0% | Consumer Cyclical |  |
-
-### 7. Growth Opportunity Portfolio
-- expectedReturn: 0.23
-- risk: 0.2044155350238415
-- diversificationScore: 68.0
+### 10. Equilibrium Portfolio
+- expectedReturn: 0.20
+- risk: 0.35647509429052426
+- diversificationScore: 89.1
 - variation_id: 8
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.436737
-- risk_profile: aggressive
+- generated_at: 2026-03-06T13:37:25.171460
+- risk_profile: moderate
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| GOOGL | 50.0% | Communication Services |  |
-| V | 5.0% | Financial Services |  |
-| HLT | 45.0% | Consumer Cyclical |  |
+| MGM | 26.8% | Consumer Cyclical |  |
+| GLPG.AS | 30.3% | Healthcare |  |
+| SWKS | 42.9% | Technology |  |
 
-### 8. Equity Advantage Portfolio
-- expectedReturn: 0.23
-- risk: 0.23938200874169566
-- diversificationScore: 83.4
-- variation_id: 9
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.468507
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| HLT | 10.0% | Consumer Cyclical |  |
-| LLY | 8.7% | Healthcare |  |
-| CRM | 50.0% | Technology |  |
-| DESN.SW | 31.3% | Basic Materials |  |
-
-### 9. Expansion Portfolio
-- expectedReturn: 0.22
-- risk: 0.2127057023493112
-- diversificationScore: 82.6
-- variation_id: 10
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.498714
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| HLT | 25.5% | Consumer Cyclical |  |
-| LLY | 24.5% | Healthcare |  |
-| CRM | 50.0% | Technology |  |
-
-### 10. Growth Accelerator Portfolio
-- expectedReturn: 0.22
-- risk: 0.288364576485785
-- diversificationScore: 94.2
-- variation_id: 0
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:21.347400
-- risk_profile: aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| IAG | 33.3% | Basic Materials |  |
-| JBL | 33.3% | Technology |  |
-| GOOGL | 33.3% | Communication Services |  |
-
-## very-aggressive (10 portfolios)
-
-### 1. Next-Generation Portfolio ⚠️ Above cap (45%)
-- expectedReturn: 0.67
-- risk: 0.41586852332476887
-- diversificationScore: 82.6
-- variation_id: 10
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:23.580438
-- risk_profile: very-aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| RUSTA.ST | 25.6% | Consumer Defensive |  |
-| AAF.L | 24.4% | Communication Services |  |
-| AMD | 50.0% | Technology |  |
-
-### 2. Momentum Maximizer Portfolio ⚠️ Above cap (45%)
-- expectedReturn: 0.55
-- risk: 0.30036692136399856
-- diversificationScore: 70.3
-- variation_id: 11
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:23.590494
-- risk_profile: very-aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| GALD.SW | 43.7% | Healthcare |  |
-| TSLA | 50.0% | Consumer Cyclical |  |
-| NVDA | 6.3% | Technology |  |
-
-### 3. Elite Growth Portfolio
-- expectedReturn: 0.44
-- risk: 0.40303903535587515
-- diversificationScore: 79.1
-- variation_id: 8
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:23.514749
-- risk_profile: very-aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| AMD | 43.4% | Technology |  |
-| PDD | 44.2% | Consumer Cyclical |  |
-| RUSTA.ST | 12.4% | Consumer Defensive |  |
-
-### 4. Breakout Opportunity Portfolio
-- expectedReturn: 0.42
-- risk: 0.37251511099141327
-- diversificationScore: 94.2
-- variation_id: 9
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:23.526361
-- risk_profile: very-aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| PDD | 33.3% | Consumer Cyclical |  |
-| AMD | 33.3% | Technology |  |
-| NFLX | 33.3% | Communication Services |  |
-
-### 5. Ultra-Growth Portfolio
-- expectedReturn: 0.39
-- risk: 0.3568811541121639
-- diversificationScore: 66.4
-- variation_id: 1
-- data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.896710
-- risk_profile: very-aggressive
-
-Allocations:
-
-| Symbol | Allocation | Sector | Name |
-|---|---:|---|---|
-| RUSTA.ST | 50.0% | Consumer Defensive |  |
-| AAF.L | 45.0% | Communication Services |  |
-| AMZN | 5.0% | Consumer Cyclical |  |
-
-### 6. Frontier Growth Portfolio
-- expectedReturn: 0.30
-- risk: 0.2782847378242169
-- diversificationScore: 93.6
+### 11. All-Equity Balanced Portfolio
+- expectedReturn: 0.19
+- risk: 0.2597227147837554
+- diversificationScore: 82.7
 - variation_id: 5
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:23.158082
-- risk_profile: very-aggressive
+- generated_at: 2026-03-06T13:37:14.891988
+- risk_profile: moderate
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| META | 33.3% | Communication Services |  |
-| AAPL | 33.3% | Technology |  |
-| ALIF-B.ST | 33.3% | Healthcare |  |
+| BWLPG.OL | 31.2% | Industrials |  |
+| IBKR | 13.8% | Financial Services |  |
+| MOH | 50.0% | Healthcare |  |
+| CBRE | 5.0% | Real Estate |  |
 
-### 7. High-Conviction Equity Portfolio
-- expectedReturn: 0.31
-- risk: 0.34286567787929484
-- diversificationScore: 93.7
+### 12. Diversified Foundation Portfolio
+- expectedReturn: 0.19
+- risk: 0.18011356058439199
+- diversificationScore: 100.0
+- variation_id: 9
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:28.501344
+- risk_profile: moderate
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| CBRE | 25.0% | Real Estate |  |
+| INSTAL.ST | 25.0% | Industrials |  |
+| SES.MI | 25.0% | Technology |  |
+| VZN.SW | 25.0% | Financial Services |  |
+
+## aggressive (12 portfolios)
+
+### 1. Growth-Driven Portfolio
+- expectedReturn: 0.23
+- risk: 0.20635915537435331
+- diversificationScore: 97.3
+- variation_id: 11
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:39:41.136485
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| MTRS.ST | 29.8% | Industrials |  |
+| SECT-B.ST | 37.9% | Healthcare |  |
+| AZO | 16.3% | Consumer Cyclical |  |
+| STLD | 16.0% | Basic Materials |  |
+
+### 2. Aggressive Builder Portfolio
+- expectedReturn: 0.23
+- risk: 0.2736577006666638
+- diversificationScore: 100.0
+- variation_id: 7
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:38:33.146901
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| EXA.PA | 25.0% | Industrials |  |
+| OXIG.L | 25.0% | Technology |  |
+| DPZ | 25.0% | Consumer Cyclical |  |
+| STLD | 25.0% | Basic Materials |  |
+
+### 3. Dynamic Growth Portfolio
+- expectedReturn: 0.22
+- risk: 0.296487510772067
+- diversificationScore: 94.2
+- variation_id: 6
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:38:22.270514
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| EXA.PA | 33.3% | Industrials |  |
+| OXIG.L | 33.3% | Technology |  |
+| DPZ | 33.3% | Consumer Cyclical |  |
+
+### 4. Equity-Focused Portfolio
+- expectedReturn: 0.22
+- risk: 0.2722571640546664
+- diversificationScore: 100.0
+- variation_id: 1
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:58.170991
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| RBREW.CO | 25.0% | Consumer Defensive |  |
+| AQ.ST | 25.0% | Industrials |  |
+| NOD.OL | 25.0% | Technology |  |
+| TTWO | 25.0% | Communication Services |  |
+
+### 5. Performance Seeker Portfolio
+- expectedReturn: 0.22
+- risk: 0.26783881496335143
+- diversificationScore: 76.3
+- variation_id: 5
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:38:14.706267
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| INDT.ST | 40.0% | Industrials |  |
+| TTWO | 50.0% | Communication Services |  |
+| OCDO.L | 5.0% | Consumer Defensive |  |
+| RDC.DE | 5.0% | Healthcare |  |
+
+### 6. Growth Maximizer Portfolio
+- expectedReturn: 0.22
+- risk: 0.31362582250264887
+- diversificationScore: 72.0
 - variation_id: 4
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.970370
-- risk_profile: very-aggressive
+- generated_at: 2026-03-06T13:38:10.432532
+- risk_profile: aggressive
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| RCL | 33.3% | Consumer Cyclical |  |
-| BUFAB.ST | 33.3% | Industrials |  |
-| DYVOX.ST | 33.3% | Healthcare |  |
+| RBREW.CO | 41.7% | Consumer Defensive |  |
+| AQ.ST | 50.0% | Industrials |  |
+| NOD.OL | 8.3% | Technology |  |
 
-### 8. Peak Performance Portfolio
+### 7. Equity Advantage Portfolio
+- expectedReturn: 0.30
+- risk: 0.20449395653698757
+- diversificationScore: 100.0
+- variation_id: 9
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:39:04.350734
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| RACE.MI | 25.0% | Consumer Cyclical |  |
+| LRCX | 25.0% | Technology |  |
+| LAGR-B.ST | 25.0% | Industrials |  |
+| PODD | 25.0% | Healthcare |  |
+
+### 8. Capital Appreciation Portfolio
 - expectedReturn: 0.29
-- risk: 0.3001850671549041
-- diversificationScore: 94.2
+- risk: 0.21581026651756696
+- diversificationScore: 82.2
 - variation_id: 2
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.917676
+- generated_at: 2026-03-06T13:38:01.023502
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| CARR | 30.6% | Industrials |  |
+| RACE.MI | 20.0% | Consumer Cyclical |  |
+| LRCX | 49.3% | Technology |  |
+
+### 9. High-Octane Growth Portfolio
+- expectedReturn: 0.27
+- risk: 0.2507169678940205
+- diversificationScore: 100.0
+- variation_id: 3
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:38:05.760863
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ULTA | 25.0% | Consumer Cyclical |  |
+| TDG | 25.0% | Industrials |  |
+| AIXA.DE | 25.0% | Technology |  |
+| VITR.ST | 25.0% | Healthcare |  |
+
+### 10. Growth Accelerator Portfolio
+- expectedReturn: 0.26
+- risk: 0.23465643728263746
+- diversificationScore: 68.6
+- variation_id: 0
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:37:52.994906
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| KOG.OL | 50.0% | Industrials |  |
+| NP3.ST | 45.0% | Real Estate |  |
+| WOSG.L | 5.0% | Consumer Cyclical |  |
+
+### 11. Expansion Portfolio
+- expectedReturn: 0.23
+- risk: 0.246777742829562
+- diversificationScore: 68.6
+- variation_id: 10
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:39:19.826517
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| CMI | 50.0% | Industrials |  |
+| SCATC.OL | 45.0% | Utilities |  |
+| TGYM.MI | 5.0% | Consumer Cyclical |  |
+
+### 12. Growth Opportunity Portfolio
+- expectedReturn: 0.23
+- risk: 0.19737128812901164
+- diversificationScore: 93.3
+- variation_id: 8
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:38:49.378968
+- risk_profile: aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| MTRS.ST | 33.7% | Industrials |  |
+| SECT-B.ST | 35.3% | Healthcare |  |
+| AZO | 31.0% | Consumer Cyclical |  |
+
+## very-aggressive (12 portfolios)
+
+### 1. Elite Growth Portfolio
+- expectedReturn: 0.30
+- risk: 0.32281990665151095
+- diversificationScore: 68.6
+- variation_id: 8
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:41:58.447931
 - risk_profile: very-aggressive
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| DECK | 33.3% | Consumer Cyclical |  |
-| SAGA-B.ST | 33.3% | Real Estate |  |
-| BLDR | 33.3% | Industrials |  |
+| NEM.DE | 45.0% | Technology |  |
+| CADLR.OL | 50.0% | Industrials |  |
+| MCAP.ST | 5.0% | Healthcare |  |
 
-### 9. Maximum Velocity Portfolio
-- expectedReturn: 0.29
-- risk: 0.32930184779651395
-- diversificationScore: 67.4
-- variation_id: 0
+### 2. Maximum Alpha Portfolio
+- expectedReturn: 0.30
+- risk: 0.18118089821205047
+- diversificationScore: 93.4
+- variation_id: 7
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.886103
+- generated_at: 2026-03-06T13:41:42.661703
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| LRCX | 35.2% | Technology |  |
+| RACE.MI | 31.2% | Consumer Cyclical |  |
+| LIFCO-B.ST | 33.6% | Industrials |  |
+
+### 3. High-Conviction Equity Portfolio
+- expectedReturn: 0.29
+- risk: 0.19945998320516148
+- diversificationScore: 68.9
+- variation_id: 4
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:41:15.253449
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| CARR | 44.8% | Industrials |  |
+| RACE.MI | 50.0% | Consumer Cyclical |  |
+| SAGA-B.ST | 5.2% | Real Estate |  |
+
+### 4. Exponential Growth Portfolio
+- expectedReturn: 0.29
+- risk: 0.2623160679760684
+- diversificationScore: 68.6
+- variation_id: 3
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:41:06.247343
 - risk_profile: very-aggressive
 
 Allocations:
@@ -965,25 +916,144 @@ Allocations:
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
 | SAGA-B.ST | 50.0% | Real Estate |  |
-| RCL | 45.0% | Consumer Cyclical |  |
-| MA | 5.0% | Financial Services |  |
+| GNRC | 45.0% | Industrials |  |
+| ISRG | 5.0% | Healthcare |  |
 
-### 10. Exponential Growth Portfolio
-- expectedReturn: 0.29
-- risk: 0.3280558979382618
-- diversificationScore: 90.2
-- variation_id: 3
+### 5. Frontier Growth Portfolio
+- expectedReturn: 0.28
+- risk: 0.26413339945541275
+- diversificationScore: 68.6
+- variation_id: 5
 - data_dependency_hash: None
-- generated_at: 2026-12-25T12:48:22.954296
+- generated_at: 2026-03-06T13:41:22.281612
 - risk_profile: very-aggressive
 
 Allocations:
 
 | Symbol | Allocation | Sector | Name |
 |---|---:|---|---|
-| DECK | 34.9% | Consumer Cyclical |  |
-| BLDR | 39.9% | Industrials |  |
-| MA | 25.2% | Financial Services |  |
+| GNRC | 50.0% | Industrials |  |
+| ISRG | 45.0% | Healthcare |  |
+| NEXT | 5.0% | Energy |  |
+
+### 6. Peak Performance Portfolio
+- expectedReturn: 0.28
+- risk: 0.3751617296622243
+- diversificationScore: 94.2
+- variation_id: 2
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:40:56.442916
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| RCL | 33.3% | Consumer Cyclical |  |
+| CF | 33.3% | Basic Materials |  |
+| NEXT | 33.3% | Energy |  |
+
+### 7. Next-Generation Portfolio ⚠️ Above cap (45%)
+- expectedReturn: 0.54
+- risk: 0.3432202131922478
+- diversificationScore: 79.5
+- variation_id: 10
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:42:19.893242
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| MRNA | 33.9% | Healthcare |  |
+| KALMAR.HE | 50.0% | Industrials |  |
+| LTMC.MI | 16.1% | Consumer Cyclical |  |
+
+### 8. Ultra-Growth Portfolio ⚠️ Above cap (45%)
+- expectedReturn: 0.45
+- risk: 0.3378155503462519
+- diversificationScore: 68.6
+- variation_id: 1
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:40:49.822840
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ZS | 50.0% | Technology |  |
+| HWM | 45.0% | Industrials |  |
+| AAF.L | 5.0% | Communication Services |  |
+
+### 9. Acceleration Portfolio
+- expectedReturn: 0.35
+- risk: 0.2590874785498805
+- diversificationScore: 68.6
+- variation_id: 6
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:41:27.598499
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| FTNT | 50.0% | Technology |  |
+| META | 45.0% | Communication Services |  |
+| AMZN | 5.0% | Consumer Cyclical |  |
+
+### 10. Momentum Maximizer Portfolio
+- expectedReturn: 0.31
+- risk: 0.4037691012872141
+- diversificationScore: 89.4
+- variation_id: 11
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:42:40.249656
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| REGN | 36.9% | Healthcare |  |
+| CWR.L | 39.6% | Industrials |  |
+| TRGP | 23.4% | Energy |  |
+
+### 11. Maximum Velocity Portfolio
+- expectedReturn: 0.31
+- risk: 0.3583693485462127
+- diversificationScore: 68.6
+- variation_id: 0
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:40:46.439360
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| TRGP | 50.0% | Energy |  |
+| FSLR | 45.0% | Technology |  |
+| ALGN | 5.0% | Healthcare |  |
+
+### 12. Breakout Opportunity Portfolio
+- expectedReturn: 0.31
+- risk: 0.2863913732252024
+- diversificationScore: 82.4
+- variation_id: 9
+- data_dependency_hash: None
+- generated_at: 2026-03-06T13:42:18.734039
+- risk_profile: very-aggressive
+
+Allocations:
+
+| Symbol | Allocation | Sector | Name |
+|---|---:|---|---|
+| ALGN | 35.3% | Healthcare |  |
+| FANG | 47.1% | Energy |  |
+| NXPI | 17.5% | Technology |  |
 
 
-Total portfolios exported: 56
+Total portfolios exported: 60

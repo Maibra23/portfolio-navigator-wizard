@@ -418,6 +418,9 @@ class StressTestAnalyzer:
             base_std_error = base_regression['std_error']
 
             current_value = imputed_values[-1]
+            if current_value >= peak_value:
+                # Already above the old top: there is no recovery left to project
+                return self._get_fallback_trajectory("already_recovered")
 
             # Conservative: Lower bound (slope - 1.5 * std_error, or 0.7x slope)
             # Ensure minimum 15% divergence from moderate for visual distinction

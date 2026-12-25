@@ -6,6 +6,7 @@
 import { formatPct, formatRatio, formatSEK } from "@/lib/format";
 import { isFigure, type PortfolioFigures } from "@/lib/portfolioMetrics";
 import React, { useState } from "react";
+import { maxRiskFor } from "@/lib/riskLimits";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 import { KeyValueList } from "@/components/app/KeyValueList";
 import { DataTable } from "@/components/app/DataTable";
@@ -223,14 +224,7 @@ export const PerformanceSummaryCard = ({
   const riskDiff = difference(selected?.risk, current?.risk);
   const sharpeDiff = difference(selected?.sharpe_ratio, current?.sharpe_ratio);
 
-  const riskProfileMaxRisk: Record<string, number> = {
-    "very-conservative": 0.18,
-    conservative: 0.25,
-    moderate: 0.32,
-    aggressive: 0.35,
-    "very-aggressive": 0.47,
-  };
-  const maxRisk = riskProfileMaxRisk[riskProfile] || 0.32;
+  const maxRisk = maxRiskFor(riskProfile);
   const selectedRisk = selected?.risk;
   if (!isFigure(selectedRisk)) return null;
   const isCompliant = selectedRisk <= maxRisk;

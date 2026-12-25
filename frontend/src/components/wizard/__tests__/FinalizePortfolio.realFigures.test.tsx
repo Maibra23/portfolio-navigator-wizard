@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { usePortfolioState } from "@/hooks/usePortfolioState";
+import { STORAGE_KEY, usePortfolioState } from "@/hooks/usePortfolioState";
 import { useWizardState } from "@/hooks/useWizardState";
 import { FinalizePortfolio } from "../FinalizePortfolio";
 import { PortfolioComparisonTable } from "../PortfolioComparisonTable";
@@ -115,4 +115,49 @@ it("says when the compared portfolios are measured over different periods", () =
 
   rerender(table(238));
   expect(container).not.toHaveTextContent(/measured over different periods/);
+});
+
+const market = {
+  source: "market" as const,
+  tickers: ["M1", "M2", "M3", "M4", "M5", "M6"],
+  weights: { M1: 0.3, M2: 0.2, M3: 0.2, M4: 0.1, M5: 0.1, M6: 0.1 },
+  metrics: null,
+};
+const builder = (chosen: any, stocks = holdings) =>
+  render(
+    <ThemeProvider><TooltipProvider>
+      <FinalizePortfolio onComplete={() => {}} onPrev={() => {}} capital={100000} riskProfile="moderate"
+        initialSelectedStocks={stocks} initialSelectedPortfolio={chosen} />
+    </TooltipProvider></ThemeProvider>,
+  );
+const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+
+it("builds the final report on the portfolio that was chosen in the optimization step", async () => {
+  builder(market);
+  await waitFor(() => expect(saved().constructedPortfolio.map((s: any) => s.symbol)).toEqual(market.tickers));
+  expect(saved().constructedPortfolio[0].allocation).toBeCloseTo(30);
+  // Six holdings came from the app itself, so the limit of four must not stop them
+  expect(screen.queryByText(/Maximum 4 stocks/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Confirm Portfolio/ }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /Continue to Optimiz/ })).toBeEnabled());
+});
+
+it("replaces an earlier portfolio when another one is chosen, and keeps own changes otherwise", async () => {
+  const first = builder(null);
+  await waitFor(() => expect(saved().constructedPortfolio.map((s: any) => s.symbol)).toEqual(["AAA", "BBB", "CCC"]));
+  first.unmount();
+
+  const { result, unmount } = renderHook(() => usePortfolioState());
+  act(() => {
+    result.current.updateConstructedPortfolio([...holdings.slice(0, 2), { symbol: "OWN", allocation: 20 }]);
+    result.current.updateOptimizedPortfolio({ made: "for the first portfolio" });
+  });
+  unmount();
+  const again = builder(null);
+  await waitFor(() => expect(saved().constructedPortfolio[2].symbol).toBe("OWN"));
+  again.unmount();
+
+  builder(market);
+  await waitFor(() => expect(saved().constructedPortfolio.map((s: any) => s.symbol)).toEqual(market.tickers));
+  expect(saved().optimizedPortfolio).toBeNull();
 });

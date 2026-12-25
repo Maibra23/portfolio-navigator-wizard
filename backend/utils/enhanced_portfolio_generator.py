@@ -740,6 +740,10 @@ class EnhancedPortfolioGenerator:
                 }
                 new_allocations.append(alloc)
 
+            # Rounded weights such as 33.3 + 33.3 + 33.3 must still add up to 100
+            largest = max(new_allocations, key=lambda a: a['allocation'])
+            rest = sum(a['allocation'] for a in new_allocations if a is not largest)
+            largest['allocation'] = round(100 - rest, 1)
             return new_allocations
             
         except Exception as e:

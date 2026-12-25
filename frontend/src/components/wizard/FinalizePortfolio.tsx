@@ -38,7 +38,7 @@ import {
   PortfolioMetrics,
 } from "./PortfolioBuilder";
 import { PortfolioAnalyticsPanel } from "./PortfolioAnalyticsPanel";
-import { usePortfolioState } from "@/hooks/usePortfolioState";
+import { holdingLimits, usePortfolioState } from "@/hooks/usePortfolioState";
 import type { SelectedPortfolioData } from "@/hooks/useWizardState";
 import { validateTab, canNavigateToTab } from "@/utils/tabValidation";
 import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
@@ -108,6 +108,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     state,
     isLoaded,
     updateConstructedPortfolio,
+    startFrom,
     updateOptimizedPortfolio,
     updateStressTestResults,
     updateTaxSettings,
@@ -151,31 +152,25 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
   const taxCostContentRef = useRef<HTMLDivElement>(null);
 
-  // Pre-populate builder from wizard data when entering Finalize with selected stocks/portfolio
-  const hasSeededFromWizard = useRef(false);
+  // Start from the portfolio chosen in the optimization step, or from the selected shares.
+  // Own changes on this page are kept until another portfolio is chosen in the earlier steps.
+  const { min: minStocks, max: maxStocks } = holdingLimits(state);
   useEffect(() => {
-    if (hasSeededFromWizard.current || state.constructedPortfolio.length > 0) return;
-    let allocations: PortfolioAllocation[] = [];
-    if (initialSelectedStocks && initialSelectedStocks.length >= 3) {
-      allocations = initialSelectedStocks.map((s) => ({
-        symbol: s.symbol,
-        allocation: s.allocation,
-        name: s.name,
-        sector: s.sector,
-        assetType: s.assetType,
-      }));
-    } else if (initialSelectedPortfolio?.tickers && initialSelectedPortfolio.tickers.length >= 3) {
-      const { tickers, weights } = initialSelectedPortfolio;
-      allocations = tickers.map((symbol) => ({
-        symbol,
-        allocation: weights[symbol] ?? 0,
-      }));
-    }
-    if (allocations.length >= 3) {
-      hasSeededFromWizard.current = true;
-      updateConstructedPortfolio(allocations);
-    }
-  }, [initialSelectedStocks, initialSelectedPortfolio, state.constructedPortfolio.length, updateConstructedPortfolio]);
+    const selected = new Map((initialSelectedStocks ?? []).map((s) => [s.symbol, s]));
+    const start: PortfolioAllocation[] = initialSelectedPortfolio?.tickers?.length
+      ? initialSelectedPortfolio.tickers.map((symbol) => ({
+          ...selected.get(symbol),
+          symbol,
+          allocation: (initialSelectedPortfolio.weights[symbol] ?? 0) * 100,
+        }))
+      : [...selected.values()];
+    if (start.length < (initialSelectedPortfolio ? 1 : 3)) return;
+    const key = JSON.stringify([riskProfile, start.map((s) => [s.symbol, Number(s.allocation.toFixed(2))])]);
+    if (state.startedFrom?.key === key) return;
+    startFrom(key, start);
+    setBuilderDone(false);
+    setSelectedPortfolioType("current");
+  }, [initialSelectedStocks, initialSelectedPortfolio, riskProfile, state.startedFrom, startFrom]);
 
   // Validation state
   const [validationErrors, setValidationErrors] = useState<
@@ -278,8 +273,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       0,
     );
     if (
-      stocks.length >= 3 &&
-      stocks.length <= 4 &&
+      stocks.length >= minStocks &&
+      stocks.length <= maxStocks &&
       Math.abs(totalAllocation - 100) < 0.1
     ) {
       markTabComplete("builder");
@@ -831,15 +826,15 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               onDone={() => setBuilderDone(true)}
               riskProfile={riskProfile}
               capital={capital}
-              minStocks={3}
-              maxStocks={4}
+              minStocks={minStocks}
+              maxStocks={maxStocks}
               fullUniverse={true}
               showValidation={true}
             />
           </div>
 
           {/* Portfolio Analytics Panel - appears after Done */}
-          {state.constructedPortfolio.length >= 3 && builderDone && (
+          {state.constructedPortfolio.length >= minStocks && builderDone && (
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 delay-200">
               <PortfolioAnalyticsPanel
                 selectedStocks={state.constructedPortfolio}

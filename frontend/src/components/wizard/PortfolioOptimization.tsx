@@ -55,6 +55,7 @@ import { portfolio as portfolioIdentity, categorical } from "@/lib/seriesColors"
 import { ChartPanel } from "@/components/app/ChartPanel";
 import { ChartLegend } from "@/components/app/ChartLegend";
 import { DataTable } from "@/components/app/DataTable";
+import { maxRiskFor } from "@/lib/riskLimits";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 import {
@@ -3461,15 +3462,7 @@ export const PortfolioOptimization = ({
                     (efficientFrontier.length > 0 ||
                       randomPortfolios.length > 0) &&
                     (() => {
-                      // Risk limits based on volatility range upper bounds (standardized config)
-                      const riskProfileMaxRisk: Record<string, number> = {
-                        "very-conservative": 0.18,
-                        conservative: 0.25,
-                        moderate: 0.32,
-                        aggressive: 0.35,
-                        "very-aggressive": 0.47,
-                      };
-                      const maxRisk = riskProfileMaxRisk[riskProfile] || 0.32;
+                      const maxRisk = maxRiskFor(riskProfile);
 
                       return (
                         <div
