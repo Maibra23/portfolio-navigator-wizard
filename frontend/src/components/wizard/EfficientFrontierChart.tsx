@@ -318,7 +318,7 @@ export const EfficientFrontierChart = ({
         number,
       ],
       y: [
-        Math.max(0, minReturn - returnPadding),
+        minReturn - returnPadding,
         maxReturn + returnPadding,
       ] as [number, number],
     };

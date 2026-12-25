@@ -1,5 +1,5 @@
 import React from "react";
-import { formatSEK } from "@/lib/format";
+import { formatPct, formatSEK } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Tooltip,
@@ -7,7 +7,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Info, Loader2 } from "lucide-react";
-import { formatPercent } from "@/utils/numberFormat";
 
 interface TaxSummaryCardProps {
   taxCalculation: any;
@@ -58,12 +57,12 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
             Your annual tax:
           </span>
           <span className="font-semibold text-lg">
-            {formatSEK(taxCalculation.annualTax || 0)}
+            {formatSEK(taxCalculation.annualTax)}
           </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="text-xs text-muted-foreground cursor-help">
-                ({formatPercent((taxCalculation.effectiveTaxRate ?? 0) / 100)}{" "}
+                ({formatPct(taxCalculation.effectiveTaxRate / 100, { decimals: 2 })}{" "}
                 eff.)
               </span>
             </TooltipTrigger>
@@ -187,7 +186,7 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
                 </Tooltip>
               </div>
               <div className="font-medium text-lg">
-                {formatSEK(taxCalculation.annualTax || 0)}
+                {formatSEK(taxCalculation.annualTax)}
               </div>
             </div>
             <div>
@@ -209,7 +208,7 @@ export const TaxSummaryCard: React.FC<TaxSummaryCardProps> = ({
                 </Tooltip>
               </div>
               <div className="font-medium">
-                {formatPercent((taxCalculation.effectiveTaxRate ?? 0) / 100)}
+                {formatPct(taxCalculation.effectiveTaxRate / 100, { decimals: 2 })}
               </div>
             </div>
           </div>

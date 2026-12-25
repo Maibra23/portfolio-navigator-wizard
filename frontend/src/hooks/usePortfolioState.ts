@@ -8,13 +8,6 @@ export interface PortfolioAllocation {
   assetType?: 'stock' | 'bond' | 'etf';
 }
 
-export interface PortfolioMetrics {
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  sharpeRatio: number;
-}
-
 export interface TaxSettings {
   accountType: 'ISK' | 'KF' | 'AF' | null;
   taxYear: 2025 | 2026;
@@ -37,7 +30,8 @@ export interface PortfolioState {
   lastSaved: string;
 }
 
-const STORAGE_KEY = 'finalize_portfolio_state';
+// v2: state saved by the first version could hold invented figures and is not restored
+export const STORAGE_KEY = 'finalize_portfolio_state_v2';
 
 const defaultState: PortfolioState = {
   constructedPortfolio: [],

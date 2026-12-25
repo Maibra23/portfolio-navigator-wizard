@@ -7,62 +7,50 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { formatPercent, formatNumber } from "@/utils/numberFormat";
+import { formatPct, formatRatio } from "@/lib/format";
+import { isFigure } from "@/lib/portfolioMetrics";
 import { useTheme } from "@/hooks/useTheme";
 import { getChartTheme } from "@/utils/chartThemes";
 import { DataTable } from "@/components/app/DataTable";
 import { SeriesMarker } from "@/components/app/SeriesMarker";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 
+interface ComparedMetrics {
+  /** Average yearly return as a fraction */
+  expected_return: number;
+  compound_return: number;
+  risk: number;
+  /** null when the ratio is unknown */
+  sharpe_ratio: number | null;
+}
+
+interface ComparedPortfolio {
+  tickers: string[];
+  weights: Record<string, number>;
+  metrics: ComparedMetrics;
+}
+
 interface TripleOptimizationResults {
-  current_portfolio: {
-    tickers: string[];
-    weights: Record<string, number>;
-    metrics: {
-      expected_return: number;
-      risk: number;
-      sharpe_ratio: number;
-    };
-  };
-  weights_optimized_portfolio: {
-    optimized_portfolio: {
-      tickers: string[];
-      weights: Record<string, number>;
-      metrics: {
-        expected_return: number;
-        risk: number;
-        sharpe_ratio: number;
-      };
-    };
-  };
-  market_optimized_portfolio?: {
-    optimized_portfolio: {
-      tickers: string[];
-      weights: Record<string, number>;
-      metrics: {
-        expected_return: number;
-        risk: number;
-        sharpe_ratio: number;
-      };
-    };
-  } | null;
-  comparison: {
-    weights_vs_current: {
-      return_difference: number;
-      risk_difference: number;
-      sharpe_difference: number;
-    };
-    market_vs_current?: {
-      return_difference: number;
-      risk_difference: number;
-      sharpe_difference: number;
-    } | null;
-    best_sharpe?: "current" | "weights" | "market";
-  };
+  current_portfolio: ComparedPortfolio;
+  weights_optimized_portfolio: { optimized_portfolio: ComparedPortfolio };
+  market_optimized_portfolio?: { optimized_portfolio: ComparedPortfolio } | null;
   optimization_metadata?: {
     recommendation?: "current" | "weights" | "market";
   };
 }
+
+const METRIC_ROWS: {
+  key: keyof ComparedMetrics;
+  label: string;
+  format: (value: number) => string;
+  /** Colour of the difference. Risk has none, because more or less is a choice. */
+  coloured: boolean;
+}[] = [
+  { key: "compound_return", label: "Yearly return (compound)", format: formatPct, coloured: true },
+  { key: "expected_return", label: "Average yearly return", format: formatPct, coloured: true },
+  { key: "risk", label: "Risk (volatility)", format: formatPct, coloured: false },
+  { key: "sharpe_ratio", label: "Sharpe ratio", format: formatRatio, coloured: true },
+];
 
 interface PortfolioComparisonTableProps {
   tripleOptimizationResults: TripleOptimizationResults;
@@ -89,6 +77,47 @@ export const PortfolioComparisonTable: React.FC<
     !!tripleOptimizationResults.market_optimized_portfolio;
   const recommendation =
     tripleOptimizationResults.optimization_metadata?.recommendation;
+
+  const current = tripleOptimizationResults.current_portfolio.metrics;
+  const weights =
+    tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio
+      .metrics;
+  const market =
+    tripleOptimizationResults.market_optimized_portfolio?.optimized_portfolio
+      .metrics;
+
+  /** The difference from the current portfolio, or null when a figure is missing */
+  const difference = (metrics: ComparedMetrics | undefined, key: keyof ComparedMetrics) =>
+    isFigure(metrics?.[key]) && isFigure(current[key])
+      ? (metrics[key] as number) - (current[key] as number)
+      : null;
+
+  const figure = (
+    metrics: ComparedMetrics,
+    { key, format, coloured }: (typeof METRIC_ROWS)[number],
+  ) => {
+    const diff = metrics === current ? null : difference(metrics, key);
+    const tone = !coloured || !diff ? "text-muted-foreground" : diff > 0 ? "text-gain" : "text-loss";
+    return (
+      <>
+        <span className="font-semibold text-foreground">
+          {format(metrics[key] as number)}
+        </span>
+        {diff !== null && (
+          <span className={`ml-1 text-xs tabular ${tone}`}>
+            ({diff > 0 ? "+" : ""}
+            {format(diff)})
+          </span>
+        )}
+      </>
+    );
+  };
+
+  const bestSharpe = (metrics: ComparedMetrics | undefined) =>
+    isFigure(metrics?.sharpe_ratio) &&
+    [current, weights, market].every(
+      (m) => !isFigure(m?.sharpe_ratio) || m.sharpe_ratio <= (metrics.sharpe_ratio as number),
+    );
 
   return (
     <div
@@ -147,280 +176,15 @@ export const PortfolioComparisonTable: React.FC<
             : []),
         ]}
         rows={[
-          {
-            key: "expectedReturn",
+          ...METRIC_ROWS.map((row) => ({
+            key: row.key,
             cells: {
-              metric: (
-                <>
-                  Expected Return
-
-                </>
-              ),
-              current: (
-                <>
-                  <span
-                    className="font-semibold"
-                    style={{ color: chartTheme.text.primary }}
-                  >
-                    {formatPercent(
-                      tripleOptimizationResults.current_portfolio.metrics
-                        .expected_return,
-                    )}
-                  </span>
-
-                </>
-              ),
-              weights: (
-                <>
-                  <div>
-                    <span
-                      className="font-semibold"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      {formatPercent(
-                        tripleOptimizationResults.weights_optimized_portfolio
-                          .optimized_portfolio.metrics.expected_return,
-                      )}
-                    </span>
-                    {tripleOptimizationResults.comparison?.weights_vs_current && (
-                      <span
-                        className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
-                      >
-                        (
-                        {tripleOptimizationResults.comparison.weights_vs_current
-                          .return_difference >= 0
-                          ? "+"
-                          : ""}
-                        {formatPercent(
-                          tripleOptimizationResults.comparison.weights_vs_current
-                            .return_difference,
-                        )}
-                        )
-                      </span>
-                    )}
-                  </div>
-
-                </>
-              ),
-              market: hasMarketOptimized ? (
-                <>
-                  <div>
-                    <span
-                      className="font-semibold"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      {formatPercent(
-                        tripleOptimizationResults.market_optimized_portfolio
-                          .optimized_portfolio.metrics.expected_return,
-                      )}
-                    </span>
-                    {tripleOptimizationResults.comparison
-                      ?.market_vs_current && (
-                      <span
-                        className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
-                      >
-                        (
-                        {tripleOptimizationResults.comparison
-                          .market_vs_current.return_difference >= 0
-                          ? "+"
-                          : ""}
-                        {formatPercent(
-                          tripleOptimizationResults.comparison
-                            .market_vs_current.return_difference,
-                        )}
-                        )
-                      </span>
-                    )}
-                  </div>
-
-                </>
-              ) : null,
+              metric: row.label,
+              current: figure(current, row),
+              weights: figure(weights, row),
+              market: market ? figure(market, row) : null,
             },
-          },
-          {
-            key: "risk",
-            cells: {
-              metric: (
-                <>
-                  Risk (Volatility)
-
-                </>
-              ),
-              current: (
-                <>
-                  <span
-                    className="font-semibold"
-                    style={{ color: chartTheme.text.primary }}
-                  >
-                    {formatPercent(
-                      tripleOptimizationResults.current_portfolio.metrics.risk,
-                    )}
-                  </span>
-
-                </>
-              ),
-              weights: (
-                <>
-                  <div>
-                    <span
-                      className="font-semibold"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      {formatPercent(
-                        tripleOptimizationResults.weights_optimized_portfolio
-                          .optimized_portfolio.metrics.risk,
-                      )}
-                    </span>
-                    {tripleOptimizationResults.comparison?.weights_vs_current && (
-                      <span
-                        className="ml-1 text-xs tabular text-muted-foreground"
-                      >
-                        (
-                        {tripleOptimizationResults.comparison.weights_vs_current
-                          .risk_difference <= 0
-                          ? ""
-                          : "+"}
-                        {formatPercent(
-                          tripleOptimizationResults.comparison.weights_vs_current
-                            .risk_difference,
-                        )}
-                        )
-                      </span>
-                    )}
-                  </div>
-
-                </>
-              ),
-              market: hasMarketOptimized ? (
-                <>
-                  <div>
-                    <span
-                      className="font-semibold"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      {formatPercent(
-                        tripleOptimizationResults.market_optimized_portfolio
-                          .optimized_portfolio.metrics.risk,
-                      )}
-                    </span>
-                    {tripleOptimizationResults.comparison
-                      ?.market_vs_current && (
-                      <span
-                        className="ml-1 text-xs tabular text-muted-foreground"
-                      >
-                        (
-                        {tripleOptimizationResults.comparison
-                          .market_vs_current.risk_difference <= 0
-                          ? ""
-                          : "+"}
-                        {formatPercent(
-                          tripleOptimizationResults.comparison
-                            .market_vs_current.risk_difference,
-                        )}
-                        )
-                      </span>
-                    )}
-                  </div>
-
-                </>
-              ) : null,
-            },
-          },
-          {
-            key: "sharpe",
-            cells: {
-              metric: (
-                <>
-                  Sharpe Ratio
-
-                </>
-              ),
-              current: (
-                <>
-                  <span
-                    className="font-semibold"
-                    style={{ color: chartTheme.text.primary }}
-                  >
-                    {formatNumber(
-                      tripleOptimizationResults.current_portfolio.metrics
-                        .sharpe_ratio,
-                      { maxDecimals: 2 },
-                    )}
-                  </span>
-
-                </>
-              ),
-              weights: (
-                <>
-                  <div>
-                    <span
-                      className="font-semibold"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      {formatNumber(
-                        tripleOptimizationResults.weights_optimized_portfolio
-                          .optimized_portfolio.metrics.sharpe_ratio,
-                        { maxDecimals: 2 },
-                      )}
-                    </span>
-                    {tripleOptimizationResults.comparison?.weights_vs_current && (
-                      <span
-                        className={`ml-1 text-xs ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
-                      >
-                        (
-                        {tripleOptimizationResults.comparison.weights_vs_current
-                          .sharpe_difference >= 0
-                          ? "+"
-                          : ""}
-                        {formatNumber(
-                          tripleOptimizationResults.comparison.weights_vs_current
-                            .sharpe_difference,
-                          { maxDecimals: 2 },
-                        )}
-                        )
-                      </span>
-                    )}
-                  </div>
-
-                </>
-              ),
-              market: hasMarketOptimized ? (
-                <>
-                  <div>
-                    <span
-                      className="font-semibold"
-                      style={{ color: chartTheme.text.primary }}
-                    >
-                      {formatNumber(
-                        tripleOptimizationResults.market_optimized_portfolio
-                          .optimized_portfolio.metrics.sharpe_ratio,
-                        { maxDecimals: 2 },
-                      )}
-                    </span>
-                    {tripleOptimizationResults.comparison
-                      ?.market_vs_current && (
-                      <span
-                        className={`ml-1 text-xs ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
-                      >
-                        (
-                        {tripleOptimizationResults.comparison
-                          .market_vs_current.sharpe_difference >= 0
-                          ? "+"
-                          : ""}
-                        {formatNumber(
-                          tripleOptimizationResults.comparison
-                            .market_vs_current.sharpe_difference,
-                          { maxDecimals: 2 },
-                        )}
-                        )
-                      </span>
-                    )}
-                  </div>
-
-                </>
-              ) : null,
-            },
-          },
+          })),
           {
             key: "tickers",
             cells: {
@@ -512,9 +276,9 @@ export const PortfolioComparisonTable: React.FC<
                       .slice(0, 3)
                       .map(
                         ([ticker, weight]) =>
-                          `${ticker}: ${formatPercent(weight as number)}`,
+                          `${ticker}: ${formatPct(weight as number)}`,
                       )
-                      .join(", ") || "Equal"}
+                      .join(", ") || "N/A"}
                   </span>
 
                 </>
@@ -533,7 +297,7 @@ export const PortfolioComparisonTable: React.FC<
                       .slice(0, 3)
                       .map(
                         ([ticker, weight]) =>
-                          `${ticker}: ${formatPercent(weight as number)}`,
+                          `${ticker}: ${formatPct(weight as number)}`,
                       )
                       .join(", ") || "N/A"}
                   </span>
@@ -560,7 +324,7 @@ export const PortfolioComparisonTable: React.FC<
                             .slice(0, 3)
                             .map(
                               ([ticker, weight]) =>
-                                `${ticker}: ${formatPercent(weight as number)}`,
+                                `${ticker}: ${formatPct(weight as number)}`,
                             )
                             .join(", ") || "N/A"}
                         </span>
@@ -580,7 +344,7 @@ export const PortfolioComparisonTable: React.FC<
                             )
                             .map(([ticker, weight]) => (
                               <li key={ticker}>
-                                {ticker}: {formatPercent(weight as number)}
+                                {ticker}: {formatPct(weight as number)}
                               </li>
                             ))}
                         </ul>
@@ -619,10 +383,10 @@ export const PortfolioComparisonTable: React.FC<
                     className="text-xs space-y-1"
                     style={{ color: chartTheme.text.secondary }}
                   >
-                    {tripleOptimizationResults.comparison.weights_vs_current
-                      .risk_difference < 0 && <div>• Lower risk</div>}
-                    {tripleOptimizationResults.comparison.weights_vs_current
-                      .sharpe_difference > 0 && <div>• Better Sharpe</div>}
+                    {difference(weights, "risk") < 0 && <div>• Lower risk</div>}
+                    {difference(weights, "sharpe_ratio") > 0 && (
+                      <div>• Better Sharpe</div>
+                    )}
                     <div>• Same tickers</div>
                     <div>• Easy transition</div>
                   </div>
@@ -635,11 +399,10 @@ export const PortfolioComparisonTable: React.FC<
                     className="text-xs space-y-1"
                     style={{ color: chartTheme.text.secondary }}
                   >
-                    {tripleOptimizationResults.comparison.market_vs_current &&
-                      tripleOptimizationResults.comparison.market_vs_current
-                        .return_difference > 0 && <div>• Higher return</div>}
-                    {tripleOptimizationResults.comparison.best_sharpe ===
-                      "market" && <div>• Best Sharpe</div>}
+                    {difference(market, "compound_return") > 0 && (
+                      <div>• Higher return</div>
+                    )}
+                    {bestSharpe(market) && <div>• Best Sharpe</div>}
                     <div>• Market diversity</div>
                     <div>• New opportunities</div>
                   </div>

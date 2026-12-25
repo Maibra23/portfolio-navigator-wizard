@@ -35,6 +35,8 @@ import {
 import { getRechartsTooltipProps } from "@/utils/rechartsTooltipConfig";
 import { getAdminKeyHeaders } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
+import { formatPct } from "@/lib/format";
+import { isFigure, readApiError, sameAllocations, type PortfolioRecommendation } from "@/lib/portfolioMetrics";
 
 // Layout constants (theme-independent)
 const layoutConstants = {
@@ -59,21 +61,11 @@ interface PortfolioAllocation {
   name?: string;
 }
 
-interface PortfolioRecommendation {
-  name: string;
-  allocations: PortfolioAllocation[];
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  strategy?: string;
-}
-
 interface ScatterPoint {
   symbol: string;
   portfolioLabel: string;
   annualReturn: number;
   risk: number;
-  diversificationScore: number;
   sector: string;
   allocation: number;
   color: string;
@@ -293,13 +285,16 @@ const computeConvexHull = (points: ScatterPoint[]): ScatterPoint[] => {
 
 interface RawScatterPoint {
   label: string;
-  risk: number;
-  returnValue: number;
+  /** null when prices are missing */
+  risk: number | null;
+  returnValue: number | null;
   symbol?: string | null;
   sector?: string | null;
   allocation?: number | null;
-  diversificationScore?: number | null;
 }
+
+const hasFigures = (point: RawScatterPoint) =>
+  isFigure(point.returnValue) && isFigure(point.risk);
 
 interface RawScatterData {
   points: RawScatterPoint[];
@@ -373,18 +368,6 @@ const getCorrelationColor = (value: number) => {
   return clamped > 0 ? `hsl(var(--warning) / ${alpha})` : `hsl(var(--info) / ${alpha})`;
 };
 
-const formatPercent = (value: number) => `${(value * 100).toFixed(2)}%`;
-
-/** Chart expects decimal (0.12 = 12%). Normalize if backend sends percentage (12). */
-const toDecimalReturn = (v: number | undefined) => {
-  const n = v ?? 0;
-  return Math.abs(n) > 1 ? n / 100 : n;
-};
-const toDecimalRisk = (v: number | undefined) => {
-  const n = v ?? 0;
-  return n > 1 ? n / 100 : n;
-};
-
 const fetchVisualizationData = async (
   payload: Record<string, unknown>,
   signal?: AbortSignal,
@@ -399,27 +382,7 @@ const fetchVisualizationData = async (
   });
 
   if (!response.ok) {
-    let errorMessage = `Visualization data request failed (${response.status})`;
-    try {
-      const errorData = await response.json();
-      if (errorData.detail) {
-        errorMessage = errorData.detail;
-      } else if (typeof errorData === "string") {
-        errorMessage = errorData;
-      }
-    } catch {
-      // If JSON parsing fails, try text
-      const text = await response.text();
-      if (text) {
-        try {
-          const parsed = JSON.parse(text);
-          errorMessage = parsed.detail || parsed.message || text;
-        } catch {
-          errorMessage = text || errorMessage;
-        }
-      }
-    }
-    throw new Error(errorMessage);
+    throw new Error(await readApiError(response, `Visualization data request failed (${response.status})`));
   }
 
   return response.json();
@@ -567,6 +530,7 @@ export const Portfolio3PartVisualization: React.FC<
       allRecommendations: portfoliosForComparison.map((recommendation) => ({
         name: recommendation.name,
         expectedReturn: recommendation.expectedReturn,
+        compoundReturn: recommendation.compoundReturn,
         risk: recommendation.risk,
         diversificationScore: recommendation.diversificationScore,
         portfolio: recommendation.allocations.map((allocation) => ({
@@ -636,7 +600,7 @@ export const Portfolio3PartVisualization: React.FC<
         ...(response.sectorAllocation?.warnings ?? []),
       ];
       if (controller.signal.aborted) return;
-      setWarnings(mergedWarnings);
+      setWarnings([...new Set(mergedWarnings)]);
       setFetchState("success");
     } catch (err) {
       if ((err as Error)?.name === "AbortError") {
@@ -765,7 +729,8 @@ export const Portfolio3PartVisualization: React.FC<
 
     const colorForPortfolio = getPortfolioColorGenerator(vividPalette);
 
-    return data.scatter.points.map((point) => {
+    // A point without figures is left out here and named in the warnings
+    return data.scatter.points.filter(hasFigures).map((point) => {
       const baseLabel = point.label ?? "Portfolio";
       const portfolioLabel = portfolioNameMap.get(baseLabel) ?? baseLabel;
       const color = colorForPortfolio(portfolioLabel);
@@ -773,9 +738,8 @@ export const Portfolio3PartVisualization: React.FC<
       return {
         symbol: point.symbol ?? point.label ?? "—",
         portfolioLabel,
-        annualReturn: toDecimalReturn(point.returnValue),
-        risk: toDecimalRisk(point.risk),
-        diversificationScore: point.diversificationScore ?? 0,
+        annualReturn: point.returnValue as number,
+        risk: point.risk as number,
         sector: point.sector ?? "Unknown",
         allocation: point.allocation ?? 0,
         color,
@@ -788,7 +752,7 @@ export const Portfolio3PartVisualization: React.FC<
 
     const colorForPortfolio = getPortfolioColorGenerator(vividPalette);
 
-    const mapped = data.scatter.tickerPoints.map((point) => {
+    const mapped = data.scatter.tickerPoints.filter(hasFigures).map((point) => {
       const baseLabel = point.label ?? "Portfolio";
       const portfolioLabel = portfolioNameMap.get(baseLabel) ?? baseLabel;
       const color = colorForPortfolio(portfolioLabel);
@@ -796,9 +760,8 @@ export const Portfolio3PartVisualization: React.FC<
       return {
         symbol: point.symbol ?? "—",
         portfolioLabel,
-        annualReturn: toDecimalReturn(point.returnValue),
-        risk: toDecimalRisk(point.risk),
-        diversificationScore: 0, // Not applicable for individual tickers
+        annualReturn: point.returnValue as number,
+        risk: point.risk as number,
         sector: point.sector ?? "Unknown",
         allocation: 0,
         color,
@@ -1129,76 +1092,14 @@ export const Portfolio3PartVisualization: React.FC<
     data?.sectorAllocation?.sectors,
   ]);
 
-  const selectedPortfolioDiversificationScore = useMemo(() => {
-    if (
-      typeof selectedPortfolioIndex === "number" &&
-      selectedPortfolioIndex >= 0 &&
-      Array.isArray(allRecommendations) &&
-      selectedPortfolioIndex < allRecommendations.length
-    ) {
-      return (
-        allRecommendations[selectedPortfolioIndex]?.diversificationScore ?? null
-      );
-    }
-    return null;
-  }, [allRecommendations, selectedPortfolioIndex]);
-
-  // Track filtered tickers for data quality warnings
-  const filteredTickerInfo = useMemo(() => {
-    const filtered = normalizedTickerPoints.filter((point) => {
-      return point.annualReturn > 0 && point.risk >= 0;
-    });
-
-    const selectedPortfolioTickers = filtered.filter(
-      (p) =>
-        p.portfolioLabel === portfolioNameMap.get("Selected Portfolio") ||
-        p.portfolioLabel.includes("Selected"),
-    );
-    const selectedPortfolioExpected = selectedStocks.map((s) =>
-      s.symbol.toUpperCase(),
-    );
-    const selectedPortfolioFound = selectedPortfolioTickers.map((p) =>
-      p.symbol.toUpperCase(),
-    );
-    const missing = selectedPortfolioExpected.filter(
-      (s) => !selectedPortfolioFound.includes(s),
-    );
-
-    return {
-      filtered,
-      missing,
-      totalFiltered: normalizedTickerPoints.length - filtered.length,
-    };
-  }, [normalizedTickerPoints, selectedStocks, portfolioNameMap]);
-
-  // Update warnings when tickers are filtered. Only show when the loaded data matches the current
-  // portfolio (same number of Selected Portfolio points as selectedStocks), so we don't show a
-  // false warning for stale responses (e.g. user switched portfolio before response arrived).
-  const selectedPortfolioPointCount = useMemo(() => {
-    return normalizedTickerPoints.filter(
-      (p) =>
-        p.portfolioLabel === portfolioNameMap.get("Selected Portfolio") ||
-        p.portfolioLabel.includes("Selected"),
-    ).length;
-  }, [normalizedTickerPoints, portfolioNameMap]);
-
-  useEffect(() => {
-    const dataMatchesCurrentPortfolio =
-      selectedPortfolioPointCount === selectedStocks.length;
-    if (filteredTickerInfo.missing.length > 0 && dataMatchesCurrentPortfolio) {
-      const missingWarning = `${filteredTickerInfo.missing.length} ticker(s) from your portfolio are not displayed due to insufficient data: ${filteredTickerInfo.missing.join(", ")}`;
-      setWarnings((prev) => {
-        if (!prev.includes(missingWarning)) {
-          return [...prev, missingWarning];
-        }
-        return prev;
-      });
-    }
-  }, [
-    filteredTickerInfo.missing,
-    selectedPortfolioPointCount,
-    selectedStocks.length,
-  ]);
+  // Only for exactly the selected weights. A changed portfolio has another score.
+  const selectedPortfolioDiversificationScore = useMemo(
+    () =>
+      portfoliosForComparison.find((p) =>
+        sameAllocations(p.allocations, selectedStocks),
+      )?.diversificationScore ?? null,
+    [portfoliosForComparison, selectedStocks],
+  );
 
   const renderScatterTooltip = useCallback(
     (tooltipProps: TooltipProps<ValueType, NameType>) => {
@@ -1222,7 +1123,7 @@ export const Portfolio3PartVisualization: React.FC<
             {point.portfolioLabel}
           </p>
           <p className="text-[10px]" style={{ color: chartTheme.text.primary }}>
-            Return {formatPercent(point.annualReturn)} · Risk {formatPercent(point.risk)}
+            Return {formatPct(point.annualReturn, { decimals: 2 })} · Risk {formatPct(point.risk, { decimals: 2 })}
           </p>
         </div>
       );
@@ -1277,10 +1178,7 @@ export const Portfolio3PartVisualization: React.FC<
   const hasData =
     fetchState === "success" &&
     (normalizedScatterPoints.length > 0 || normalizedTickerPoints.length > 0);
-  const isDataReady =
-    Array.isArray(allRecommendations) &&
-    allRecommendations.length > 0 &&
-    selectedStocks.length >= 3;
+  const isDataReady = selectedStocks.length >= 3;
 
   return (
     <LandscapeHint storageKey="visual-charts-analysis-landscape-hint">
@@ -1385,6 +1283,16 @@ export const Portfolio3PartVisualization: React.FC<
         </div>
       )}
 
+      {!error && warnings.length > 0 && (
+        <Alert className="border-warning/40">
+          <AlertDescription className="space-y-1">
+            {warnings.map((warning) => (
+              <p key={warning}>{warning}</p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {error && (
         <Alert variant="destructive">
           <AlertDescription className="space-y-3">
@@ -1404,9 +1312,6 @@ export const Portfolio3PartVisualization: React.FC<
                       <li>
                         If the issue persists, try selecting a different
                         portfolio
-                      </li>
-                      <li>
-                        Check backend logs for specific ticker names that failed
                       </li>
                     </ul>
                   </div>

@@ -3,7 +3,8 @@
  * Shared Final Analysis components: Performance Summary, Quality Score, Monte Carlo.
  * Used in FinalizePortfolio Tab 3 (Final Analysis) and aligned with PortfolioOptimization Recommendations tab.
  */
-import { formatSEK } from "@/lib/format";
+import { formatPct, formatRatio, formatSEK } from "@/lib/format";
+import { isFigure } from "@/lib/portfolioMetrics";
 import React, { useState } from "react";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 import { KeyValueList } from "@/components/app/KeyValueList";
@@ -134,28 +135,35 @@ export interface QualityScoreResult {
   weights_used?: Record<string, number>;
 }
 
+interface PortfolioFigures {
+  expected_return: number;
+  compound_return: number;
+  risk: number;
+  sharpe_ratio: number | null;
+}
+
+/** null when one of the figures is missing */
+const difference = (a: number | null | undefined, b: number | null | undefined) =>
+  isFigure(a) && isFigure(b) ? a - b : null;
+
 export interface TripleOptimizationResponse {
   current_portfolio: {
     tickers: string[];
     weights: Record<string, number>;
-    metrics: {
-      expected_return: number;
-      risk: number;
-      sharpe_ratio: number;
-    };
+    metrics: PortfolioFigures;
   };
   weights_optimized_portfolio: {
     optimized_portfolio: {
       tickers: string[];
       weights: Record<string, number>;
-      metrics: { expected_return: number; risk: number; sharpe_ratio: number };
+      metrics: PortfolioFigures;
     };
   };
   market_optimized_portfolio: {
     optimized_portfolio: {
       tickers: string[];
       weights: Record<string, number>;
-      metrics: { expected_return: number; risk: number; sharpe_ratio: number };
+      metrics: PortfolioFigures;
     };
   } | null;
   comparison?: {
@@ -195,9 +203,7 @@ export const PerformanceSummaryCard = ({
   if (!tripleOptimizationResults) return null;
 
   const current = tripleOptimizationResults.current_portfolio?.metrics;
-  let selected:
-    | { expected_return?: number; risk?: number; sharpe_ratio?: number }
-    | undefined;
+  let selected: PortfolioFigures | undefined;
   let selectedLabel = "Selected";
 
   if (selectedPortfolio === "weights") {
@@ -218,11 +224,9 @@ export const PerformanceSummaryCard = ({
     selectedLabel = "Current";
   }
 
-  const returnDiff =
-    (selected?.expected_return ?? 0) - (current?.expected_return ?? 0);
-  const riskDiff = (selected?.risk ?? 0) - (current?.risk ?? 0);
-  const sharpeDiff =
-    (selected?.sharpe_ratio ?? 0) - (current?.sharpe_ratio ?? 0);
+  const returnDiff = difference(selected?.compound_return, current?.compound_return);
+  const riskDiff = difference(selected?.risk, current?.risk);
+  const sharpeDiff = difference(selected?.sharpe_ratio, current?.sharpe_ratio);
 
   const riskProfileMaxRisk: Record<string, number> = {
     "very-conservative": 0.18,
@@ -232,7 +236,8 @@ export const PerformanceSummaryCard = ({
     "very-aggressive": 0.47,
   };
   const maxRisk = riskProfileMaxRisk[riskProfile] || 0.32;
-  const selectedRisk = selected?.risk ?? 0;
+  const selectedRisk = selected?.risk;
+  if (!isFigure(selectedRisk)) return null;
   const isCompliant = selectedRisk <= maxRisk;
 
   const content = (
@@ -243,12 +248,11 @@ export const PerformanceSummaryCard = ({
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="flex flex-col">
-                <span className="text-xs text-muted-foreground">Return</span>
+                <span className="text-xs text-muted-foreground">Yearly return</span>
                 <span
                   className={`font-semibold text-sm ${returnDiff >= 0 ? "text-gain" : "text-loss"}`}
                 >
-                  {returnDiff >= 0 ? "+" : ""}
-                  {(returnDiff * 100).toFixed(1)}%
+                  {formatPct(returnDiff, { signed: true })}
                 </span>
               </div>
               <div className="flex flex-col">
@@ -256,8 +260,7 @@ export const PerformanceSummaryCard = ({
                 <span
                   className={`font-semibold text-sm ${riskDiff <= 0 ? "text-gain" : "text-loss"}`}
                 >
-                  {riskDiff <= 0 ? "" : "+"}
-                  {(riskDiff * 100).toFixed(1)}%
+                  {formatPct(riskDiff, { signed: true })}
                 </span>
               </div>
               <div className="flex flex-col">
@@ -265,8 +268,8 @@ export const PerformanceSummaryCard = ({
                 <span
                   className={`font-semibold text-sm ${sharpeDiff >= 0 ? "text-gain" : "text-loss"}`}
                 >
-                  {sharpeDiff >= 0 ? "+" : ""}
-                  {sharpeDiff.toFixed(2)}
+                  {sharpeDiff > 0 ? "+" : ""}
+                  {formatRatio(sharpeDiff)}
                 </span>
               </div>
             </div>
@@ -559,9 +562,11 @@ export const QualityScoreCard = ({
 
 export const MonteCarloCard = ({
   monteCarloData,
+  capital,
   selectedPortfolio,
   isTriple,
 }: {
+  capital: number;
   monteCarloData: {
     current: MonteCarloResult;
     weights: MonteCarloResult;
@@ -586,7 +591,25 @@ export const MonteCarloCard = ({
       ? monteCarloData.current
       : selectedPortfolio === "weights"
         ? monteCarloData.weights
-        : monteCarloData.market || monteCarloData.weights;
+        : monteCarloData.market;
+
+  const complete = (result: MonteCarloResult | null | undefined) =>
+    ["p5", "p50", "p95"].every((key) =>
+      isFigure(result?.percentiles?.[key as "p5"]),
+    );
+  if (
+    !complete(selectedMonteCarlo) ||
+    !complete(monteCarloData.current) ||
+    !complete(monteCarloData.weights)
+  ) {
+    return (
+      <Card>
+        <CardContent className="py-6 text-sm text-muted-foreground">
+          The simulation could not be calculated, so no outcomes are shown.
+        </CardContent>
+      </Card>
+    );
+  }
 
   const selectedLabel = isTriple
     ? selectedPortfolio === "current"
@@ -616,9 +639,9 @@ export const MonteCarloCard = ({
         ? portfolioIdentity.weights.color
         : portfolioIdentity.market.color;
 
-  const var95 = selectedMonteCarlo.percentiles?.p5 ?? 0;
-  const expectedReturn = selectedMonteCarlo.percentiles?.p50 ?? 0;
-  const bestCase = selectedMonteCarlo.percentiles?.p95 ?? 0;
+  const var95 = selectedMonteCarlo.percentiles?.p5;
+  const expectedReturn = selectedMonteCarlo.percentiles?.p50;
+  const bestCase = selectedMonteCarlo.percentiles?.p95;
 
   const tripleMonteCarlo = monteCarloData;
 
@@ -721,7 +744,7 @@ export const MonteCarloCard = ({
                   current: (
                     <>
                     {(
-                      (tripleMonteCarlo.current.percentiles?.p5 ?? 0) * 100
+                      tripleMonteCarlo.current.percentiles?.p5 * 100
                     ).toFixed(1)}
                     %
 
@@ -730,7 +753,7 @@ export const MonteCarloCard = ({
                   weights: (
                     <>
                     {(
-                      (tripleMonteCarlo.weights.percentiles?.p5 ?? 0) * 100
+                      tripleMonteCarlo.weights.percentiles?.p5 * 100
                     ).toFixed(1)}
                     %
 
@@ -739,7 +762,7 @@ export const MonteCarloCard = ({
                   market: tripleMonteCarlo.market?.percentiles != null ? (
                     <>
                     {(
-                      (tripleMonteCarlo.market.percentiles?.p5 ?? 0) * 100
+                      tripleMonteCarlo.market.percentiles?.p5 * 100
                     ).toFixed(1)}
                     %
 
@@ -758,7 +781,7 @@ export const MonteCarloCard = ({
                   current: (
                     <>
                     {(
-                      (tripleMonteCarlo.current.percentiles?.p50 ?? 0) * 100
+                      tripleMonteCarlo.current.percentiles?.p50 * 100
                     ).toFixed(1)}
                     %
 
@@ -767,7 +790,7 @@ export const MonteCarloCard = ({
                   weights: (
                     <>
                     {(
-                      (tripleMonteCarlo.weights.percentiles?.p50 ?? 0) * 100
+                      tripleMonteCarlo.weights.percentiles?.p50 * 100
                     ).toFixed(1)}
                     %
 
@@ -776,7 +799,7 @@ export const MonteCarloCard = ({
                   market: tripleMonteCarlo.market?.percentiles != null ? (
                     <>
                     {(
-                      (tripleMonteCarlo.market.percentiles?.p50 ?? 0) * 100
+                      tripleMonteCarlo.market.percentiles?.p50 * 100
                     ).toFixed(1)}
                     %
 
@@ -796,7 +819,7 @@ export const MonteCarloCard = ({
                   current: (
                     <>
                     {(
-                      (tripleMonteCarlo.current.percentiles?.p95 ?? 0) * 100
+                      tripleMonteCarlo.current.percentiles?.p95 * 100
                     ).toFixed(1)}
                     %
 
@@ -805,7 +828,7 @@ export const MonteCarloCard = ({
                   weights: (
                     <>
                     {(
-                      (tripleMonteCarlo.weights.percentiles?.p95 ?? 0) * 100
+                      tripleMonteCarlo.weights.percentiles?.p95 * 100
                     ).toFixed(1)}
                     %
 
@@ -814,7 +837,7 @@ export const MonteCarloCard = ({
                   market: tripleMonteCarlo.market?.percentiles != null ? (
                     <>
                     {(
-                      (tripleMonteCarlo.market.percentiles?.p95 ?? 0) * 100
+                      tripleMonteCarlo.market.percentiles?.p95 * 100
                     ).toFixed(1)}
                     %
 
@@ -854,7 +877,7 @@ export const MonteCarloCard = ({
             points={(["p5", "p25", "p50", "p75", "p95"] as const).map((key) => ({
               key,
               label: ({ p5: "5th", p25: "25th", p50: "50th", p75: "75th", p95: "95th" })[key],
-              value: (selectedMonteCarlo.percentiles?.[key] ?? 0) * 100,
+              value: selectedMonteCarlo.percentiles?.[key] * 100,
             }))}
             selectedKey={selectedReturnScenario}
             onSelect={(key) =>
@@ -1137,7 +1160,7 @@ export const MonteCarloCard = ({
                           <ReferenceLine
                             key="current"
                             x={
-                              (tripleMonteCarlo.current.percentiles[key] ?? 0) *
+                              tripleMonteCarlo.current.percentiles[key] *
                               100
                             }
                             stroke="hsl(var(--loss))"
@@ -1154,7 +1177,7 @@ export const MonteCarloCard = ({
                           <ReferenceLine
                             key="weights"
                             x={
-                              (tripleMonteCarlo.weights.percentiles[key] ?? 0) *
+                              tripleMonteCarlo.weights.percentiles[key] *
                               100
                             }
                             stroke="hsl(var(--info))"
@@ -1171,7 +1194,7 @@ export const MonteCarloCard = ({
                           <ReferenceLine
                             key="market"
                             x={
-                              (tripleMonteCarlo.market.percentiles[key] ?? 0) *
+                              tripleMonteCarlo.market.percentiles[key] *
                               100
                             }
                             stroke="hsl(var(--gain))"
@@ -1184,7 +1207,7 @@ export const MonteCarloCard = ({
                       lines.push(
                         <ReferenceLine
                           key="single"
-                          x={(selectedMonteCarlo.percentiles[key] ?? 0) * 100}
+                          x={selectedMonteCarlo.percentiles[key] * 100}
                           stroke={selectedStroke}
                           strokeWidth={2}
                           strokeDasharray="5 5"
@@ -1280,9 +1303,9 @@ export const MonteCarloCard = ({
                         p5: number;
                       }>;
                       if (rows.length === 0) {
-                        const p5 = selectedMonteCarlo.percentiles?.p5 ?? -0.15;
+                        const p5 = selectedMonteCarlo.percentiles?.p5;
                         const isLoss = p5 < 0;
-                        const cap = 500000;
+                        const cap = capital;
                         return (
                           <p>
                             {isLoss
@@ -1295,7 +1318,7 @@ export const MonteCarloCard = ({
                         <ul className="list-disc list-inside space-y-1 mt-1">
                           {rows.map(({ label, p5 }) => {
                             const isLoss = p5 < 0;
-                            const cap = 500000;
+                            const cap = capital;
                             return (
                               <li key={label}>
                                 <strong className="text-foreground">
@@ -1311,9 +1334,9 @@ export const MonteCarloCard = ({
                       );
                     })()
                   : (() => {
-                      const p5 = selectedMonteCarlo.percentiles?.p5 ?? -0.15;
+                      const p5 = selectedMonteCarlo.percentiles?.p5;
                       const isLoss = p5 < 0;
-                      const cap = 500000;
+                      const cap = capital;
                       return (
                         <p>
                           {isLoss
@@ -1464,14 +1487,14 @@ export const MonteCarloCard = ({
                 <p>
                   • Expected return range:{" "}
                   <span className="font-semibold">
-                    {((selectedMonteCarlo.percentiles?.p25 ?? 0) * 100).toFixed(
+                    {(selectedMonteCarlo.percentiles?.p25 * 100).toFixed(
                       1,
                     )}
                     %
                   </span>{" "}
                   to{" "}
                   <span className="font-semibold">
-                    {((selectedMonteCarlo.percentiles?.p75 ?? 0) * 100).toFixed(
+                    {(selectedMonteCarlo.percentiles?.p75 * 100).toFixed(
                       1,
                     )}
                     %

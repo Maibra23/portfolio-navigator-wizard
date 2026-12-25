@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { formatPct, formatRatio, formatSEK } from "@/lib/format";
+import { returnTone } from "@/lib/portfolioMetrics";
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
@@ -78,11 +79,13 @@ interface SelectedPortfolioData {
   source: "current" | "weights" | "market";
   tickers: string[];
   weights: Record<string, number>;
+  /** null when the figures could not be calculated */
   metrics: {
     expected_return: number;
+    compound_return?: number;
     risk: number;
     sharpe_ratio: number | null;
-  };
+  } | null;
 }
 
 interface StressTestProps {
@@ -518,16 +521,16 @@ export const StressTest: React.FC<StressTestProps> = ({
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
                         <StatCard
-                          label="Expected Return"
+                          label="Yearly return (compound)"
                           icon={<TrendingUp />}
-                          tone={selectedPortfolio!.metrics.expected_return >= 0 ? "gain" : "loss"}
-                          value={formatPct(selectedPortfolio!.metrics.expected_return)}
-                          caption="Annualized projection"
+                          tone={returnTone(selectedPortfolio!.metrics?.compound_return)}
+                          value={formatPct(selectedPortfolio!.metrics?.compound_return)}
+                          caption={`Average yearly return ${formatPct(selectedPortfolio!.metrics?.expected_return)}`}
                         />
                         <StatCard
                           label="Risk (Volatility)"
                           icon={<Shield />}
-                          value={formatPct(selectedPortfolio!.metrics.risk)}
+                          value={formatPct(selectedPortfolio!.metrics?.risk)}
                           caption="Volatility measure"
                         />
                         <StatCard
@@ -538,7 +541,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                             </span>
                           }
                           icon={<BarChart3 />}
-                          value={formatRatio(selectedPortfolio!.metrics.sharpe_ratio)}
+                          value={formatRatio(selectedPortfolio!.metrics?.sharpe_ratio)}
                           caption="Risk-adjusted return"
                         />
                       </div>

@@ -1,5 +1,6 @@
 import { celebrationColors } from "@/lib/tokenColor";
 import { useEffect, useMemo, useRef } from "react";
+import { STORAGE_KEY } from "@/hooks/usePortfolioState";
 import { formatSEK } from "@/lib/format";
 import { Card, CardContent } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
@@ -20,7 +21,7 @@ interface ThankYouStepProps {
 /** Read-only peek at the finalized portfolio (saved by usePortfolioState) for the summary chips */
 function readFinalizeSummary(): { holdings: string[]; account: string | null; taxYear: number | null } {
   try {
-    const raw = localStorage.getItem("finalize_portfolio_state");
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { holdings: [], account: null, taxYear: null };
     const parsed = JSON.parse(raw);
     const holdings = Array.isArray(parsed?.constructedPortfolio)

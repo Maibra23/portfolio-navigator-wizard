@@ -41,7 +41,11 @@ import { PortfolioAnalyticsPanel } from "./PortfolioAnalyticsPanel";
 import { usePortfolioState } from "@/hooks/usePortfolioState";
 import type { SelectedPortfolioData } from "@/hooks/useWizardState";
 import { validateTab, canNavigateToTab } from "@/utils/tabValidation";
-import { formatPercent, formatNumber } from "@/utils/numberFormat";
+import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
+import { YearlyReturn } from "@/components/app/YearlyReturn";
+import { usePortfolioMetrics } from "@/hooks/usePortfolioMetrics";
+import { formatPct, formatRatio } from "@/lib/format";
+import { sameAllocations } from "@/lib/portfolioMetrics";
 import { StressTest } from "./StressTest";
 import { EfficientFrontierChart } from "./EfficientFrontierChart";
 import { PortfolioComparisonTable } from "./PortfolioComparisonTable";
@@ -113,8 +117,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   const [optimizationError, setOptimizationError] = useState<string | null>(
     null,
   );
-  const [portfolioMetrics, setPortfolioMetrics] =
-    useState<PortfolioMetrics | null>(null);
   const [taxCalculation, setTaxCalculation] = useState<any>(null);
   const [transactionCosts, setTransactionCosts] = useState<any>(null);
   const [isLoadingTax, setIsLoadingTax] = useState(false);
@@ -170,34 +172,20 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     Record<string, string[]>
   >({});
 
-  // Single source of truth for metrics shown on page and exported (PDF/CSV):
-  // use the portfolio the user selected (Current / Weights / Market). Fall back to builder metrics when optimization isn't available.
-  const displayMetrics = useMemo((): PortfolioMetrics | null => {
-    const opt = state.optimizedPortfolio;
-    const selected =
-      selectedPortfolioType === "market" &&
-      opt?.market_optimized_portfolio?.optimized_portfolio
-        ? opt.market_optimized_portfolio.optimized_portfolio
-        : selectedPortfolioType === "weights" &&
-            opt?.weights_optimized_portfolio?.optimized_portfolio
-          ? opt.weights_optimized_portfolio.optimized_portfolio
-          : opt?.current_portfolio;
-
-    const selectedMetrics: any = (selected as any)?.metrics;
-    if (selectedMetrics) {
-      return {
-        expectedReturn:
-          selectedMetrics.expected_return ??
-          portfolioMetrics?.expectedReturn ??
-          0,
-        risk: selectedMetrics.risk ?? portfolioMetrics?.risk ?? 0,
-        diversificationScore: portfolioMetrics?.diversificationScore ?? 0,
-        sharpeRatio:
-          selectedMetrics.sharpe_ratio ?? portfolioMetrics?.sharpeRatio ?? 0,
-      };
-    }
-    return portfolioMetrics;
-  }, [state.optimizedPortfolio, portfolioMetrics, selectedPortfolioType]);
+  // The only source of return and risk on this page and in the reports. The
+  // chosen portfolio is always state.constructedPortfolio.
+  const {
+    metrics: displayMetrics,
+    error: metricsError,
+    retry: retryMetrics,
+  } = usePortfolioMetrics(state.constructedPortfolio, riskProfile);
+  const portfolioWeights = useMemo(
+    () =>
+      Object.fromEntries(
+        state.constructedPortfolio.map((s) => [s.symbol, s.allocation / 100]),
+      ),
+    [state.constructedPortfolio],
+  );
 
   // Actionable insight line for tax tab (derived from comparison data)
   const taxInsightLine = useMemo(() => {
@@ -266,6 +254,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
   // Handle portfolio update from Tab 1 (search bar switch or allocation edit)
   const handlePortfolioUpdate = (stocks: PortfolioAllocation[]) => {
+    // Results for other weights must not be shown as results for these
+    if (!sameAllocations(stocks, state.constructedPortfolio)) {
+      updateOptimizedPortfolio(null);
+      updateStressTestResults(null);
+    }
     updateConstructedPortfolio(stocks);
     // If user had already pressed Done, any change invalidates confirmation → Continue disabled until Done again
     setBuilderDone((prev) => (prev ? false : prev));
@@ -284,11 +277,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     ) {
       markTabComplete("builder");
     }
-  };
-
-  // Handle metrics update
-  const handleMetricsUpdate = (metrics: PortfolioMetrics | null) => {
-    setPortfolioMetrics(metrics);
   };
 
   // Handle optimization (same request payload as PortfolioOptimization for identical results)
@@ -354,29 +342,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
   // Handle stress test navigation
   const handleRunStressTest = () => {
-    const portfolio = state.optimizedPortfolio || {
-      source: "current",
-      tickers: state.constructedPortfolio.map((s) => s.symbol),
-      weights: state.constructedPortfolio.reduce(
-        (acc, s) => {
-          acc[s.symbol] = s.allocation / 100;
-          return acc;
-        },
-        {} as Record<string, number>,
-      ),
-      metrics: portfolioMetrics
-        ? {
-            expected_return: portfolioMetrics.expectedReturn,
-            risk: portfolioMetrics.risk,
-            sharpe_ratio: portfolioMetrics.sharpeRatio,
-          }
-        : {
-            expected_return: 0.1,
-            risk: 0.15,
-            sharpe_ratio: 0.5,
-          },
-    };
-
     setHiddenTab("stress-test");
     setActiveTab("stress-test" as any);
   };
@@ -441,6 +406,9 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         };
       });
 
+      if (!sameAllocations(newStocks, state.constructedPortfolio)) {
+        updateStressTestResults(null);
+      }
       updateConstructedPortfolio(newStocks);
       // Mark builder as done since we just selected a valid optimized portfolio
       setBuilderDone(true);
@@ -453,15 +421,14 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     if (
       state.taxSettings.accountType &&
       state.taxSettings.taxYear &&
-      capital > 0
+      capital > 0 &&
+      displayMetrics
     ) {
       setIsLoadingTax(true);
       const calculateTax = async () => {
         try {
-          const expectedReturn =
-            displayMetrics?.expectedReturn ??
-            portfolioMetrics?.expectedReturn ??
-            0.08;
+          // The tax example uses what the money really did per year
+          const expectedReturn = displayMetrics.compoundReturn;
           const requestBody: any = {
             accountType: state.taxSettings.accountType,
             taxYear: state.taxSettings.taxYear,
@@ -474,7 +441,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
           ) {
             requestBody.portfolioValue = capital;
           } else {
-            // AF account - estimate based on expected return
+            // AF account: an example where one year of return is sold
             const estimatedGains = capital * expectedReturn;
             requestBody.realizedGains = estimatedGains;
             requestBody.dividends = 0;
@@ -512,20 +479,16 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     state.taxSettings.accountType,
     state.taxSettings.taxYear,
     capital,
-    portfolioMetrics,
-    displayMetrics?.expectedReturn,
+    displayMetrics,
   ]);
 
   // Fetch 3-account tax comparison once (for chart and export); avoids duplicate calls from TaxComparisonChart
   useEffect(() => {
-    if (capital <= 0 || !state.taxSettings.taxYear) {
+    if (capital <= 0 || !state.taxSettings.taxYear || !displayMetrics) {
       setTaxComparisonData(null);
       return;
     }
-    const expectedRet =
-      displayMetrics?.expectedReturn ??
-      portfolioMetrics?.expectedReturn ??
-      0.08;
+    const expectedRet = displayMetrics.compoundReturn;
     const accountTypes = ["ISK", "KF", "AF"];
     const promises = accountTypes.map(async (accountType) => {
       const requestBody: any = {
@@ -547,7 +510,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       });
       if (!response.ok) return null;
       const result = await response.json();
-      const annualTax = result.annualTax || 0;
+      const annualTax = result.annualTax;
       const effectiveRate =
         accountType === "AF" && capital > 0
           ? (annualTax / capital) * 100
@@ -572,8 +535,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   }, [
     capital,
     state.taxSettings.taxYear,
-    displayMetrics?.expectedReturn,
-    portfolioMetrics?.expectedReturn,
+    displayMetrics,
   ]);
 
   // Calculate transaction costs when courtage class changes (only on tax-cost tab)
@@ -651,7 +613,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
   // Fetch tax comparison data for all account types (for export)
   const fetchTaxComparisonForExport = async () => {
-    if (!state.taxSettings.accountType || !portfolioMetrics) return null;
+    if (!state.taxSettings.accountType || !displayMetrics) return null;
 
     try {
       const accountTypes = ["ISK", "KF", "AF"];
@@ -664,9 +626,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         if (accountType === "ISK" || accountType === "KF") {
           requestBody.portfolioValue = capital;
         } else {
-          const estimatedGains =
-            capital *
-            (displayMetrics?.expectedReturn || portfolioMetrics.expectedReturn);
+          const estimatedGains = capital * displayMetrics.compoundReturn;
           requestBody.realizedGains = estimatedGains;
           requestBody.dividends = 0;
           requestBody.fundHoldings = 0;
@@ -683,11 +643,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         const result = await response.json();
         return {
           accountType,
-          annualTax: result.annualTax || 0,
-          effectiveRate: result.effectiveTaxRate || 0,
-          afterTaxReturn: result.afterTaxReturn || 0,
-          taxFreeLevel: result.taxFreeLevel || 0,
-          capitalUnderlag: result.capitalUnderlag || 0,
+          annualTax: result.annualTax,
+          effectiveRate: result.effectiveTaxRate,
+          afterTaxReturn: result.afterTaxReturn,
+          taxFreeLevel: result.taxFreeLevel,
+          capitalUnderlag: result.capitalUnderlag,
         };
       });
 
@@ -713,39 +673,15 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       ),
       allocations: state.constructedPortfolio,
     };
-    const opt = state.optimizedPortfolio;
-    const selectedForExport =
-      selectedPortfolioType === "market" &&
-      opt?.market_optimized_portfolio?.optimized_portfolio
-        ? opt.market_optimized_portfolio.optimized_portfolio
-        : selectedPortfolioType === "weights" &&
-            opt?.weights_optimized_portfolio?.optimized_portfolio
-          ? opt.weights_optimized_portfolio.optimized_portfolio
-          : opt?.current_portfolio;
-    const projectionMetricsForExport = selectedForExport
+    // Without real figures the report says that they are missing
+    const metricsForExport = displayMetrics;
+    const projectionMetricsForExport = displayMetrics
       ? {
-          weights:
-            (selectedForExport as any).weights ?? portfolioData.weights ?? {},
-          expectedReturn:
-            (selectedForExport as any).metrics?.expected_return ??
-            displayMetrics?.expectedReturn ??
-            portfolioMetrics?.expectedReturn ??
-            0.08,
-          risk:
-            (selectedForExport as any).metrics?.risk ??
-            displayMetrics?.risk ??
-            portfolioMetrics?.risk ??
-            0.15,
-        }
-      : undefined;
-    const metricsForExport = displayMetrics
-      ? {
+          weights: portfolioData.weights,
           expectedReturn: displayMetrics.expectedReturn,
           risk: displayMetrics.risk,
-          diversificationScore: displayMetrics.diversificationScore,
-          sharpeRatio: displayMetrics.sharpeRatio,
         }
-      : null;
+      : undefined;
 
     // Use already-fetched comparison when available to avoid duplicate API calls
     const taxComparison =
@@ -811,11 +747,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       metricsForExport &&
       (state.taxSettings.accountType === "ISK" ||
         state.taxSettings.accountType === "KF") &&
-      metricsForExport.expectedReturn > 0.08 &&
+      metricsForExport.compoundReturn > 0.08 &&
       capital > 300000
     ) {
       recommendations.push(
-        `Optimal Configuration: With your expected return of ${(metricsForExport.expectedReturn * 100).toFixed(1)}%, using ${state.taxSettings.accountType} is optimal. You benefit from schablonbeskattning compared to traditional capital gains taxation.`,
+        `Optimal Configuration: With a compound yearly return of ${formatPct(metricsForExport.compoundReturn)}, using ${state.taxSettings.accountType} is optimal. You benefit from schablonbeskattning compared to traditional capital gains taxation.`,
       );
     }
 
@@ -1143,7 +1079,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
             <PortfolioBuilder
               selectedStocks={state.constructedPortfolio}
               onStocksUpdate={handlePortfolioUpdate}
-              onMetricsUpdate={handleMetricsUpdate}
               onDone={() => setBuilderDone(true)}
               riskProfile={riskProfile}
               capital={capital}
@@ -1160,7 +1095,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
               <PortfolioAnalyticsPanel
                 selectedStocks={state.constructedPortfolio}
                 riskProfile={riskProfile}
-                portfolioMetrics={portfolioMetrics}
+                portfolioMetrics={displayMetrics}
               />
             </div>
           )}
@@ -1298,16 +1233,18 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   {displayMetrics && (
                     <div className="grid grid-cols-3 gap-3 pt-3 border-t border-border/50">
                       <div className="text-center p-3 bg-card rounded-lg border border-border">
-                        <div className={`text-xl font-bold tabular ${displayMetrics.expectedReturn >= 0 ? "text-gain" : "text-loss"}`}>
-                          {formatPercent(displayMetrics.expectedReturn)}
-                        </div>
+                        <YearlyReturn
+                          compound={displayMetrics.compoundReturn}
+                          average={displayMetrics.expectedReturn}
+                          className="text-xl"
+                        />
                         <div className="text-xs text-muted-foreground mt-0.5">
-                          Expected Return
+                          Yearly return (compound)
                         </div>
                       </div>
                       <div className="text-center p-3 bg-card rounded-lg border border-border">
                         <div className="text-xl font-bold tabular text-foreground">
-                          {formatPercent(displayMetrics.risk)}
+                          {formatPct(displayMetrics.risk)}
                         </div>
                         <div className="text-xs text-muted-foreground mt-0.5">
                           Risk Level
@@ -1315,7 +1252,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                       </div>
                       <div className="text-center p-3 bg-card rounded-lg border border-border">
                         <div className="text-xl font-bold tabular text-foreground">
-                          {formatPercent(displayMetrics.diversificationScore)}
+                          {displayMetrics.diversificationScore.toFixed(0)}%
                         </div>
                         <div className="text-xs text-muted-foreground mt-0.5">
                           Diversification
@@ -1410,21 +1347,16 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   return (
                     <EfficientFrontierChart
                       currentPortfolio={{
-                        risk:
-                          state.optimizedPortfolio.current_portfolio?.metrics
-                            ?.risk ||
-                          portfolioMetrics?.risk ||
-                          0.15,
+                        risk: state.optimizedPortfolio.current_portfolio.metrics
+                          .risk,
                         return:
-                          state.optimizedPortfolio.current_portfolio?.metrics
-                            ?.expected_return ||
-                          portfolioMetrics?.expectedReturn ||
-                          0.1,
+                          state.optimizedPortfolio.current_portfolio.metrics
+                            .expected_return,
                         name: "Current Portfolio",
                         type: "current",
                         sharpe_ratio:
-                          state.optimizedPortfolio.current_portfolio?.metrics
-                            ?.sharpe_ratio || portfolioMetrics?.sharpeRatio,
+                          state.optimizedPortfolio.current_portfolio.metrics
+                            .sharpe_ratio,
                       }}
                       efficientFrontier={frontierData.efficient_frontier}
                       inefficientFrontier={frontierData.inefficient_frontier}
@@ -1488,130 +1420,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     <Card className="border-border/60 shadow-sm">
                       <CardContent className="pt-4">
                         <PortfolioComparisonTable
-                          tripleOptimizationResults={{
-                            current_portfolio: {
-                              tickers:
-                                state.optimizedPortfolio.current_portfolio
-                                  .tickers ||
-                                state.constructedPortfolio.map((s) => s.symbol),
-                              weights:
-                                state.optimizedPortfolio.current_portfolio
-                                  .weights ||
-                                state.constructedPortfolio.reduce(
-                                  (acc, s) => {
-                                    acc[s.symbol] = s.allocation / 100;
-                                    return acc;
-                                  },
-                                  {} as Record<string, number>,
-                                ),
-                              metrics: {
-                                expected_return:
-                                  state.optimizedPortfolio.current_portfolio
-                                    .metrics?.expected_return ||
-                                  portfolioMetrics?.expectedReturn ||
-                                  0,
-                                risk:
-                                  state.optimizedPortfolio.current_portfolio
-                                    .metrics?.risk ||
-                                  portfolioMetrics?.risk ||
-                                  0,
-                                sharpe_ratio:
-                                  state.optimizedPortfolio.current_portfolio
-                                    .metrics?.sharpe_ratio ||
-                                  portfolioMetrics?.sharpeRatio ||
-                                  0,
-                              },
-                            },
-                            weights_optimized_portfolio: {
-                              optimized_portfolio: {
-                                tickers:
-                                  state.optimizedPortfolio
-                                    .weights_optimized_portfolio
-                                    .optimized_portfolio.tickers,
-                                weights:
-                                  state.optimizedPortfolio
-                                    .weights_optimized_portfolio
-                                    .optimized_portfolio.weights,
-                                metrics: {
-                                  expected_return:
-                                    state.optimizedPortfolio
-                                      .weights_optimized_portfolio
-                                      .optimized_portfolio.metrics
-                                      .expected_return,
-                                  risk: state.optimizedPortfolio
-                                    .weights_optimized_portfolio
-                                    .optimized_portfolio.metrics.risk,
-                                  sharpe_ratio:
-                                    state.optimizedPortfolio
-                                      .weights_optimized_portfolio
-                                      .optimized_portfolio.metrics.sharpe_ratio,
-                                },
-                              },
-                            },
-                            market_optimized_portfolio: state.optimizedPortfolio
-                              .market_optimized_portfolio
-                              ? {
-                                  optimized_portfolio: {
-                                    tickers:
-                                      state.optimizedPortfolio
-                                        .market_optimized_portfolio
-                                        .optimized_portfolio.tickers,
-                                    weights:
-                                      state.optimizedPortfolio
-                                        .market_optimized_portfolio
-                                        .optimized_portfolio.weights,
-                                    metrics: {
-                                      expected_return:
-                                        state.optimizedPortfolio
-                                          .market_optimized_portfolio
-                                          .optimized_portfolio.metrics
-                                          .expected_return,
-                                      risk: state.optimizedPortfolio
-                                        .market_optimized_portfolio
-                                        .optimized_portfolio.metrics.risk,
-                                      sharpe_ratio:
-                                        state.optimizedPortfolio
-                                          .market_optimized_portfolio
-                                          .optimized_portfolio.metrics
-                                          .sharpe_ratio,
-                                    },
-                                  },
-                                }
-                              : null,
-                            comparison: {
-                              weights_vs_current: state.optimizedPortfolio
-                                .comparison?.weights_vs_current || {
-                                return_difference:
-                                  (state.optimizedPortfolio
-                                    .weights_optimized_portfolio
-                                    .optimized_portfolio.metrics
-                                    .expected_return || 0) -
-                                  (state.optimizedPortfolio.current_portfolio
-                                    .metrics?.expected_return || 0),
-                                risk_difference:
-                                  (state.optimizedPortfolio
-                                    .weights_optimized_portfolio
-                                    .optimized_portfolio.metrics.risk || 0) -
-                                  (state.optimizedPortfolio.current_portfolio
-                                    .metrics?.risk || 0),
-                                sharpe_difference:
-                                  (state.optimizedPortfolio
-                                    .weights_optimized_portfolio
-                                    .optimized_portfolio.metrics.sharpe_ratio ||
-                                    0) -
-                                  (state.optimizedPortfolio.current_portfolio
-                                    .metrics?.sharpe_ratio || 0),
-                              },
-                              market_vs_current:
-                                state.optimizedPortfolio.comparison
-                                  ?.market_vs_current,
-                              best_sharpe:
-                                state.optimizedPortfolio.comparison
-                                  ?.best_sharpe,
-                            },
-                            optimization_metadata:
-                              state.optimizedPortfolio.optimization_metadata,
-                          }}
+                          tripleOptimizationResults={state.optimizedPortfolio}
                           selectedPortfolio={selectedPortfolioType}
                           onPortfolioSelect={handlePortfolioSelect}
                           showSelectionButtons={true}
@@ -1711,6 +1520,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     <div className="animate-in fade-in slide-in-from-bottom-2 duration-500 delay-300">
                       <MonteCarloCard
                         monteCarloData={triple.comparison.monte_carlo}
+                        capital={capital}
                         selectedPortfolio={selectedPortfolio}
                         isTriple={isTriple}
                       />
@@ -1731,18 +1541,20 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="p-4 rounded-lg bg-gain/10 border border-gain/30">
-                      <div className="text-sm text-gain/80">
-                        Expected Return
+                    <div className="p-4 rounded-lg bg-muted/50 border border-border">
+                      <div className="text-sm text-muted-foreground">
+                        Yearly return (compound)
                       </div>
-                      <div className="text-2xl font-bold text-gain">
-                        {formatPercent(displayMetrics.expectedReturn)}
-                      </div>
+                      <YearlyReturn
+                        compound={displayMetrics.compoundReturn}
+                        average={displayMetrics.expectedReturn}
+                        className="text-2xl"
+                      />
                     </div>
                     <div className="p-4 rounded-lg bg-warning/10 border border-warning/30">
                       <div className="text-sm text-warning/80">Risk</div>
                       <div className="text-2xl font-bold text-warning">
-                        {formatPercent(displayMetrics.risk)}
+                        {formatPct(displayMetrics.risk)}
                       </div>
                     </div>
                   </div>
@@ -1799,12 +1611,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     <AlertDescription className="text-gain">
                       Stress test completed. Resilience Score:{" "}
                       <strong>
-                        {formatNumber(
-                          state.stressTestResults.resilience_score,
-                          {
-                            maxDecimals: 0,
-                          },
-                        ) || "N/A"}
+                        {formatRatio(state.stressTestResults.resilience_score, 0)}
                       </strong>
                     </AlertDescription>
                   </Alert>
@@ -1854,19 +1661,24 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 metrics: displayMetrics
                   ? {
                       expected_return: displayMetrics.expectedReturn,
+                      compound_return: displayMetrics.compoundReturn,
                       risk: displayMetrics.risk,
                       sharpe_ratio: displayMetrics.sharpeRatio,
                     }
-                  : {
-                      expected_return: 0.1,
-                      risk: 0.15,
-                      sharpe_ratio: 0.5,
-                    },
+                  : null,
               }}
               capital={capital}
               riskProfile={riskProfile}
             />
           </TabsContent>
+        )}
+
+        {metricsError && activeTab !== "builder" && (
+          <ErrorWithRetry
+            testId="metrics-error"
+            message={`${metricsError} Return, risk, tax and projection are not shown until the portfolio has real figures.`}
+            onRetry={retryMetrics}
+          />
         )}
 
         {/* Tab 4: Tax, Cost & Summary */}
@@ -2071,13 +1883,12 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 </div>
 
                 {/* Comparison chart (hero) */}
-                {state.taxSettings.accountType && portfolioMetrics && (
+                {state.taxSettings.accountType && displayMetrics && (
                   <TaxComparisonChart
                     capital={capital}
                     taxYear={state.taxSettings.taxYear}
                     expectedReturn={
-                      displayMetrics?.expectedReturn ||
-                      portfolioMetrics.expectedReturn
+                      displayMetrics.compoundReturn
                     }
                     selectedAccountType={state.taxSettings.accountType}
                     comparisonData={taxComparisonData}
@@ -2090,7 +1901,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   <TaxSummaryCard
                     taxCalculation={taxCalculation}
                     isLoading={isLoadingTax}
-                    portfolioMetrics={portfolioMetrics}
+                    portfolioMetrics={displayMetrics}
                     capital={capital}
                     noCard
                     compact
@@ -2105,7 +1916,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 )}
 
                 {/* Optional: compare tax by capital and year (same card) */}
-                {state.taxSettings.accountType && portfolioMetrics && (
+                {state.taxSettings.accountType && displayMetrics && (
                   <div className="border-t pt-4 space-y-2">
                     <Collapsible className="rounded-lg border border-border bg-muted/30">
                       <CollapsibleTrigger asChild>
@@ -2125,8 +1936,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                           initialCapital={capital}
                           initialTaxYear={state.taxSettings.taxYear}
                           expectedReturn={
-                            displayMetrics?.expectedReturn ||
-                            portfolioMetrics.expectedReturn
+                            displayMetrics.compoundReturn
                           }
                         />
                       </CollapsibleContent>
@@ -2186,62 +1996,21 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
           {/* 5-Year Projection with animation */}
           <div className="animate-in fade-in slide-in-from-right-2 duration-500 delay-400">
-            {(() => {
-              const opt = state.optimizedPortfolio;
-              const currentWeights =
-                state.constructedPortfolio.length > 0
-                  ? state.constructedPortfolio.reduce(
-                      (acc, s) => {
-                        acc[s.symbol] = s.allocation / 100;
-                        return acc;
-                      },
-                      {} as Record<string, number>,
-                    )
-                  : {};
-              const currentReturn = portfolioMetrics?.expectedReturn ?? 0.08;
-              const currentRisk = portfolioMetrics?.risk ?? 0.15;
-
-              let projectionWeights = currentWeights;
-              let projectionExpectedReturn = currentReturn;
-              let projectionRisk = currentRisk;
-
-              if (
-                selectedPortfolioType === "weights" &&
-                opt?.weights_optimized_portfolio?.optimized_portfolio
-              ) {
-                const wo = opt.weights_optimized_portfolio.optimized_portfolio;
-                projectionWeights = wo.weights ?? currentWeights;
-                projectionExpectedReturn =
-                  wo.metrics?.expected_return ?? currentReturn;
-                projectionRisk = wo.metrics?.risk ?? currentRisk;
-              } else if (
-                selectedPortfolioType === "market" &&
-                opt?.market_optimized_portfolio?.optimized_portfolio
-              ) {
-                const mo = opt.market_optimized_portfolio.optimized_portfolio;
-                projectionWeights = mo.weights ?? currentWeights;
-                projectionExpectedReturn =
-                  mo.metrics?.expected_return ?? currentReturn;
-                projectionRisk = mo.metrics?.risk ?? currentRisk;
-              }
-              // selectedPortfolioType === 'current' or no optimized data: use currentWeights, currentReturn, currentRisk (already set)
-
-              return (
-                <FiveYearProjectionChart
-                  weights={projectionWeights}
-                  capital={capital}
-                  accountType={state.taxSettings.accountType}
-                  taxYear={state.taxSettings.taxYear}
-                  courtageClass={state.taxSettings.courtagClass}
-                  expectedReturn={projectionExpectedReturn}
-                  risk={projectionRisk}
-                  rebalancingFrequency="quarterly"
-                  onProjectionChange={(projection, settings) => {
-                    exportProjectionRef.current = { projection, settings };
-                  }}
-                />
-              );
-            })()}
+            {displayMetrics && (
+              <FiveYearProjectionChart
+                weights={portfolioWeights}
+                capital={capital}
+                accountType={state.taxSettings.accountType}
+                taxYear={state.taxSettings.taxYear}
+                courtageClass={state.taxSettings.courtagClass}
+                expectedReturn={displayMetrics.expectedReturn}
+                risk={displayMetrics.risk}
+                rebalancingFrequency="quarterly"
+                onProjectionChange={(projection, settings) => {
+                  exportProjectionRef.current = { projection, settings };
+                }}
+              />
+            )}
           </div>
 
           {/* Portfolio name and export with animation */}

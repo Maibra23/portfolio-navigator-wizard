@@ -1,4 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
+import type { PortfolioMetrics } from "@/lib/portfolioMetrics";
+
+export type { PortfolioMetrics };
 
 export type RiskProfile =
   | "very-conservative"
@@ -15,13 +18,6 @@ export interface PortfolioAllocation {
   assetType?: "stock" | "bond" | "etf";
 }
 
-export interface PortfolioMetrics {
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  sharpeRatio: number;
-}
-
 export interface SelectedPortfolioData {
   source: "current" | "weights" | "market";
   tickers: string[];
@@ -29,7 +25,7 @@ export interface SelectedPortfolioData {
   metrics: {
     expected_return: number;
     risk: number;
-    sharpe_ratio: number;
+    sharpe_ratio: number | null;
   };
 }
 
@@ -48,7 +44,8 @@ export interface WizardFlowState {
   finalizeOpenToTab: "tax-cost" | null;
 }
 
-const STORAGE_KEY = "wizard_flow_state";
+// v2: state saved by the first version could hold invented figures and is not restored
+const STORAGE_KEY = "wizard_flow_state_v2";
 
 const initialWizardData: WizardData = {
   riskProfile: null,

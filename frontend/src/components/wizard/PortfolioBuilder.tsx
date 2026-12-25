@@ -30,6 +30,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
+import { formatPct, formatRatio } from "@/lib/format";
+import {
+  fetchPortfolioMetrics,
+  type Allocation as PortfolioAllocation,
+  type PortfolioMetrics,
+} from "@/lib/portfolioMetrics";
 
 /** Compare two portfolio snapshots (tickers + allocations). Order-independent; allocation tolerance 0.01. */
 function portfolioSnapshotEquals(
@@ -51,20 +58,7 @@ function portfolioSnapshotEquals(
   return true;
 }
 
-export interface PortfolioAllocation {
-  symbol: string;
-  allocation: number;
-  name?: string;
-  sector?: string;
-  assetType?: "stock" | "bond" | "etf";
-}
-
-export interface PortfolioMetrics {
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  sharpeRatio: number;
-}
+export type { Allocation as PortfolioAllocation, PortfolioMetrics } from "@/lib/portfolioMetrics";
 
 interface StockResult {
   symbol: string;
@@ -121,6 +115,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
   const [portfolioMetrics, setPortfolioMetrics] =
     useState<PortfolioMetrics | null>(null);
   const [isLoadingMetrics, setIsLoadingMetrics] = useState(false);
+  const [metricsError, setMetricsError] = useState<string | null>(null);
   const [tickerUniverse, setTickerUniverse] = useState<{
     count: number;
     regionLabels: string[];
@@ -351,43 +346,20 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
       }
 
       setIsLoadingMetrics(true);
+      setMetricsError(null);
       try {
-        const response = await fetch("/api/v1/portfolio/calculate-metrics", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            allocations,
-            riskProfile,
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(
-            `Failed to calculate metrics: ${response.statusText}`,
-          );
-        }
-
-        const data = await response.json();
-        const metrics: PortfolioMetrics = {
-          expectedReturn: data.expectedReturn || 0,
-          risk: data.risk || 0,
-          diversificationScore: data.diversificationScore || 0,
-          sharpeRatio: data.sharpeRatio || 0,
-        };
-
+        const { metrics } = await fetchPortfolioMetrics(allocations, riskProfile);
         setPortfolioMetrics(metrics);
-        if (onMetricsUpdate) {
-          onMetricsUpdate(metrics);
-        }
+        onMetricsUpdate?.(metrics);
       } catch (err) {
         console.error("Error calculating metrics:", err);
-        toast.error("Could not calculate portfolio metrics. Please try again.");
+        setMetricsError(
+          err instanceof Error
+            ? err.message
+            : "The portfolio figures could not be calculated.",
+        );
         setPortfolioMetrics(null);
-        if (onMetricsUpdate) {
-          onMetricsUpdate(null);
-        }
+        onMetricsUpdate?.(null);
       } finally {
         setIsLoadingMetrics(false);
       }
@@ -798,6 +770,13 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
         </CardContent>
       </Card>
 
+      {showMetricsAfterDone && metricsError && (
+        <ErrorWithRetry
+          message={metricsError}
+          onRetry={() => calculateMetrics(selectedStocks)}
+        />
+      )}
+
       {/* Performance Metrics Card - Shows after Done */}
       {showMetricsAfterDone && portfolioMetrics && (
         <Card className="border-border/60 shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -821,15 +800,18 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
               <div className="grid grid-cols-4 gap-3">
                 <div className="text-center p-3 rounded-lg bg-card border border-border">
                   <div className="text-lg font-bold tabular text-foreground">
-                    {(portfolioMetrics.expectedReturn * 100).toFixed(1)}%
+                    {formatPct(portfolioMetrics.compoundReturn)}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    Expected Return
+                    Yearly return (compound)
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Average {formatPct(portfolioMetrics.expectedReturn)}
                   </div>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-card border border-border">
                   <div className="text-lg font-bold text-muted-foreground">
-                    {(portfolioMetrics.risk * 100).toFixed(1)}%
+                    {formatPct(portfolioMetrics.risk)}
                   </div>
                   <div className="text-xs text-muted-foreground">Risk</div>
                 </div>
@@ -843,7 +825,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
                 </div>
                 <div className="text-center p-3 rounded-lg bg-card border border-border">
                   <div className="text-lg font-bold tabular text-foreground">
-                    {portfolioMetrics.sharpeRatio.toFixed(2)}
+                    {formatRatio(portfolioMetrics.sharpeRatio)}
                   </div>
                   <div className="text-xs text-muted-foreground">Sharpe Ratio</div>
                 </div>

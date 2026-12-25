@@ -15,14 +15,10 @@ export const PortfolioAnalyticsPanel: React.FC<PortfolioAnalyticsPanelProps> = (
   riskProfile,
   portfolioMetrics
 }) => {
-  const mockRecommendations = [{
-    name: 'Current Portfolio',
-    description: 'Your selected portfolio',
-    allocations: selectedStocks,
-    expectedReturn: portfolioMetrics?.expectedReturn || 0.10,
-    risk: portfolioMetrics?.risk || 0.15,
-    diversificationScore: portfolioMetrics?.diversificationScore || 75
-  }];
+  // Without real figures the charts still show the holdings, but no diversification score
+  const portfolio = portfolioMetrics
+    ? [{ name: 'Current Portfolio', description: '', allocations: selectedStocks, ...portfolioMetrics }]
+    : [];
 
   if (selectedStocks.length < 3) {
     return (
@@ -51,7 +47,7 @@ export const PortfolioAnalyticsPanel: React.FC<PortfolioAnalyticsPanelProps> = (
         <div className="min-h-96 mt-4">
           <Portfolio3PartVisualization
             selectedStocks={selectedStocks}
-            allRecommendations={mockRecommendations}
+            allRecommendations={portfolio}
             selectedPortfolioIndex={0}
             riskProfile={riskProfile}
             compactMode={true}

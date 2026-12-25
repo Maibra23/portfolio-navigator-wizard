@@ -9,7 +9,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, Shield, PieChart } from "lucide-react";
+import { toneText } from "@/components/app/tones";
+import { formatPct } from "@/lib/format";
+import { returnTone } from "@/lib/portfolioMetrics";
 
 interface AssetStats {
   ticker: string;
@@ -26,7 +28,6 @@ interface TwoAssetPortfolio {
   weights: [number, number];
   return: number;
   risk: number;
-  sharpe_ratio: number; // Keep for compatibility but will be set to 0
 }
 
 interface TwoAssetAnalysis {
@@ -51,41 +52,13 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
 }) => {
   // Create portfolio comparison data
   const portfolioData = [
-    {
-      name: "A",
-      weights: [100, 0],
-      return: analysis.portfolios[0]?.return || 0,
-      risk: analysis.portfolios[0]?.risk || 0,
+    ...analysis.portfolios.map((portfolio, index) => ({
+      name: String.fromCharCode(65 + index),
+      weights: portfolio.weights.map((w) => Math.round(w * 100)),
+      return: portfolio.return,
+      risk: portfolio.risk,
       type: "static",
-    },
-    {
-      name: "B",
-      weights: [75, 25],
-      return: analysis.portfolios[1]?.return || 0,
-      risk: analysis.portfolios[1]?.risk || 0,
-      type: "static",
-    },
-    {
-      name: "C",
-      weights: [50, 50],
-      return: analysis.portfolios[2]?.return || 0,
-      risk: analysis.portfolios[2]?.risk || 0,
-      type: "static",
-    },
-    {
-      name: "D",
-      weights: [25, 75],
-      return: analysis.portfolios[3]?.return || 0,
-      risk: analysis.portfolios[3]?.risk || 0,
-      type: "static",
-    },
-    {
-      name: "E",
-      weights: [0, 100],
-      return: analysis.portfolios[4]?.return || 0,
-      risk: analysis.portfolios[4]?.risk || 0,
-      type: "static",
-    },
+    })),
     {
       name: "Custom Portfolio",
       weights: [nvdaWeight, 100 - nvdaWeight],
@@ -94,6 +67,11 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
       type: "custom",
     },
   ];
+
+  const first = analysis.portfolios[0];
+  const second = analysis.portfolios[analysis.portfolios.length - 1];
+  const lowestSingle = Math.min(first.risk, second.risk);
+  const lowestMix = Math.min(...analysis.portfolios.slice(1, -1).map((p) => p.risk));
 
   return (
     <Card>
@@ -111,7 +89,7 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
               <TableHead>Portfolio</TableHead>
               <TableHead>{analysis.ticker1} Weight</TableHead>
               <TableHead>{analysis.ticker2} Weight</TableHead>
-              <TableHead>Expected Return</TableHead>
+              <TableHead>Average yearly return</TableHead>
               <TableHead>Risk (Volatility)</TableHead>
             </TableRow>
           </TableHeader>
@@ -137,8 +115,8 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
                 </TableCell>
                 <TableCell>{portfolio.weights[0]}%</TableCell>
                 <TableCell>{portfolio.weights[1]}%</TableCell>
-                <TableCell className="text-gain font-medium">
-                  {(portfolio.return * 100).toFixed(1)}%
+                <TableCell className={`font-medium ${toneText[returnTone(portfolio.return)]}`}>
+                  {formatPct(portfolio.return)}
                 </TableCell>
                 <TableCell className="tabular text-foreground font-medium">
                   {(portfolio.risk * 100).toFixed(1)}%
@@ -154,21 +132,22 @@ export const TwoAssetChart: React.FC<TwoAssetChartProps> = ({
               <strong className="text-foreground">
                 Diversification Benefit:
               </strong>{" "}
-              Combining {analysis.ticker1} and {analysis.ticker2} reduces
-              overall portfolio risk.
+              {lowestMix < lowestSingle
+                ? `A mix of ${analysis.ticker1} and ${analysis.ticker2} has had lower risk (${formatPct(lowestMix)}) than either share alone (at least ${formatPct(lowestSingle)}).`
+                : `No mix in the table has had lower risk than the calmer share alone (${formatPct(lowestSingle)}).`}
             </div>
             <div>
               <strong className="text-foreground">
                 Risk-Return Trade-off:
               </strong>{" "}
-              Higher {analysis.ticker1} allocation increases both potential
-              return and risk.
+              More {analysis.ticker1} instead of {analysis.ticker2} has meant{" "}
+              {first.return >= second.return ? "a higher" : "a lower"} average
+              return and {first.risk >= second.risk ? "higher" : "lower"} risk.
             </div>
             <div>
-              <strong className="text-foreground">Correlation:</strong> These
-              stocks have a correlation of{" "}
-              {(analysis.correlation * 100).toFixed(0)}%, providing
-              diversification benefits.
+              <strong className="text-foreground">Correlation:</strong> The two
+              shares have a correlation of {analysis.correlation.toFixed(2)}. At
+              1 they move in step, at 0 they move independently.
             </div>
           </div>
         </div>

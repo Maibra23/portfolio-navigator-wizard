@@ -12,7 +12,7 @@ const base: WizardData = {
     { symbol: "GOOGL", allocation: 50 },
   ],
   portfolioMetrics: {
-    expectedReturn: 0.08,
+    expectedReturn: 0.08, compoundReturn: 0.07,
     risk: 0.12,
     diversificationScore: 75,
     sharpeRatio: 0.6,

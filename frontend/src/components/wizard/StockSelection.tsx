@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { formatSEK } from "@/lib/format";
+import { formatPct, formatSEK } from "@/lib/format";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
@@ -67,6 +67,20 @@ import { StickyNav } from "@/components/ui/sticky-nav";
 import { StatCard } from "@/components/app/StatCard";
 import { Expandable } from "@/components/app/Expandable";
 
+import {
+  fetchPortfolioMetrics,
+  readRecommendations,
+  returnTone,
+  sameAllocations,
+  type Allocation as PortfolioAllocation,
+  type PortfolioMetrics,
+  type PortfolioRecommendation,
+} from "@/lib/portfolioMetrics";
+import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
+import { toneText } from "@/components/app/tones";
+import { YearlyReturn } from "@/components/app/YearlyReturn";
+import { PortfolioPerformance } from "./PortfolioPerformance";
+
 interface StockSelectionProps {
   onNext: () => void;
   onPrev: () => void;
@@ -94,32 +108,6 @@ interface StockResult {
   };
 }
 
-interface PortfolioAllocation {
-  symbol: string;
-  allocation: number;
-  name?: string;
-  assetType?: "stock" | "bond" | "etf";
-}
-
-interface PortfolioRecommendation {
-  name: string;
-  description: string;
-  allocations: PortfolioAllocation[];
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  strategy?: string;
-  rank?: number;
-  score?: number;
-}
-
-interface PortfolioMetrics {
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  sharpeRatio: number; // Keep for compatibility but will be set to 0
-}
-
 // NEW: Portfolio Validation Interface
 interface PortfolioValidation {
   isValid: boolean;
@@ -129,20 +117,6 @@ interface PortfolioValidation {
   canProceed: boolean;
   optimalityScore?: number;
   ranking?: number;
-}
-
-// NEW: Dynamic Portfolio State Interface
-interface DynamicPortfolioState {
-  selectedStocks: PortfolioAllocation[];
-  portfolioMetrics: PortfolioMetrics | null;
-  portfolioValidation: PortfolioValidation;
-  showWeightEditor: boolean;
-  hasSelectedPortfolio: boolean;
-  selectedPortfolioIndex: number | null;
-  originalRecommendation: PortfolioRecommendation | null;
-  isLoadingMetrics: boolean;
-  error: string | null;
-  successMessage: string | null;
 }
 
 interface SectorRecommendation {
@@ -158,7 +132,10 @@ interface SectorRecommendation {
 
 interface AssetStats {
   ticker: string;
+  /** Average yearly return */
   annualized_return: number;
+  /** Compound yearly return */
+  compound_return: number;
   annualized_volatility: number;
   price_history: number[];
   last_price: number;
@@ -174,7 +151,6 @@ interface TwoAssetPortfolio {
   weights: [number, number];
   return: number;
   risk: number;
-  sharpe_ratio: number; // Keep for compatibility but will be set to 0
 }
 
 interface TwoAssetAnalysis {
@@ -222,6 +198,7 @@ export const StockSelection = ({
     PortfolioRecommendation[]
   >([]);
   const [isLoadingStrategy, setIsLoadingStrategy] = useState(false);
+  const [strategyError, setStrategyError] = useState<string | null>(null);
   const [selectedStrategy, setSelectedStrategy] =
     useState<string>("diversification");
 
@@ -319,6 +296,11 @@ export const StockSelection = ({
   >([]);
   const [isLoadingRecommendations, setIsLoadingRecommendations] =
     useState(false);
+  const [recommendationsError, setRecommendationsError] = useState<
+    string | null
+  >(null);
+  const [recommendationsAttempt, setRecommendationsAttempt] = useState(0);
+  const [metricsError, setMetricsError] = useState<string | null>(null);
 
   // NEW: Weight editor state
   const [showWeightEditor, setShowWeightEditor] = useState(false);
@@ -326,8 +308,7 @@ export const StockSelection = ({
   const [isValidAllocation, setIsValidAllocation] = useState(true);
 
   // FIX #1: AbortController for cancelling pending metrics requests
-  const [metricsAbortController, setMetricsAbortController] =
-    useState<AbortController | null>(null);
+  const metricsAbortRef = useRef<AbortController | null>(null);
 
   // Ticker warming function
   const warmTickers = useCallback(async (tickers: string[]) => {
@@ -359,213 +340,6 @@ export const StockSelection = ({
 
   // Debounced ticker warming ref
   const warmTickersTimeoutRef = useRef<number | null>(null);
-
-  // Generate recommendations based on risk profile with updated names and descriptions
-  const generateRecommendations = (): PortfolioRecommendation[] => {
-    // Define portfolio templates for each risk category with improved names and descriptions
-    const portfolioTemplates = {
-      "very-conservative": {
-        name: "Capital Preservation Portfolio",
-        description:
-          "Defensive strategy focused on stable dividend stocks and capital preservation. Ideal for investors who prioritize safety over growth.",
-        allocations: [
-          {
-            symbol: "JNJ",
-            allocation: 40,
-            name: "Johnson & Johnson",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "PG",
-            allocation: 30,
-            name: "Procter & Gamble",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "KO",
-            allocation: 20,
-            name: "Coca-Cola",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "VZ",
-            allocation: 10,
-            name: "Verizon",
-            assetType: "stock" as const,
-          },
-        ],
-        expectedReturn: 0.06,
-        risk: 0.08,
-        diversificationScore: 90,
-      },
-      conservative: {
-        name: "Income & Stability Portfolio",
-        description:
-          "Balanced approach combining steady income generation with moderate growth potential. Suitable for conservative investors seeking reliable returns.",
-        allocations: [
-          {
-            symbol: "JNJ",
-            allocation: 35,
-            name: "Johnson & Johnson",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "PG",
-            allocation: 30,
-            name: "Procter & Gamble",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "KO",
-            allocation: 25,
-            name: "Coca-Cola",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "VZ",
-            allocation: 10,
-            name: "Verizon",
-            assetType: "stock" as const,
-          },
-        ],
-        expectedReturn: 0.08,
-        risk: 0.12,
-        diversificationScore: 85,
-      },
-      moderate: {
-        name: "Balanced Growth Portfolio",
-        description:
-          "Diversified mix of growth and value stocks offering balanced risk-return profile. Perfect for investors comfortable with moderate market volatility.",
-        allocations: [
-          {
-            symbol: "AAPL",
-            allocation: 30,
-            name: "Apple Inc.",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "MSFT",
-            allocation: 25,
-            name: "Microsoft",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "GOOGL",
-            allocation: 25,
-            name: "Alphabet Inc.",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "AMZN",
-            allocation: 20,
-            name: "Amazon.com",
-            assetType: "stock" as const,
-          },
-        ],
-        expectedReturn: 0.12,
-        risk: 0.18,
-        diversificationScore: 78,
-      },
-      aggressive: {
-        name: "Growth Momentum Portfolio",
-        description:
-          "High-growth strategy targeting companies with strong momentum and innovation potential. Designed for investors seeking above-market returns.",
-        allocations: [
-          {
-            symbol: "NVDA",
-            allocation: 35,
-            name: "NVIDIA",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "TSLA",
-            allocation: 30,
-            name: "Tesla Inc.",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "AMD",
-            allocation: 20,
-            name: "Advanced Micro Devices",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "META",
-            allocation: 15,
-            name: "Meta Platforms",
-            assetType: "stock" as const,
-          },
-        ],
-        expectedReturn: 0.18,
-        risk: 0.28,
-        diversificationScore: 65,
-      },
-      "very-aggressive": {
-        name: "Maximum Growth Portfolio",
-        description:
-          "High-conviction growth strategy focusing on disruptive technologies and emerging trends. For investors with high risk tolerance seeking maximum growth potential.",
-        allocations: [
-          {
-            symbol: "NVDA",
-            allocation: 40,
-            name: "NVIDIA",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "TSLA",
-            allocation: 35,
-            name: "Tesla Inc.",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "AMD",
-            allocation: 15,
-            name: "Advanced Micro Devices",
-            assetType: "stock" as const,
-          },
-          {
-            symbol: "META",
-            allocation: 10,
-            name: "Meta Platforms",
-            assetType: "stock" as const,
-          },
-        ],
-        expectedReturn: 0.25,
-        risk: 0.35,
-        diversificationScore: 55,
-      },
-    };
-
-    // Define the order of recommendations based on risk profile
-    const recommendationOrder = {
-      "very-conservative": ["very-conservative", "conservative", "moderate"],
-      conservative: ["conservative", "moderate", "very-conservative"],
-      moderate: ["moderate", "aggressive", "conservative"],
-      aggressive: ["aggressive", "moderate", "very-aggressive"],
-      "very-aggressive": ["very-aggressive", "aggressive", "moderate"],
-    };
-
-    const order = recommendationOrder[
-      riskProfile as keyof typeof recommendationOrder
-    ] || ["moderate", "conservative", "aggressive"];
-
-    // Generate recommendations in the correct order
-    return order.map((profileType, index) => {
-      const template =
-        portfolioTemplates[profileType as keyof typeof portfolioTemplates];
-      return {
-        ...template,
-        name:
-          template.name +
-          (index === 0 ? " (Top Pick)" : ` (Option ${index + 1})`),
-        expectedReturn: template.expectedReturn,
-        risk: template.risk,
-        diversificationScore: template.diversificationScore,
-      };
-    });
-  };
-
-  const recommendations = generateRecommendations();
 
   // Track last loaded risk profile and recommendations to prevent unnecessary refetches
   const lastLoadedRiskProfileRef = useRef<string | null>(null);
@@ -641,93 +415,40 @@ export const StockSelection = ({
       return;
     }
 
+    // A slow answer for an earlier risk profile must not replace the current one
+    let isCurrent = true;
     const loadDynamicRecommendations = async () => {
       setIsLoadingRecommendations(true);
+      setRecommendationsError(null);
+      // The portfolios of another risk profile are never shown in their place
+      setDynamicRecommendations([]);
+      loadedRecommendationsRef.current = [];
       try {
-        console.log(
-          "Loading dynamic recommendations for risk profile:",
-          riskProfile,
+        const loaded = await readRecommendations(
+          await fetch(`/api/v1/portfolio/recommendations/${riskProfile}`),
         );
-        const response = await fetch(
-          `/api/v1/portfolio/recommendations/${riskProfile}`,
-        );
-
-        if (response.ok) {
-          const data = await response.json();
-          console.log("Dynamic recommendations received:", data);
-
-          // Transform backend data to frontend format
-          const transformedRecommendations = data.map(
-            (
-              rec: {
-                name?: string;
-                description?: string;
-                portfolio?: PortfolioAllocation[];
-                expectedReturn?: number;
-                risk?: number;
-                diversificationScore?: number;
-              },
-              index: number,
-            ) => ({
-              name: rec.name || `Portfolio ${index + 1}`,
-              description:
-                rec.description ||
-                "Diversified portfolio based on your risk profile",
-              allocations: (rec.portfolio || []).map((a) => ({
-                ...a,
-                allocation: Math.round((a.allocation || 0) * 100) / 100,
-              })),
-              expectedReturn: rec.expectedReturn || 0.1,
-              risk: rec.risk || 0.15,
-              diversificationScore: rec.diversificationScore || 75,
-            }),
-          );
-
-          setDynamicRecommendations(transformedRecommendations);
-          loadedRecommendationsRef.current = transformedRecommendations;
-          lastLoadedRiskProfileRef.current = riskProfile;
-
-          // Warm all tickers from all 3 recommendations
-          const allTickers = new Set<string>();
-          transformedRecommendations.forEach((rec: PortfolioRecommendation) => {
-            rec.allocations?.forEach((alloc: PortfolioAllocation) => {
-              if (alloc.symbol) allTickers.add(alloc.symbol);
-            });
-          });
-          warmTickers(Array.from(allTickers));
-        } else {
-          console.warn(
-            "Failed to load dynamic recommendations, preserving existing ones if available",
-          );
-          // Don't clear existing recommendations on error - preserve what we have
-          if (loadedRecommendationsRef.current.length === 0) {
-            // Only clear if we never had any recommendations
-            setDynamicRecommendations([]);
-            loadedRecommendationsRef.current = [];
-          } else {
-            // Restore previously loaded recommendations
-            setDynamicRecommendations(loadedRecommendationsRef.current);
-          }
-        }
+        if (!isCurrent) return;
+        setDynamicRecommendations(loaded);
+        loadedRecommendationsRef.current = loaded;
+        lastLoadedRiskProfileRef.current = riskProfile;
+        warmTickers(loaded.flatMap((rec) => rec.allocations.map((a) => a.symbol)));
       } catch (error) {
-        console.error("Error loading dynamic recommendations:", error);
-        toast.error("Could not load recommendations. Please try again.");
-        // Don't clear existing recommendations on error - preserve what we have
-        if (loadedRecommendationsRef.current.length === 0) {
-          // Only clear if we never had any recommendations
-          setDynamicRecommendations([]);
-          loadedRecommendationsRef.current = [];
-        } else {
-          // Restore previously loaded recommendations
-          setDynamicRecommendations(loadedRecommendationsRef.current);
-        }
+        if (!isCurrent) return;
+        console.error("Error loading recommendations:", error);
+        setRecommendationsError(
+          error instanceof Error ? error.message : "The portfolios could not be loaded.",
+        );
       } finally {
-        setIsLoadingRecommendations(false);
+        if (isCurrent) setIsLoadingRecommendations(false);
       }
     };
 
     loadDynamicRecommendations();
-  }, [riskProfile]);
+    return () => {
+      isCurrent = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [riskProfile, recommendationsAttempt]);
 
   // Track customizations to preserve them when navigating back
   useEffect(() => {
@@ -1274,7 +995,6 @@ export const StockSelection = ({
             weights: [asset1Allocation, asset2Allocation],
             return: portfolioReturn,
             risk: portfolioRisk,
-            sharpe_ratio: 0, // Removed Sharpe ratio calculation
           });
         } else {
           const errorText = await response.text();
@@ -1361,7 +1081,6 @@ export const StockSelection = ({
         weights: [asset1Allocation, asset2Allocation],
         return: portfolioReturn,
         risk: portfolioRisk,
-        sharpe_ratio: 0, // Removed Sharpe ratio calculation
       });
     }
   }, [nvdaWeight, twoAssetAnalysis]);
@@ -1465,52 +1184,48 @@ export const StockSelection = ({
     }
   }, [portfolioMetrics, onMetricsUpdate]);
 
-  // Calculate portfolio metrics based on SELECTED portfolio, not individual stocks
+  // Real figures for exactly these weights, or an error. Never an estimate.
+  const loadMetrics = useCallback(
+    async (allocations: PortfolioAllocation[]) => {
+      metricsAbortRef.current?.abort();
+      const controller = new AbortController();
+      metricsAbortRef.current = controller;
+      setIsLoadingMetrics(true);
+      setMetricsError(null);
+      try {
+        const answer = await fetchPortfolioMetrics(
+          allocations,
+          riskProfile,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setPortfolioMetrics(answer.metrics);
+        setPortfolioValidation({
+          ...answer.validation,
+          totalAllocation: answer.totalAllocation,
+          stockCount: answer.stockCount,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error("Metrics calculation failed:", error);
+        setMetricsError(
+          error instanceof Error
+            ? error.message
+            : "The portfolio figures could not be calculated.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingMetrics(false);
+      }
+    },
+    [riskProfile],
+  );
+
+  // The figures always belong to the weights on the page
   useEffect(() => {
-    if (selectedPortfolioIndex !== null && originalRecommendation) {
-      // Use the selected portfolio's actual metrics, not calculated from individual stocks
-      setPortfolioMetrics({
-        expectedReturn: originalRecommendation.expectedReturn,
-        risk: originalRecommendation.risk,
-        diversificationScore: originalRecommendation.diversificationScore,
-        sharpeRatio: 0, // Always 0 as requested
-      });
-    } else if (selectedStocks.length > 0) {
-      // Fallback for custom portfolios (not from recommendations)
-      const totalAllocation = selectedStocks.reduce(
-        (sum, stock) => sum + stock.allocation,
-        0,
-      );
-      const avgReturn = selectedStocks.reduce(
-        (sum, stock) => sum + (stock.allocation / 100) * 0.12,
-        0,
-      );
-      const avgRisk = selectedStocks.reduce(
-        (sum, stock) => sum + (stock.allocation / 100) * 0.2,
-        0,
-      );
-
-      setPortfolioMetrics({
-        expectedReturn: avgReturn,
-        risk: avgRisk,
-        diversificationScore: Math.min(100, selectedStocks.length * 20),
-        sharpeRatio: 0, // Always 0 as requested
-      });
-    }
-  }, [selectedStocks, selectedPortfolioIndex, originalRecommendation]);
-
-  // NEW: Real-time portfolio metrics calculation and validation
-  useEffect(() => {
-    if (selectedStocks.length > 0) {
-      // FIX #1: Increased debounce delay for smoother UX
-      const timeoutId = setTimeout(() => {
-        calculateRealTimeMetrics();
-        validatePortfolio();
-      }, 800); // Increased from 200ms to 800ms for better debouncing
-
-      return () => clearTimeout(timeoutId);
-    } else {
-      // Reset metrics and validation when no stocks selected
+    metricsAbortRef.current?.abort();
+    setMetricsError(null);
+    setIsLoadingMetrics(false);
+    if (selectedStocks.length === 0) {
       setPortfolioMetrics(null);
       setPortfolioValidation({
         isValid: false,
@@ -1519,9 +1234,28 @@ export const StockSelection = ({
         warnings: [],
         canProceed: false,
       });
+      return;
     }
+    validatePortfolio();
+    if (
+      originalRecommendation &&
+      sameAllocations(selectedStocks, originalRecommendation.allocations)
+    ) {
+      setPortfolioMetrics({
+        expectedReturn: originalRecommendation.expectedReturn,
+        compoundReturn: originalRecommendation.compoundReturn,
+        risk: originalRecommendation.risk,
+        diversificationScore: originalRecommendation.diversificationScore,
+        sharpeRatio: null,
+      });
+      return;
+    }
+    setPortfolioMetrics(null);
+    setIsLoadingMetrics(true);
+    const timeoutId = setTimeout(() => loadMetrics(selectedStocks), 800);
+    return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedStocks, totalAllocation]); // calculateRealTimeMetrics and validatePortfolio are useCallback functions that depend on selectedStocks, so they're stable
+  }, [selectedStocks, originalRecommendation, loadMetrics]);
 
   const addStock = (stock: StockResult) => {
     // Validation checks
@@ -1683,27 +1417,6 @@ export const StockSelection = ({
     setTotalAllocation(total);
     setIsValidAllocation(Math.abs(total - 100) < 0.1);
 
-    // FIX #2: Show loading state briefly for smooth transition
-    setIsLoadingMetrics(true);
-
-    // REMOVED: Auto-navigation - navigation now only happens when user presses Continue button
-    // Navigation will be handled by handleNext() when Continue is pressed
-
-    // Mirror recommendation metrics immediately
-    setPortfolioMetrics({
-      expectedReturn: recommendation.expectedReturn,
-      risk: recommendation.risk,
-      diversificationScore: recommendation.diversificationScore,
-      sharpeRatio: 0,
-    });
-
-    // FIX #2: Clear loading state to display metrics
-    setTimeout(() => {
-      setIsLoadingMetrics(false);
-    }, 100);
-
-    // REMOVED: Explicit setTimeout call - useEffect will handle this automatically
-    // The useEffect on lines 902-922 will trigger when selectedStocks changes
   };
 
   // Enhanced allocation update with validation and real-time updates
@@ -1832,244 +1545,6 @@ export const StockSelection = ({
     setNvdaWeight(nvdaPercent);
   };
 
-  // NEW: Real-time portfolio metrics calculation
-  const calculateRealTimeMetrics = useCallback(async () => {
-    if (selectedStocks.length === 0) {
-      console.log("No stocks selected, skipping metrics calculation");
-      return;
-    }
-
-    // FIX #1: Cancel any pending metrics request
-    if (metricsAbortController) {
-      metricsAbortController.abort();
-      console.log("Cancelled previous metrics calculation");
-    }
-
-    // Mirror selected recommendation metrics until user modifies allocations
-    if (originalRecommendation && !hasUserModified) {
-      setPortfolioMetrics({
-        expectedReturn: originalRecommendation.expectedReturn,
-        risk: originalRecommendation.risk,
-        diversificationScore: originalRecommendation.diversificationScore,
-        sharpeRatio: 0,
-      });
-      return;
-    }
-
-    console.log(
-      "Calculating real-time metrics for portfolio:",
-      selectedStocks.map((s) => `${s.symbol}:${s.allocation}%`),
-    );
-
-    setIsLoadingMetrics(true);
-    setError(null);
-
-    try {
-      // FIX #1: Create new abort controller for this request
-      const controller = new AbortController();
-      setMetricsAbortController(controller);
-
-      const requestBody = {
-        allocations: selectedStocks,
-        riskProfile: riskProfile,
-      };
-
-      console.log("Sending metrics calculation request:", requestBody);
-
-      const response = await fetch("/api/v1/portfolio/calculate-metrics", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-        signal: controller.signal, // FIX #1: Add abort signal
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        console.log("Metrics calculation response:", data);
-
-        setPortfolioMetrics({
-          expectedReturn: data.expectedReturn,
-          risk: data.risk,
-          diversificationScore: data.diversificationScore,
-          sharpeRatio: 0,
-        });
-
-        // Update validation state
-        setPortfolioValidation({
-          isValid: data.validation.isValid,
-          totalAllocation: data.totalAllocation,
-          stockCount: data.stockCount,
-          warnings: data.validation.warnings,
-          canProceed: data.validation.canProceed,
-        });
-
-        console.log("Metrics updated successfully:", {
-          expectedReturn: data.expectedReturn,
-          risk: data.risk,
-          diversificationScore: data.diversificationScore,
-        });
-      } else {
-        const errorText = await response.text();
-        console.error(
-          "Metrics calculation failed:",
-          response.status,
-          errorText,
-        );
-        throw new Error(
-          `Failed to calculate metrics: ${response.status} ${errorText}`,
-        );
-      }
-    } catch (error: any) {
-      // FIX #1: Handle abort errors gracefully
-      if (error.name === "AbortError") {
-        console.log("Metrics calculation cancelled (new request initiated)");
-        return; // Don't show error or update state for cancelled requests
-      }
-
-      console.error("Real-time calculation failed:", error);
-      const msg =
-        "Failed to calculate portfolio metrics. Using fallback calculations.";
-      setError(msg);
-      toast.error(msg);
-
-      // Fallback to calculated metrics
-      calculateFallbackMetrics();
-    } finally {
-      setIsLoadingMetrics(false);
-      setMetricsAbortController(null); // FIX #1: Clear abort controller
-    }
-  }, [
-    selectedStocks,
-    riskProfile,
-    originalRecommendation,
-    hasUserModified,
-    metricsAbortController,
-  ]);
-
-  // REMOVED: Duplicate useEffect that was causing glitches
-  // The useEffect on lines 902-922 already handles selectedStocks changes with proper debouncing
-
-  // NEW: Fallback calculation when API fails
-  const calculateFallbackMetrics = useCallback(() => {
-    if (selectedStocks.length === 0) return;
-
-    const totalAllocation = selectedStocks.reduce(
-      (sum, stock) => sum + stock.allocation,
-      0,
-    );
-
-    // Use historical averages for individual stocks
-    const avgReturn = selectedStocks.reduce((sum, stock) => {
-      const stockReturn = getStockHistoricalReturn(stock.symbol) || 0.12;
-      return sum + (stock.allocation / 100) * stockReturn;
-    }, 0);
-
-    const avgRisk = selectedStocks.reduce((sum, stock) => {
-      const stockRisk = getStockHistoricalRisk(stock.symbol) || 0.2;
-      return sum + (stock.allocation / 100) * stockRisk;
-    }, 0);
-
-    const diversificationScore = Math.min(100, selectedStocks.length * 20);
-
-    setPortfolioMetrics({
-      expectedReturn: avgReturn,
-      risk: avgRisk,
-      diversificationScore: diversificationScore,
-      sharpeRatio: 0,
-    });
-  }, [selectedStocks]);
-
-  // Refresh Your Portfolio Performance when user confirms changes via Done in Customize section
-  const refreshMetricsForConfirmedStocks = useCallback(
-    async (allocations: PortfolioAllocation[]) => {
-      if (allocations.length === 0) return;
-      setIsLoadingMetrics(true);
-      setError(null);
-      try {
-        const response = await fetch("/api/v1/portfolio/calculate-metrics", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            allocations,
-            riskProfile,
-          }),
-        });
-        if (response.ok) {
-          const data = await response.json();
-          setPortfolioMetrics({
-            expectedReturn: data.expectedReturn,
-            risk: data.risk,
-            diversificationScore: data.diversificationScore,
-            sharpeRatio: 0,
-          });
-          setPortfolioValidation({
-            isValid: data.validation?.isValid ?? true,
-            totalAllocation: data.totalAllocation ?? 100,
-            stockCount: data.stockCount ?? allocations.length,
-            warnings: data.validation?.warnings ?? [],
-            canProceed: data.validation?.canProceed ?? true,
-          });
-        } else {
-          const errorText = await response.text();
-          console.error(
-            "Metrics calculation failed:",
-            response.status,
-            errorText,
-          );
-          setError("Failed to update portfolio metrics.");
-          calculateFallbackMetrics();
-        }
-      } catch (err) {
-        console.error("Metrics refresh failed:", err);
-        toast.error("Failed to update portfolio metrics. Using fallback.");
-        setError("Failed to update portfolio metrics.");
-        calculateFallbackMetrics();
-      } finally {
-        setIsLoadingMetrics(false);
-      }
-    },
-    [riskProfile, calculateFallbackMetrics],
-  );
-
-  // NEW: Helper functions for fallback calculations
-  const getStockHistoricalReturn = (symbol: string): number => {
-    // Simplified historical returns for fallback
-    const returns: Record<string, number> = {
-      AAPL: 0.15,
-      MSFT: 0.18,
-      GOOGL: 0.16,
-      AMZN: 0.2,
-      NVDA: 0.35,
-      TSLA: 0.25,
-      JNJ: 0.08,
-      PG: 0.09,
-      KO: 0.07,
-      VZ: 0.06,
-      AMD: 0.3,
-      META: 0.22,
-    };
-    return returns[symbol] || 0.12;
-  };
-
-  const getStockHistoricalRisk = (symbol: string): number => {
-    // Simplified historical risk for fallback
-    const risks: Record<string, number> = {
-      AAPL: 0.25,
-      MSFT: 0.22,
-      GOOGL: 0.24,
-      AMZN: 0.3,
-      NVDA: 0.35,
-      TSLA: 0.4,
-      JNJ: 0.15,
-      PG: 0.18,
-      KO: 0.16,
-      VZ: 0.2,
-      AMD: 0.42,
-      META: 0.28,
-    };
-    return risks[symbol] || 0.2;
-  };
-
   // NEW: Real-time portfolio validation
   const validatePortfolio = useCallback(() => {
     const totalAllocation = selectedStocks.reduce(
@@ -2121,46 +1596,6 @@ export const StockSelection = ({
     });
   }, [selectedStocks]);
 
-  // Explicit Done handler for Customize Your Portfolio workflow
-  const handleDone = async () => {
-    // Enforce 3–4 tickers before proceeding
-    if (selectedStocks.length < 3 || selectedStocks.length > 4) {
-      setError("Please select between 3 and 4 tickers before clicking Done.");
-      return;
-    }
-
-    // If no weights are set yet, auto-distribute equally
-    const currentTotal = selectedStocks.reduce(
-      (sum, stock) => sum + (stock.allocation || 0),
-      0,
-    );
-    if (Math.abs(currentTotal) < 0.01) {
-      const equalAllocation = 100 / selectedStocks.length;
-      const updatedStocks = selectedStocks.map((stock) => ({
-        ...stock,
-        allocation: equalAllocation,
-      }));
-
-      onStocksUpdate(updatedStocks);
-      setTotalAllocation(100);
-      setIsValidAllocation(true);
-      setHasUserModified(true);
-    }
-
-    // Clear any stale errors and trigger immediate metrics + validation
-    setError(null);
-    await calculateRealTimeMetrics();
-    validatePortfolio();
-  };
-
-  // NEW: Apply changes function
-  const applyChanges = () => {
-    if (portfolioValidation.isValid) {
-      setSuccessMessage("Portfolio changes applied successfully!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    }
-  };
-
   // NEW: Generate pure strategy portfolios
   const generateStrategyPortfolios = async () => {
     // Check generation limit (max 2 per strategy)
@@ -2182,6 +1617,7 @@ export const StockSelection = ({
 
     setIsLoadingStrategy(true);
     setError(null);
+    setStrategyError(null);
 
     try {
       // Prepare strategy parameters
@@ -2198,82 +1634,43 @@ export const StockSelection = ({
         },
       );
 
-      if (response.ok) {
-        const data = await response.json();
+      const transformedPortfolios = await readRecommendations(
+        response,
+        selectedStrategy,
+      );
+      // Update generation count
+      const newCount = currentCount + 1;
+      setGenerationCounts((prev) => ({
+        ...prev,
+        [selectedStrategy]: newCount,
+      }));
 
-        // Transform backend data to frontend format
-        const transformedPortfolios = data.map(
-          (
-            portfolio: {
-              portfolio?: PortfolioAllocation[];
-              expectedReturn?: number;
-              risk?: number;
-              diversificationScore?: number;
-              strategy?: string;
-              name?: string;
-              description?: string;
-            },
-            index: number,
-          ) => ({
-            name:
-              portfolio.name ||
-              `${selectedStrategy.charAt(0).toUpperCase() + selectedStrategy.slice(1)} Strategy Portfolio ${index + 1}`,
-            description:
-              portfolio.description ||
-              `Pure ${selectedStrategy} strategy portfolio optimized for your risk profile`,
-            allocations: portfolio.portfolio || [],
-            expectedReturn: portfolio.expectedReturn || 0.15,
-            risk: portfolio.risk || 0.2,
-            diversificationScore: portfolio.diversificationScore || 75,
-            strategy: portfolio.strategy || selectedStrategy,
-            rank: index + 1,
-            score: 0,
-          }),
-        );
+      // Store all generated portfolios for this strategy
+      setAllGeneratedPortfolios((prev) => ({
+        ...prev,
+        [selectedStrategy]: [
+          ...(prev[selectedStrategy] || []),
+          ...transformedPortfolios,
+        ],
+      }));
 
-        // Update generation count
-        const newCount = currentCount + 1;
-        setGenerationCounts((prev) => ({
-          ...prev,
-          [selectedStrategy]: newCount,
-        }));
+      setStrategyPortfolios(transformedPortfolios);
+      setSuccessMessage(
+        `Generated ${transformedPortfolios.length} ${selectedStrategy} strategy portfolios! (${newCount}/2 generations used)`,
+      );
+      setTimeout(() => setSuccessMessage(null), 3000);
 
-        // Store all generated portfolios for this strategy
-        setAllGeneratedPortfolios((prev) => ({
-          ...prev,
-          [selectedStrategy]: [
-            ...(prev[selectedStrategy] || []),
-            ...transformedPortfolios,
-          ],
-        }));
-
-        setStrategyPortfolios(transformedPortfolios);
-        setSuccessMessage(
-          `Generated ${transformedPortfolios.length} ${selectedStrategy} strategy portfolios! (${newCount}/2 generations used)`,
-        );
-        setTimeout(() => setSuccessMessage(null), 3000);
-
-        // Warm all tickers from strategy portfolios
-        const allTickers = new Set<string>();
-        transformedPortfolios.forEach((portfolio: PortfolioRecommendation) => {
-          portfolio.allocations?.forEach((alloc: PortfolioAllocation) => {
-            if (alloc.symbol) allTickers.add(alloc.symbol);
-          });
-        });
-        warmTickers(Array.from(allTickers));
-      } else {
-        throw new Error("Failed to generate strategy portfolios");
-      }
+      warmTickers(
+        transformedPortfolios.flatMap((p) => p.allocations.map((a) => a.symbol)),
+      );
     } catch (error) {
       console.error("Error generating strategy portfolios:", error);
-      const msg =
-        "Failed to generate strategy portfolios. Using fallback recommendations.";
-      setError(msg);
-      toast.error(msg);
-
-      // Fallback to static recommendations
-      const fallbackPortfolios = generateRecommendations();
-      setStrategyPortfolios(fallbackPortfolios);
+      setStrategyPortfolios([]);
+      setStrategyError(
+        error instanceof Error
+          ? error.message
+          : "The strategy portfolios could not be generated.",
+      );
     } finally {
       setIsLoadingStrategy(false);
     }
@@ -2289,6 +1686,7 @@ export const StockSelection = ({
     }
     // Clear error when switching strategies
     setError(null);
+    setStrategyError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStrategy]);
 
@@ -2516,14 +1914,24 @@ export const StockSelection = ({
                         <CardContent className="space-y-1.5 pt-0">
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">
-                              Annual Return:
+                              Compound yearly return:
                             </span>
-                            <span className="font-medium text-gain">
-                              {(
-                                twoAssetAnalysis.asset1_stats
-                                  .annualized_return * 100
-                              ).toFixed(1)}
-                              %
+                            <span
+                              className={`font-medium ${toneText[returnTone(twoAssetAnalysis.asset1_stats.compound_return)]}`}
+                            >
+                              {formatPct(
+                                twoAssetAnalysis.asset1_stats.compound_return,
+                              )}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-muted-foreground">
+                              Average yearly return:
+                            </span>
+                            <span className="font-medium tabular text-foreground">
+                              {formatPct(
+                                twoAssetAnalysis.asset1_stats.annualized_return,
+                              )}
                             </span>
                           </div>
                           <div className="flex justify-between text-xs">
@@ -2570,14 +1978,24 @@ export const StockSelection = ({
                         <CardContent className="space-y-1.5 pt-0">
                           <div className="flex justify-between text-xs">
                             <span className="text-muted-foreground">
-                              Annual Return:
+                              Compound yearly return:
                             </span>
-                            <span className="font-medium text-gain">
-                              {(
-                                twoAssetAnalysis.asset2_stats
-                                  .annualized_return * 100
-                              ).toFixed(1)}
-                              %
+                            <span
+                              className={`font-medium ${toneText[returnTone(twoAssetAnalysis.asset2_stats.compound_return)]}`}
+                            >
+                              {formatPct(
+                                twoAssetAnalysis.asset2_stats.compound_return,
+                              )}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-muted-foreground">
+                              Average yearly return:
+                            </span>
+                            <span className="font-medium tabular text-foreground">
+                              {formatPct(
+                                twoAssetAnalysis.asset2_stats.annualized_return,
+                              )}
                             </span>
                           </div>
                           <div className="flex justify-between text-xs">
@@ -2699,20 +2117,14 @@ export const StockSelection = ({
                           <StatCard
                             label={
                               <span className="inline-flex items-center gap-1">
-                                Expected Return
+                                Average yearly return
                                 <FinanceTooltip term="expected_return" />
                               </span>
                             }
                             icon={<TrendingUp aria-hidden="true" />}
-                            tone={
-                              customPortfolio.return > 0
-                                ? "gain"
-                                : customPortfolio.return < 0
-                                  ? "loss"
-                                  : "default"
-                            }
-                            value={`${(customPortfolio.return * 100).toFixed(1)}%`}
-                            caption="Annualized projection"
+                            tone={returnTone(customPortfolio.return)}
+                            value={formatPct(customPortfolio.return)}
+                            caption="Weighted average of the two shares"
                           />
 
                           {/* Risk Level */}
@@ -2739,10 +2151,11 @@ export const StockSelection = ({
                           <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
                           <div>
                             <strong className="text-foreground">
-                              Expected Return:
+                              Average yearly return:
                             </strong>{" "}
-                            Average yearly growth rate based on historical
-                            performance.
+                            The average of the monthly returns as a yearly
+                            rate. The compound return, what the money really
+                            did, is lower when the value swings a lot.
                           </div>
                         </div>
                         <div className="flex items-start gap-2">
@@ -2800,15 +2213,18 @@ export const StockSelection = ({
                   <div className="w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]"><PortfolioCardSkeleton /></div>
                   <div className="w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]"><PortfolioCardSkeleton /></div>
                 </div>
+              ) : recommendationsError ? (
+                <ErrorWithRetry
+                  testId="recommendations-error"
+                  message={`${recommendationsError} No portfolios are shown, because their figures would not be real.`}
+                  onRetry={() => setRecommendationsAttempt((n) => n + 1)}
+                />
               ) : (
                 <div
                   ref={recommendationsGridRef}
                   className="flex flex-wrap items-stretch justify-center gap-4"
                 >
-                  {(dynamicRecommendations.length > 0
-                    ? dynamicRecommendations
-                    : recommendations
-                  ).map((recommendation, index) => (
+                  {dynamicRecommendations.map((recommendation, index) => (
                     <Card
                       key={index}
                       className={`relative flex flex-col overflow-hidden bg-card cursor-pointer transition-colors w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)] ${
@@ -2848,19 +2264,14 @@ export const StockSelection = ({
                         <dl className="grid grid-cols-2 gap-3">
                           <div>
                             <dt className="text-xs text-muted-foreground mb-0.5">
-                              Expected Return
+                              Yearly return (compound)
                             </dt>
-                            <dd
-                              className={`tabular text-lg font-semibold leading-tight ${
-                                recommendation.expectedReturn > 0
-                                  ? "text-gain"
-                                  : recommendation.expectedReturn < 0
-                                    ? "text-loss"
-                                    : "text-foreground"
-                              }`}
-                            >
-                              {(recommendation.expectedReturn * 100).toFixed(1)}
-                              %
+                            <dd>
+                              <YearlyReturn
+                                compound={recommendation.compoundReturn}
+                                average={recommendation.expectedReturn}
+                                className="text-lg"
+                              />
                             </dd>
                           </div>
                           <div>
@@ -3019,103 +2430,12 @@ export const StockSelection = ({
                 selectedStocks.length > 0 &&
                 activeTab === "recommendations" &&
                 !showCustomizeSection && (
-                  <Card className="bg-card border border-border">
-                    <CardHeader className="pb-4">
-                      <CardTitle className="text-xl flex items-center gap-3 text-foreground">
-                        <BarChart3 className="h-6 w-6 text-info" />
-                        Your Portfolio Performance
-                        {isLoadingMetrics && (
-                          <div className="ml-2">
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
-                          </div>
-                        )}
-                      </CardTitle>
-                      <p className="text-muted-foreground">
-                        {isLoadingMetrics
-                          ? "Calculating metrics..."
-                          : "Real-time metrics based on your current allocation and market data"}
-                      </p>
-                    </CardHeader>
-                    <CardContent>
-                      {isLoadingMetrics ? (
-                        <MetricsSkeleton />
-                      ) : portfolioMetrics ? (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          {/* Expected Return */}
-                          <StatCard
-                            label="Expected Return"
-                            icon={<TrendingUp aria-hidden="true" />}
-                            tone={
-                              portfolioMetrics.expectedReturn > 0
-                                ? "gain"
-                                : portfolioMetrics.expectedReturn < 0
-                                  ? "loss"
-                                  : "default"
-                            }
-                            value={
-                              <AnimatedNumber
-                                value={portfolioMetrics.expectedReturn}
-                                format="percent"
-                                decimals={1}
-                              />
-                            }
-                            caption="Annualized projection"
-                          />
-
-                          {/* Risk Level */}
-                          <StatCard
-                            label={
-                              <span className="inline-flex items-center gap-1">
-                                Risk Level
-                                <FinanceTooltip term="volatility" />
-                              </span>
-                            }
-                            icon={<Shield aria-hidden="true" />}
-                            value={
-                              <AnimatedNumber
-                                value={portfolioMetrics.risk}
-                                format="percent"
-                                decimals={1}
-                              />
-                            }
-                            caption="Volatility measure"
-                          />
-
-                          {/* Diversification Score */}
-                          <StatCard
-                            label={
-                              <span className="inline-flex items-center gap-1">
-                                Diversification
-                                <FinanceTooltip term="diversification" />
-                              </span>
-                            }
-                            icon={<PieChart aria-hidden="true" />}
-                            value={
-                              <AnimatedNumber
-                                value={
-                                  portfolioMetrics.diversificationScore / 100
-                                }
-                                format="percent"
-                                decimals={0}
-                              />
-                            }
-                            caption="Portfolio balance"
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-center py-4">
-                          <div className="text-center">
-                            <div className="text-muted-foreground mb-2">
-                              No metrics available
-                            </div>
-                            <div className="text-sm text-muted-foreground">
-                              Please wait for calculation to complete
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                  <PortfolioPerformance
+                    metrics={portfolioMetrics}
+                    isLoading={isLoadingMetrics}
+                    error={metricsError}
+                    onRetry={() => loadMetrics(selectedStocks)}
+                  />
                 )}
 
               {/* Portfolio Customization Section - identical to Finalize Portfolio Builder */}
@@ -3137,7 +2457,7 @@ export const StockSelection = ({
                       showMetricsAfterDone={false}
                       onDone={(confirmedStocks) => {
                         if (confirmedStocks?.length) {
-                          refreshMetricsForConfirmedStocks(confirmedStocks);
+                          loadMetrics(confirmedStocks);
                         }
                       }}
                     />
@@ -3149,103 +2469,12 @@ export const StockSelection = ({
                 selectedStocks.length > 0 &&
                 activeTab === "recommendations" &&
                 showCustomizeSection && (
-                  <Card className="bg-card border border-border">
-                    <CardHeader className="pb-4">
-                      <CardTitle className="text-xl flex items-center gap-3 text-foreground">
-                        <BarChart3 className="h-6 w-6 text-info" />
-                        Your Portfolio Performance
-                        {isLoadingMetrics && (
-                          <div className="ml-2">
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
-                          </div>
-                        )}
-                      </CardTitle>
-                      <p className="text-muted-foreground">
-                        {isLoadingMetrics
-                          ? "Calculating metrics..."
-                          : "Real-time metrics based on your current allocation and market data"}
-                      </p>
-                    </CardHeader>
-                    <CardContent>
-                      {isLoadingMetrics ? (
-                        <MetricsSkeleton />
-                      ) : portfolioMetrics ? (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          {/* Expected Return */}
-                          <StatCard
-                            label="Expected Return"
-                            icon={<TrendingUp aria-hidden="true" />}
-                            tone={
-                              portfolioMetrics.expectedReturn > 0
-                                ? "gain"
-                                : portfolioMetrics.expectedReturn < 0
-                                  ? "loss"
-                                  : "default"
-                            }
-                            value={
-                              <AnimatedNumber
-                                value={portfolioMetrics.expectedReturn}
-                                format="percent"
-                                decimals={1}
-                              />
-                            }
-                            caption="Annualized projection"
-                          />
-
-                          {/* Risk Level */}
-                          <StatCard
-                            label={
-                              <span className="inline-flex items-center gap-1">
-                                Risk Level
-                                <FinanceTooltip term="volatility" />
-                              </span>
-                            }
-                            icon={<Shield aria-hidden="true" />}
-                            value={
-                              <AnimatedNumber
-                                value={portfolioMetrics.risk}
-                                format="percent"
-                                decimals={1}
-                              />
-                            }
-                            caption="Volatility measure"
-                          />
-
-                          {/* Diversification Score */}
-                          <StatCard
-                            label={
-                              <span className="inline-flex items-center gap-1">
-                                Diversification
-                                <FinanceTooltip term="diversification" />
-                              </span>
-                            }
-                            icon={<PieChart aria-hidden="true" />}
-                            value={
-                              <AnimatedNumber
-                                value={
-                                  portfolioMetrics.diversificationScore / 100
-                                }
-                                format="percent"
-                                decimals={0}
-                              />
-                            }
-                            caption="Portfolio balance"
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-center py-4">
-                          <div className="text-center">
-                            <div className="text-muted-foreground mb-2">
-                              No metrics available
-                            </div>
-                            <div className="text-sm text-muted-foreground">
-                              Please wait for calculation to complete
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                  <PortfolioPerformance
+                    metrics={portfolioMetrics}
+                    isLoading={isLoadingMetrics}
+                    error={metricsError}
+                    onRetry={() => loadMetrics(selectedStocks)}
+                  />
                 )}
             </TabsContent>
 
@@ -3267,11 +2496,7 @@ export const StockSelection = ({
                     selectedStocks={selectedStocks}
                     riskProfile={riskProfile}
                     selectedPortfolioIndex={selectedPortfolioIndex}
-                    allRecommendations={
-                      dynamicRecommendations.length > 0
-                        ? dynamicRecommendations
-                        : recommendations
-                    }
+                    allRecommendations={dynamicRecommendations}
                     strategyPortfolios={strategyPortfolios}
                     compactMode={true}
                   />
@@ -3330,6 +2555,13 @@ export const StockSelection = ({
                           {error}
                         </AlertDescription>
                       </Alert>
+                    )}
+
+                    {strategyError && (
+                      <ErrorWithRetry
+                        message={strategyError}
+                        onRetry={generateStrategyPortfolios}
+                      />
                     )}
 
                     {/* Success message display */}
@@ -3603,14 +2835,12 @@ export const StockSelection = ({
                                 <div className="grid grid-cols-2 gap-3 text-xs">
                                   <div>
                                     <div className="text-muted-foreground mb-0.5">
-                                      Expected Return
+                                      Yearly return (compound)
                                     </div>
-                                    <div className="font-semibold text-gain">
-                                      {(portfolio.expectedReturn * 100).toFixed(
-                                        1,
-                                      )}
-                                      %
-                                    </div>
+                                    <YearlyReturn
+                                      compound={portfolio.compoundReturn}
+                                      average={portfolio.expectedReturn}
+                                    />
                                   </div>
                                   <div>
                                     <div className="text-muted-foreground mb-0.5">

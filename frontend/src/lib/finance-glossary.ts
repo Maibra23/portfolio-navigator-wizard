@@ -50,9 +50,14 @@ export const FINANCE_GLOSSARY: Record<string, { title: string; description: stri
       "The largest peak-to-trough drop your portfolio has had (or could have in simulations). It shows the worst decline in value.",
   },
   expected_return: {
-    title: "Expected return",
+    title: "Average yearly return",
     description:
-      "The average return you might expect from your portfolio over time, based on historical data. Not a guarantee.",
+      "The average of the monthly returns, turned into a yearly rate. It is used for optimization and simulation, and it is always at least as high as the compound return. Not a guarantee.",
+  },
+  compound_return: {
+    title: "Compound yearly return",
+    description:
+      "What the money really did per year. Example: plus 50 % and then minus 40 % averages to plus 5 %, but 100 kr has become 90 kr. The compound return shows that loss.",
   },
   risk_adjusted_return: {
     title: "Risk-adjusted return",

@@ -22,7 +22,6 @@ interface TaxResult {
   accountType: string;
   annualTax: number;
   effectiveRate: number;
-  afterTaxReturn: number;
 }
 
 export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
@@ -78,7 +77,7 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
           }
 
           const result = await response.json();
-          const annualTax = result.annualTax || 0;
+          const annualTax = result.annualTax;
           const effectiveRate =
             accountType === "AF" && debouncedCapital > 0
               ? (annualTax / debouncedCapital) * 100
@@ -87,7 +86,6 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
             accountType,
             annualTax,
             effectiveRate,
-            afterTaxReturn: result.afterTaxReturn || expectedReturn,
           };
         });
 
