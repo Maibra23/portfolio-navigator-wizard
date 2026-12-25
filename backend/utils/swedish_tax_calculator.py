@@ -7,11 +7,12 @@ Based on Swedish tax rules for 2025 and 2026.
 Source-of-truth (validate periodically):
 - ISK/KF stats- och schablonränta: Riksbanken (statslåneräntan), Skatteverket (schablon = statslåneränta + 1%).
 - ISK tax-free levels and tax rate: Skatteverket.
-- AF rates: 30% capital gains/dividends; fund schablon 0.12% (>50k SEK): Skatteverket.
+- AF rates: 30% capital gains/dividends; funds 0.4% of the value on 1 January taxed at 30%: Skatteverket.
 PARAMETERS_AS_OF: 2025-01 (update when rates change; run tests to flag outdated params).
 """
 
 import logging
+import math
 from typing import Dict, Optional
 from datetime import datetime
 
@@ -19,6 +20,13 @@ logger = logging.getLogger(__name__)
 
 # Single source-of-truth date for parameter validity; update when rates change
 PARAMETERS_AS_OF = "2025-01"
+
+
+FUND_TAX_NOTE = (
+    "Tax on funds is not included, because every holding is treated as a share. "
+    "For funds, 0.4 percent of the value on 1 January is taxed at 30 percent every year: "
+    "120 kr per 100 000 kr."
+)
 
 
 class SwedishTaxCalculator:
@@ -45,20 +53,18 @@ class SwedishTaxCalculator:
         self.ISK_2026_TAX_RATE = 0.30  # 30%
         self.ISK_2026_EFFECTIVE_RATE = 0.01065  # 1.065% (Schablonränta * Tax rate)
         
-        # AF: 30% on gains/dividends; fund schablon 0.12% on holdings > 50k SEK (Skatteverket)
+        # AF: 30% on gains and dividends. Funds: a standard income of 0.4% of the value on
+        # 1 January is taxed at 30%, for every holding, with no lower limit (Skatteverket)
         self.AF_CAPITAL_GAINS_TAX_RATE = 0.30  # 30% on realized gains
         self.AF_DIVIDEND_TAX_RATE = 0.30  # 30% (deducted at source)
-        self.AF_FUND_SCHABLON_RATE = 0.0012  # 0.12% annually on funds > 50,000 SEK
-        self.AF_FUND_THRESHOLD = 50000.0  # SEK
+        self.AF_FUND_STANDARD_INCOME_RATE = 0.004
     
-    def _validate_input(self, value: float, field_name: str) -> None:
+    def _validate_input(self, value: float, field_name: str, allow_negative: bool = False) -> None:
         """Validate input values"""
-        if value is None:
-            raise ValueError(f"{field_name} cannot be None")
-        if value < 0:
-            raise ValueError(f"{field_name} cannot be negative")
-        if not isinstance(value, (int, float)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError(f"{field_name} must be a number")
+        if value < 0 and not allow_negative:
+            raise ValueError(f"{field_name} cannot be negative")
     
     def calculate_isk_tax_2025(self, capital_underlag: float) -> Dict[str, float]:
         """
@@ -173,34 +179,27 @@ class SwedishTaxCalculator:
         Calculate AF (Aktie- och fonddepå) account tax
         
         Tax components:
-        - Capital gains: 30% on realized gains
+        - Capital gains: 30% on realized gains. A loss gives no tax. The value of
+          deducting the loss from other income is not included.
         - Dividends: 30% (deducted at source)
-        - Fund schablon: 0.12% annually on funds > 50,000 SEK
+        - Funds: 0.4% of the value on 1 January is a standard income, taxed at 30%
         
         Args:
-            realized_gains: Realized capital gains (SEK)
+            realized_gains: Realized capital gains (SEK), negative for a loss
             dividends: Dividend income (SEK)
-            fund_holdings: Value of fund holdings (SEK)
+            fund_holdings: Value of fund holdings on 1 January (SEK)
             
         Returns:
             Dictionary with tax calculation details
         """
-        self._validate_input(realized_gains, "realized_gains")
+        self._validate_input(realized_gains, "realized_gains", allow_negative=True)
         self._validate_input(dividends, "dividends")
         self._validate_input(fund_holdings, "fund_holdings")
         
-        # Calculate capital gains tax
-        capital_gains_tax = realized_gains * self.AF_CAPITAL_GAINS_TAX_RATE
-        
-        # Calculate dividend tax (already deducted at source, but we show it)
+        capital_gains_tax = max(0.0, realized_gains) * self.AF_CAPITAL_GAINS_TAX_RATE
         dividend_tax = dividends * self.AF_DIVIDEND_TAX_RATE
-        
-        # Calculate fund schablon tax (only on funds > 50,000 SEK)
-        taxable_fund_value = max(0.0, fund_holdings - self.AF_FUND_THRESHOLD)
-        fund_schablon_tax = taxable_fund_value * self.AF_FUND_SCHABLON_RATE
-        
-        # Total tax
-        total_tax = capital_gains_tax + dividend_tax + fund_schablon_tax
+        fund_standard_income = fund_holdings * self.AF_FUND_STANDARD_INCOME_RATE
+        fund_tax = fund_standard_income * self.AF_CAPITAL_GAINS_TAX_RATE
         
         return {
             "realized_gains": round(realized_gains, 2),
@@ -208,12 +207,13 @@ class SwedishTaxCalculator:
             "fund_holdings": round(fund_holdings, 2),
             "capital_gains_tax": round(capital_gains_tax, 2),
             "dividend_tax": round(dividend_tax, 2),
-            "fund_schablon_tax": round(fund_schablon_tax, 2),
-            "total_tax": round(total_tax, 2),
+            "fund_standard_income": round(fund_standard_income, 2),
+            "fund_schablon_tax": round(fund_tax, 2),
+            "total_tax": round(capital_gains_tax + dividend_tax + fund_tax, 2),
             "capital_gains_tax_rate": round(self.AF_CAPITAL_GAINS_TAX_RATE * 100, 1),
             "dividend_tax_rate": round(self.AF_DIVIDEND_TAX_RATE * 100, 1),
-            "fund_schablon_rate": round(self.AF_FUND_SCHABLON_RATE * 100, 3),
-            "fund_threshold": round(self.AF_FUND_THRESHOLD, 2)
+            "fund_standard_income_rate": round(self.AF_FUND_STANDARD_INCOME_RATE * 100, 3),
+            "fund_tax_note": None if fund_holdings > 0 else FUND_TAX_NOTE,
         }
     
     def calculate_tax(self, account_type: str, tax_year: int, 

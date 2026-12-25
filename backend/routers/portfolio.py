@@ -7923,8 +7923,14 @@ async def calculate_tax(request: TaxCalculationRequest):
             )
             after_tax_return = None
             if request.expectedReturn is not None:
-                # AF: 30% tax on gains -> after-tax return = expectedReturn * (1 - 0.30)
-                after_tax_return = request.expectedReturn * 0.70
+                gains_tax_rate = result["capital_gains_tax_rate"] / 100
+                after_tax_return = request.expectedReturn - gains_tax_rate * max(0.0, request.expectedReturn)
+                if result["fund_schablon_tax"] > 0:
+                    # The fund tax follows the value, so the value is needed to express it as a share
+                    after_tax_return = (
+                        after_tax_return - result["fund_schablon_tax"] / request.portfolioValue
+                        if request.portfolioValue else None
+                    )
             return TaxCalculationResponse(
                 accountType=result["account_type"],
                 taxYear=result["tax_year"],
