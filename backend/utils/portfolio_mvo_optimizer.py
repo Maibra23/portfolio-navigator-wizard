@@ -15,6 +15,8 @@ from typing import Dict, List, Optional, Tuple, Any, Callable
 from pypfopt import EfficientFrontier, risk_models, expected_returns
 from pypfopt.discrete_allocation import DiscreteAllocation, get_latest_prices
 
+from utils.return_metrics import sharpe_ratio
+
 logger = logging.getLogger(__name__)
 
 class PortfolioMVOptimizer:
@@ -267,35 +269,13 @@ class PortfolioMVOptimizer:
             if optimization_type != "max_sharpe":
                 weights = ef.clean_weights()
             
-            # Calculate portfolio metrics
-            # IMPORTANT: Use same risk_free_rate as max_sharpe() to avoid PyPortfolioOpt warnings
-            # If max_sharpe was used, pass risk_free_rate; otherwise use default
-            if optimization_type == "max_sharpe":
-                portfolio_return, portfolio_risk, sharpe_ratio = ef.portfolio_performance(
-                    verbose=False, 
-                    risk_free_rate=self.risk_free_rate
-                )
-            else:
-                portfolio_return = ef.portfolio_performance(verbose=False)[0]
-                portfolio_risk = ef.portfolio_performance(verbose=False)[1]
-                sharpe_ratio = ef.portfolio_performance(verbose=False)[2]
+            portfolio_return, portfolio_risk, _ = ef.portfolio_performance(
+                verbose=False, risk_free_rate=self.risk_free_rate
+            )
             
-            # Apply safeguards to prevent unrealistic metrics
-            # 1. Cap expected return at realistic maximum (50% annual)
-            MAX_REALISTIC_RETURN = 0.50
-            if portfolio_return > MAX_REALISTIC_RETURN:
-                logger.warning(f"⚠️ Capping unrealistic return {portfolio_return:.2%} to {MAX_REALISTIC_RETURN:.1%}")
-                portfolio_return = MAX_REALISTIC_RETURN
-            
-            # 2. Recalculate Sharpe ratio with true metrics
-            sharpe_ratio = (portfolio_return - self.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
+            # Shown as calculated: there is no upper limit on the return or the ratio
+            sharpe = sharpe_ratio(portfolio_return, portfolio_risk, self.risk_free_rate)
 
-            # 3. Cap Sharpe ratio at realistic maximum (2.5)
-            MAX_REALISTIC_SHARPE = 2.5
-            if sharpe_ratio > MAX_REALISTIC_SHARPE:
-                logger.warning(f"⚠️ Capping unrealistic Sharpe ratio {sharpe_ratio:.2f} to {MAX_REALISTIC_SHARPE:.1f}")
-                sharpe_ratio = MAX_REALISTIC_SHARPE
-            
             # Convert weights dict to list in ticker order
             weights_list = [weights.get(ticker, 0.0) for ticker in tickers_ordered]
             
@@ -307,11 +287,11 @@ class PortfolioMVOptimizer:
                 "tickers": tickers_ordered,
                 "expected_return": float(portfolio_return),
                 "risk": float(portfolio_risk),
-                "sharpe_ratio": float(sharpe_ratio),
+                "sharpe_ratio": sharpe,
                 "risk_free_rate": self.risk_free_rate
             }
             
-            logger.info(f"✅ Optimized portfolio: {strategy_name} - Return: {portfolio_return:.2%}, Risk: {portfolio_risk:.2%}, Sharpe: {sharpe_ratio:.2f}")
+            logger.info(f"✅ Optimized portfolio: {strategy_name} - Return: {portfolio_return:.2%}, Risk: {portfolio_risk:.2%}, Sharpe: {sharpe}")
             return result
             
         except Exception as e:
@@ -362,10 +342,8 @@ class PortfolioMVOptimizer:
                 min_var_perf = ef_min_var.portfolio_performance(verbose=False, risk_free_rate=self.risk_free_rate)
                 weights_dict_min_var = dict(weights_min_var)
                 
-                # Apply safeguards (return cap only — no artificial risk floor)
-                ret_val = min(float(min_var_perf[0]), 0.50)
-                risk_val = float(min_var_perf[1])
-                sharpe_val = min((ret_val - self.risk_free_rate) / risk_val if risk_val > 0 else 0, 2.5)
+                ret_val, risk_val = float(min_var_perf[0]), float(min_var_perf[1])
+                sharpe_val = sharpe_ratio(ret_val, risk_val, self.risk_free_rate)
 
                 frontier_points.append({
                     "return": ret_val,
@@ -399,20 +377,9 @@ class PortfolioMVOptimizer:
                     ef_point = EfficientFrontier(mu, sigma_df)
                     weights = ef_point.efficient_return(target_return=target_return, market_neutral=False)
 
-                    # Calculate portfolio metrics
-                    portfolio_perf = ef_point.portfolio_performance(verbose=False, risk_free_rate=self.risk_free_rate)
-                    mu_val = portfolio_perf[0]  # Expected return
-                    sigma_val = portfolio_perf[1]  # Volatility (risk)
-
-                    # Apply safeguards (return cap only — no artificial risk floor)
-                    mu_val = min(float(mu_val), 0.50)
-                    sigma_val = float(sigma_val)
-                    sharpe = min((mu_val - self.risk_free_rate) / sigma_val if sigma_val > 0 else 0, 2.5)
-
-                    # Skip degenerate high-risk outliers only
-                    if sigma_val > 1.20:
-                        logger.debug(f"⚠️ Skipping high-risk frontier point: {sigma_val:.2%} risk exceeds 120% limit")
-                        continue
+                    mu_val, sigma_val, _ = ef_point.portfolio_performance(verbose=False, risk_free_rate=self.risk_free_rate)
+                    mu_val, sigma_val = float(mu_val), float(sigma_val)
+                    sharpe = sharpe_ratio(mu_val, sigma_val, self.risk_free_rate)
 
                     # Convert weights dict to list
                     weights_dict = dict(weights)
@@ -553,7 +520,7 @@ class PortfolioMVOptimizer:
                         # Calculate portfolio metrics
                         portfolio_return = np.dot(weights, mu_array)
                         portfolio_risk = np.sqrt(np.dot(weights.T, np.dot(sigma_array, weights)))
-                        sharpe_ratio = (portfolio_return - self.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
+                        sharpe = sharpe_ratio(portfolio_return, portfolio_risk, self.risk_free_rate)
                         
                         # Convert weights to dict
                         weights_dict = {ticker: float(weight) for ticker, weight in zip(tickers_ordered, weights)}
@@ -562,7 +529,7 @@ class PortfolioMVOptimizer:
                         inefficient_frontier_points.append({
                             "return": float(portfolio_return),
                             "risk": float(portfolio_risk),
-                            "sharpe_ratio": float(sharpe_ratio),
+                            "sharpe_ratio": sharpe,
                             "weights": weights_dict,
                             "weights_list": weights_list,
                             "type": "inefficient_frontier"
@@ -635,7 +602,7 @@ class PortfolioMVOptimizer:
                 portfolio_risk = np.sqrt(np.dot(weights, np.dot(sigma_array, weights)))
                 
                 # Calculate Sharpe ratio
-                sharpe = (portfolio_return - self.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
+                sharpe = sharpe_ratio(portfolio_return, portfolio_risk, self.risk_free_rate)
                 
                 # Convert weights to dict
                 weights_dict = {ticker: float(weight) for ticker, weight in zip(tickers_ordered, weights)}
@@ -644,7 +611,7 @@ class PortfolioMVOptimizer:
                 random_portfolios.append({
                     "return": float(portfolio_return),
                     "risk": float(portfolio_risk),
-                    "sharpe_ratio": float(sharpe),
+                    "sharpe_ratio": sharpe,
                     "weights": weights_dict,
                     "weights_list": weights_list,
                     "type": "random"
@@ -668,62 +635,6 @@ class PortfolioMVOptimizer:
         """
         from .risk_profile_config import get_max_risk_for_profile
         return get_max_risk_for_profile(risk_profile)
-    
-    def calculate_portfolio_metrics(self, 
-                                   tickers: List[str],
-                                   weights: Dict[str, float]) -> Dict[str, float]:
-        """
-        Calculate portfolio metrics for given weights
-        
-        Args:
-            tickers: List of ticker symbols
-            weights: Dict of ticker -> weight
-            
-        Returns:
-            Dict with portfolio metrics
-        """
-        try:
-            # Get metrics from Agent 1 endpoint
-            mu_dict, sigma_df = self.get_ticker_metrics(tickers)
-            
-            # Convert mu to pandas Series
-            mu = pd.Series(mu_dict)
-            
-            # Ensure tickers are in same order
-            tickers_ordered = list(mu.index)
-            sigma_df = sigma_df.loc[tickers_ordered, tickers_ordered]
-            
-            # Convert weights to array
-            weights_array = np.array([weights.get(ticker, 0.0) for ticker in tickers_ordered])
-            
-            # Normalize weights
-            weights_array = weights_array / weights_array.sum() if weights_array.sum() > 0 else weights_array
-            
-            # Calculate portfolio return
-            portfolio_return = np.dot(weights_array, mu.values)
-            
-            # Calculate portfolio risk
-            portfolio_risk = np.sqrt(np.dot(weights_array, np.dot(sigma_df.values, weights_array)))
-            
-            # Apply safeguards
-            MAX_REALISTIC_RETURN = 0.50
-            MAX_REALISTIC_SHARPE = 2.5
-
-            portfolio_return = min(portfolio_return, MAX_REALISTIC_RETURN)
-
-            # Calculate Sharpe ratio
-            sharpe_ratio = (portfolio_return - self.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
-            sharpe_ratio = min(sharpe_ratio, MAX_REALISTIC_SHARPE)
-            
-            return {
-                "expected_return": float(portfolio_return),
-                "risk": float(portfolio_risk),
-                "sharpe_ratio": float(sharpe_ratio)
-            }
-            
-        except Exception as e:
-            logger.error(f"❌ Error calculating portfolio metrics: {e}")
-            raise
     
     def calculate_capital_market_line(self, 
                                      efficient_frontier: List[Dict[str, Any]],
@@ -755,8 +666,8 @@ class PortfolioMVOptimizer:
             
             # If market portfolio is provided, use it directly (ensures CML connects to market-opt portfolio)
             if market_portfolio is not None:
-                market_return = market_portfolio.get('return', 0)
-                market_risk = market_portfolio.get('risk', 0)
+                market_return = market_portfolio['return']
+                market_risk = market_portfolio['risk']
                 
                 if market_risk <= 0:
                     logger.warning("⚠️ Invalid market portfolio risk for CML calculation")
@@ -773,13 +684,13 @@ class PortfolioMVOptimizer:
                     return []
                 
                 # Find tangent portfolio (maximum Sharpe ratio on efficient frontier)
-                tangent_portfolio = max(
-                    efficient_frontier,
-                    key=lambda p: p.get('sharpe_ratio', 0) if p.get('sharpe_ratio') is not None else 0
-                )
+                rated = [p for p in efficient_frontier if p['sharpe_ratio'] is not None]
+                if not rated:
+                    return []
+                tangent_portfolio = max(rated, key=lambda p: p['sharpe_ratio'])
                 
-                market_return = tangent_portfolio.get('return', 0)
-                market_risk = tangent_portfolio.get('risk', 0)
+                market_return = tangent_portfolio['return']
+                market_risk = tangent_portfolio['risk']
                 
                 if market_risk <= 0:
                     logger.warning("⚠️ Invalid market risk for CML calculation")

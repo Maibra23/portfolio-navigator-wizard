@@ -1,5 +1,6 @@
 import { BarChart3, PieChart, Shield, TrendingUp } from "lucide-react";
 import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
+import { HistoryWarning } from "@/components/app/HistoryWarning";
 import { StatCard } from "@/components/app/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
@@ -39,6 +40,7 @@ export function PortfolioPerformance({ metrics, isLoading, error, onRetry }: Por
         ) : error ? (
           <ErrorWithRetry message={error} onRetry={onRetry} />
         ) : metrics ? (
+          <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <StatCard
               label={withTooltip("Yearly return (compound)", "compound_return")}
@@ -59,6 +61,14 @@ export function PortfolioPerformance({ metrics, isLoading, error, onRetry }: Por
               value={`${metrics.diversificationScore.toFixed(0)}%`}
               caption="Portfolio balance"
             />
+          </div>
+          <HistoryWarning
+            figures={[{
+              expected_return: metrics.expectedReturn,
+              compound_return: metrics.compoundReturn,
+              sharpe_ratio: metrics.sharpeRatio,
+            }]}
+          />
           </div>
         ) : (
           <p className="py-4 text-center text-muted-foreground">No figures yet</p>

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { formatPct } from "@/lib/format";
-import { returnTone } from "@/lib/portfolioMetrics";
+import { isUnusuallyHigh, returnTone } from "@/lib/portfolioMetrics";
 import { toneText } from "./tones";
 
 interface YearlyReturnProps {
@@ -19,6 +19,11 @@ export function YearlyReturn({ compound, average, className }: YearlyReturnProps
       <span className="block text-xs font-normal text-muted-foreground">
         Average yearly return {formatPct(average)}
       </span>
+      {isUnusuallyHigh({ compound_return: compound, expected_return: average }) && (
+        <span className="block text-xs font-normal text-warning">
+          Unusually high. History says little about the future.
+        </span>
+      )}
     </>
   );
 }

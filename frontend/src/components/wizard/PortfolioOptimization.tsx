@@ -1,5 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { formatSEK } from "@/lib/format";
+import { formatPct, formatRatio, formatSEK } from "@/lib/format";
+import {
+  isFigure,
+  type PortfolioFigures,
+  type SelectedPortfolioData,
+} from "@/lib/portfolioMetrics";
+import { usePortfolioMetrics } from "@/hooks/usePortfolioMetrics";
+import { ErrorWithRetry } from "@/components/app/ErrorWithRetry";
+import { YearlyReturn } from "@/components/app/YearlyReturn";
+import {
+  MonteCarloCard,
+  PerformanceSummaryCard,
+  QualityScoreCard,
+  type TripleOptimizationResponse as SharedOptimizationResponse,
+} from "./FinalAnalysisComponents";
+import { PortfolioComparisonTable } from "./PortfolioComparisonTable";
 import React, {
   useState,
   useEffect,
@@ -12,21 +27,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
 import { StepHeaderIcon } from "@/components/wizard/StepHeaderIcon";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   ScatterChart,
   Scatter,
@@ -38,12 +41,9 @@ import {
   Legend,
   ReferenceArea,
   ReferenceDot,
-  ReferenceLine,
   Line,
   ComposedChart,
-  Customized,
   Label,
-  AreaChart,
   Area,
 } from "recharts";
 import type { TooltipProps } from "recharts";
@@ -55,16 +55,10 @@ import { portfolio as portfolioIdentity, categorical } from "@/lib/seriesColors"
 import { ChartPanel } from "@/components/app/ChartPanel";
 import { ChartLegend } from "@/components/app/ChartLegend";
 import { DataTable } from "@/components/app/DataTable";
-import { KeyValueList } from "@/components/app/KeyValueList";
-import { PercentileStrip } from "@/components/app/PercentileStrip";
-import { SeriesMarker } from "@/components/app/SeriesMarker";
-import { mergeHistograms } from "@/lib/histogram";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
 import {
   ArrowLeft,
-  ArrowRight,
-  TrendingUp,
   Shield,
   BarChart3,
   Target,
@@ -73,36 +67,20 @@ import {
   CheckCircle,
   AlertTriangle,
   Lightbulb,
-  PieChart,
   LineChart,
-  Settings,
-  Database,
-  XCircle,
   RotateCcw,
-  Maximize2,
-  Minimize2,
   Loader2,
   RefreshCw,
   ZoomOut,
   ZoomIn,
-  Award,
-  AlertCircle,
-  TrendingDown,
-  Activity,
-  Eye,
-  EyeOff,
   BookOpen,
   ChevronDown,
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  getChartTheme,
-  getPortfolioColors,
-  getVisualizationPalette,
-} from "@/utils/chartThemes";
+import { getChartTheme, getPortfolioColors, getVisualizationPalette } from "@/utils/chartThemes";
 import { getRechartsTooltipProps } from "@/utils/rechartsTooltipConfig";
 import { Skeleton } from "@/components/ui/skeleton";
-import { colors, bgColors, borderColors, getValueColor } from "@/utils/semanticColors";
+import { colors } from "@/utils/semanticColors";
 
 // Layout constants (theme-independent)
 const layoutConstants = {
@@ -116,30 +94,8 @@ const layoutConstants = {
   },
 };
 
-const formatPercent = (value: number | null | undefined) => {
-  if (value == null || typeof value !== "number" || !isFinite(value))
-    return "N/A";
-  return `${(value * 100).toFixed(2)}%`;
-};
-
-interface PortfolioMetrics {
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
-  sharpeRatio: number;
-}
-
-// Selected portfolio data to pass to next step
-interface SelectedPortfolioData {
-  source: "current" | "weights" | "market";
-  tickers: string[];
-  weights: Record<string, number>;
-  metrics: {
-    expected_return: number;
-    risk: number;
-    sharpe_ratio: number;
-  };
-}
+const formatPercent = (value: number | null | undefined) =>
+  formatPct(value, { decimals: 2 });
 
 interface PortfolioOptimizationProps {
   onNext: () => void;
@@ -147,7 +103,6 @@ interface PortfolioOptimizationProps {
   selectedStocks: PortfolioAllocation[];
   riskProfile: string;
   capital: number;
-  portfolioMetrics?: PortfolioMetrics | null;
   onPortfolioSelection?: (portfolio: SelectedPortfolioData) => void;
   initialSelectedPortfolio?: SelectedPortfolioData | null;
 }
@@ -157,13 +112,6 @@ interface PortfolioAllocation {
   allocation: number;
   name?: string;
   assetType?: "stock" | "bond" | "etf";
-}
-
-interface OptimizationResult {
-  weights: number[];
-  expectedReturn: number;
-  risk: number;
-  diversificationScore: number;
 }
 
 interface EfficientFrontierPoint {
@@ -207,7 +155,6 @@ interface DataCoordinates {
 
 const clampValue = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
-const clampRiskValue = (value: number) => clampValue(value, 0, 1.4);
 const clampNormalized = (value: number) => clampValue(value, 0, 1);
 const normalizedToDomain = (normalized: number, domain: [number, number]) =>
   domain[0] + normalized * (domain[1] - domain[0]);
@@ -221,19 +168,11 @@ interface MVOOptimizationResponse {
     tickers: string[];
     weights: Record<string, number>;
     weights_list: number[];
-    metrics: {
-      expected_return: number;
-      risk: number;
-      sharpe_ratio: number;
-    };
+    metrics: PortfolioFigures;
   };
   current_portfolio?: {
     weights: Record<string, number>;
-    metrics: {
-      expected_return: number;
-      risk: number;
-      sharpe_ratio: number;
-    };
+    metrics: PortfolioFigures;
   };
   efficient_frontier: EfficientFrontierPoint[];
   inefficient_frontier?: EfficientFrontierPoint[]; // Lower part of hyperbola
@@ -251,161 +190,12 @@ interface MVOOptimizationResponse {
   };
 }
 
-// Monte Carlo simulation results
-interface MonteCarloResult {
-  simulated_returns: number[];
-  percentiles: {
-    p5: number;
-    p25: number;
-    p50: number;
-    p75: number;
-    p95: number;
-  };
-  probability_positive: number;
-  probability_loss_thresholds: {
-    loss_5pct: number;
-    loss_10pct: number;
-    loss_20pct: number;
-    loss_30pct: number;
-  };
-  histogram_data: Array<{
-    return: number;
-    return_pct: number;
-    count: number;
-    frequency: number;
-  }>;
-  statistics: {
-    mean: number;
-    std: number;
-    min: number;
-    max: number;
-    median: number;
-  };
-  probability_statements: string[];
-  parameters: {
-    expected_return: number;
-    risk: number;
-    num_simulations: number;
-    time_horizon_years: number;
-  };
-}
-
-// Quality Score breakdown
-interface QualityScoreResult {
-  composite_score: number;
-  rating: string;
-  rating_color: string;
-  factor_breakdown: {
-    risk_profile_compliance: {
-      score: number;
-      weight: number;
-      label: string;
-      description: string;
-    };
-    sortino_ratio: {
-      score: number;
-      raw_value: number;
-      weight: number;
-      label: string;
-      description: string;
-    };
-    diversification: {
-      score: number;
-      weight: number;
-      label: string;
-      description: string;
-    };
-    consistency: {
-      score: number;
-      weight: number;
-      label: string;
-      description: string;
-    };
-  };
-  weights_used: Record<string, number>;
-}
-
-interface DualOptimizationResponse {
-  current_portfolio: {
-    tickers: string[];
-    weights: Record<string, number>;
-    metrics: {
-      expected_return: number;
-      risk: number;
-      sharpe_ratio: number;
-    };
-  };
-  optimized_portfolio: MVOOptimizationResponse; // Optimized portfolio from market tickers
-  comparison: {
-    return_difference: number;
-    risk_difference: number;
-    sharpe_difference: number;
-    optimized_tickers: string[];
-    current_tickers: string[];
-    current_metrics_unreliable?: boolean;
-    reliability_reasons?: string[];
-    comparison_notes?: string[];
-    monte_carlo?: {
-      current: MonteCarloResult;
-      optimized: MonteCarloResult;
-    };
-    quality_scores?: {
-      current: QualityScoreResult;
-      optimized: QualityScoreResult;
-    };
-  };
-}
-
 interface TripleOptimizationResponse {
-  current_portfolio: {
-    tickers: string[];
-    weights: Record<string, number>;
-    metrics: {
-      expected_return: number;
-      risk: number;
-      sharpe_ratio: number;
-    };
-  };
-  weights_optimized_portfolio: MVOOptimizationResponse; // Weights-only optimization
-  market_optimized_portfolio: MVOOptimizationResponse | null; // Market exploration (optional)
-  comparison: {
-    weights_vs_current: {
-      return_difference: number;
-      risk_difference: number;
-      sharpe_difference: number;
-    };
-    market_vs_current: {
-      return_difference: number;
-      risk_difference: number;
-      sharpe_difference: number;
-    } | null;
-    market_vs_weights: {
-      return_difference: number;
-      risk_difference: number;
-      sharpe_difference: number;
-    } | null;
-    best_return: "current" | "weights" | "market";
-    best_risk: "current" | "weights" | "market";
-    best_sharpe: "current" | "weights" | "market";
-    monte_carlo?: {
-      current: MonteCarloResult;
-      weights: MonteCarloResult;
-      market: MonteCarloResult | null;
-    };
-    quality_scores?: {
-      current: QualityScoreResult;
-      weights: QualityScoreResult;
-      market: QualityScoreResult | null;
-    };
-  };
-  optimization_metadata: {
-    strategy_used: string;
-    attempts_made: number;
-    market_exploration_attempted: boolean;
-    market_exploration_successful: boolean;
-    recommendation: "current" | "weights" | "market";
-    processing_time_seconds: number;
-  };
+  current_portfolio: { tickers: string[]; weights: Record<string, number>; metrics: PortfolioFigures };
+  weights_optimized_portfolio: MVOOptimizationResponse;
+  market_optimized_portfolio: MVOOptimizationResponse | null;
+  comparison: SharedOptimizationResponse["comparison"];
+  optimization_metadata: SharedOptimizationResponse["optimization_metadata"];
 }
 
 // Helper function to get risk profile display name
@@ -426,7 +216,6 @@ export const PortfolioOptimization = ({
   selectedStocks,
   riskProfile,
   capital,
-  portfolioMetrics: initialMetrics,
   onPortfolioSelection,
   initialSelectedPortfolio,
 }: PortfolioOptimizationProps) => {
@@ -442,8 +231,6 @@ export const PortfolioOptimization = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingEligibleTickers, setIsLoadingEligibleTickers] =
     useState(false);
-  const [optimizationResults, setOptimizationResults] =
-    useState<OptimizationResult | null>(null);
   const [efficientFrontier, setEfficientFrontier] = useState<
     EfficientFrontierPoint[]
   >([]);
@@ -456,22 +243,11 @@ export const PortfolioOptimization = ({
   const [mvoResults, setMvoResults] = useState<MVOOptimizationResponse | null>(
     null,
   );
-  const [dualOptimizationResults, setDualOptimizationResults] =
-    useState<DualOptimizationResponse | null>(null);
   const [tripleOptimizationResults, setTripleOptimizationResults] =
     useState<TripleOptimizationResponse | null>(null);
   const [selectedPortfolio, setSelectedPortfolio] = useState<
     "current" | "weights" | "market"
   >("current");
-  const isTriple = Boolean(tripleOptimizationResults);
-  const [returnScenarioVisibility, setReturnScenarioVisibility] = useState({
-    current: true,
-    weights: true,
-    market: true,
-  });
-  const [selectedReturnScenario, setSelectedReturnScenario] = useState<
-    string | null
-  >(null);
   const [eligibleTickers, setEligibleTickers] = useState<EligibleTicker[]>([]);
   /** Tickers for Stock Universe chart only (relaxed criteria, almost all). Optimization uses eligibleTickers. */
   const [stockUniverseTickers, setStockUniverseTickers] = useState<EligibleTicker[]>([]);
@@ -557,24 +333,11 @@ export const PortfolioOptimization = ({
     [],
   );
 
-  // Initialize currentMetrics - check if we can use initialMetrics on mount
-  // MUST be declared before eligibleTickersDomain useMemo which uses it
-  const [currentMetrics, setCurrentMetrics] = useState<any>(() => {
-    // On mount, check if selectedStocks matches and we have initialMetrics
-    if (initialMetrics && selectedStocks && selectedStocks.length > 0) {
-      // Since currentPortfolio is initialized from selectedStocks, they should match on mount
-      console.log(
-        "✅ Initializing metrics from props on mount:",
-        initialMetrics,
-      );
-      return {
-        expectedReturn: initialMetrics.expectedReturn,
-        risk: initialMetrics.risk,
-        diversificationScore: initialMetrics.diversificationScore,
-      };
-    }
-    return null;
-  });
+  const {
+    metrics: currentMetrics,
+    error: metricsError,
+    retry: retryMetrics,
+  } = usePortfolioMetrics(currentPortfolio, riskProfile);
 
   // Memoized list of portfolio tickers with their data from eligibleTickers or fetched metrics
   // MUST be declared before eligibleTickersDomain useMemo which uses it
@@ -633,18 +396,14 @@ export const PortfolioOptimization = ({
             isFinite(volatility) &&
             isFinite(expected_return)
           ) {
-            // Only add if return is positive (exclude zero or negative)
-            if (expected_return > 0) {
-              result.push({
-                // Always include portfolio tickers; clamp into chart range instead of filtering them out
-                volatility: clampRiskValue(Math.max(0, volatility)), // 0–1.4, domain later caps to 1.1
-                expected_return: clampValue(expected_return, 0, 1.0), // 0–1.0 (0–100% return)
-                ticker: tickerData.ticker,
-                company_name: tickerData.company_name || tickerData.ticker,
-                sector: tickerData.sector,
-                isSelected: true,
-              });
-            }
+            result.push({
+              volatility,
+              expected_return,
+              ticker: tickerData.ticker,
+              company_name: tickerData.company_name || tickerData.ticker,
+              sector: tickerData.sector,
+              isSelected: true,
+            });
           }
         }
       });
@@ -664,19 +423,14 @@ export const PortfolioOptimization = ({
           currentPortfolio.find(
             (s) => s?.symbol?.toUpperCase().trim() === symbol,
           )?.symbol || symbol;
-        // Only add if return is positive (exclude zero or negative)
-        const ret = metrics.expected_return ?? 0;
-        if (ret > 0) {
-          result.push({
-            // Always include portfolio tickers; clamp into chart range instead of filtering them out
-            volatility: clampRiskValue(Math.max(0, metrics.volatility || 0)), // 0–1.4, domain later caps to 1.1
-            expected_return: clampValue(ret, 0, 1.0), // 0–1.0 (0–100% return)
-            ticker: originalTicker, // Use original format
-            company_name: metrics.company_name || originalTicker,
-            sector: metrics.sector,
-            isSelected: true,
-          });
-        }
+        result.push({
+          volatility: metrics.volatility,
+          expected_return: metrics.expected_return,
+          ticker: originalTicker, // Use original format
+          company_name: metrics.company_name || originalTicker,
+          sector: metrics.sector,
+          isSelected: true,
+        });
       }
     });
 
@@ -723,14 +477,10 @@ export const PortfolioOptimization = ({
             s.symbol.toUpperCase().trim() === t.ticker.toUpperCase().trim(),
         );
       })
-      .filter((t) => {
-        const vol = t?.volatility ?? 0;
-        const ret = t?.expected_return ?? 0;
-        return vol >= 0 && vol <= 2.0 && ret >= -1.05 && ret <= 1.05;
-      })
+      .filter((t) => isFigure(t.volatility) && isFigure(t.expected_return))
       .map((t) => ({
-        volatility: t.volatility || 0,
-        expected_return: t.expected_return ?? 0,
+        volatility: t.volatility,
+        expected_return: t.expected_return,
         ticker: t.ticker,
         company_name: t.company_name,
         sector: t.sector,
@@ -814,57 +564,28 @@ export const PortfolioOptimization = ({
 
   // Dynamic metrics for Efficient Frontier educational copy (theme-aware collapsible)
   const efficientFrontierExplanationMetrics = useMemo(() => {
-    const curMetrics =
-      tripleOptimizationResults?.current_portfolio?.metrics ??
-      mvoResults?.current_portfolio?.metrics;
-    const curRet =
-      (curMetrics?.expected_return ?? currentMetrics?.expectedReturn ?? 0) *
-      100;
-    const curRisk = (curMetrics?.risk ?? currentMetrics?.risk ?? 0) * 100;
-    const curSharpe =
-      curMetrics?.sharpe_ratio != null && isFinite(curMetrics.sharpe_ratio)
-        ? curMetrics.sharpe_ratio.toFixed(2)
-        : currentMetrics?.sharpeRatio != null &&
-            isFinite(currentMetrics?.sharpeRatio)
-          ? currentMetrics.sharpeRatio.toFixed(2)
-          : "—";
-    const opt =
+    const current = tripleOptimizationResults?.current_portfolio?.metrics;
+    const optimal =
       tripleOptimizationResults?.market_optimized_portfolio?.optimized_portfolio
         ?.metrics ??
       tripleOptimizationResults?.weights_optimized_portfolio
-        ?.optimized_portfolio?.metrics ??
-      mvoResults?.optimized_portfolio?.metrics;
-    if (!opt) {
-      return {
-        currentReturn: curRet.toFixed(2),
-        currentRisk: curRisk.toFixed(2),
-        currentSharpe: curSharpe,
-        hasOptimal: false,
-        optimalReturn: "",
-        optimalRisk: "",
-        optimalSharpe: "",
-        riskReductionPct: "",
-      };
-    }
-    const optRet = (opt.expected_return ?? 0) * 100;
-    const optRisk = (opt.risk ?? 0) * 100;
-    const optSharpe =
-      opt.sharpe_ratio != null && isFinite(opt.sharpe_ratio)
-        ? opt.sharpe_ratio.toFixed(2)
-        : "—";
-    const riskReductionPct =
-      curRisk > 0 ? (((curRisk - optRisk) / curRisk) * 100).toFixed(1) : "—";
+        ?.optimized_portfolio?.metrics;
+    if (!current || !optimal) return null;
+    const percent = (value: number) => (value * 100).toFixed(2);
     return {
-      currentReturn: curRet.toFixed(2),
-      currentRisk: curRisk.toFixed(2),
-      currentSharpe: curSharpe,
+      currentReturn: percent(current.expected_return),
+      currentRisk: percent(current.risk),
+      currentSharpe: formatRatio(current.sharpe_ratio),
       hasOptimal: true,
-      optimalReturn: optRet.toFixed(2),
-      optimalRisk: optRisk.toFixed(2),
-      optimalSharpe: optSharpe,
-      riskReductionPct,
+      optimalReturn: percent(optimal.expected_return),
+      optimalRisk: percent(optimal.risk),
+      optimalSharpe: formatRatio(optimal.sharpe_ratio),
+      riskReductionPct:
+        current.risk > 0
+          ? (((current.risk - optimal.risk) / current.risk) * 100).toFixed(1)
+          : "—",
     };
-  }, [tripleOptimizationResults, mvoResults, currentMetrics]);
+  }, [tripleOptimizationResults]);
 
   // Calculate default domain ranges for zoom (percentile-based so chart focuses on main cluster, not outliers)
   const eligibleTickersDomain = useMemo(() => {
@@ -958,22 +679,9 @@ export const PortfolioOptimization = ({
       if (volRange <= 0 || retRange <= 0) return null;
 
       const padding = 0.12;
-      const RISK_AXIS_CAP = 1.5; // absolute cap for X axis
-      // X-axis: extend to 100–120% of data scale (maxVol is 100%, give up to 120% depending on range)
-      const maxX = Math.min(
-        Math.max(maxVol * 1.2, maxVol + volRange * 0.1),
-        RISK_AXIS_CAP,
-      );
-      const RETURN_AXIS_CAP = 1.05; // 105%
-      const RETURN_AXIS_FLOOR = -0.05; // -5% — limit negative Y range
-      const minY = Math.max(
-        minRet - retRange * padding,
-        RETURN_AXIS_FLOOR,
-      );
-      const maxY = Math.min(
-        Math.max(maxRet + retRange * padding, minY + 0.01),
-        RETURN_AXIS_CAP,
-      );
+      const maxX = Math.max(maxVol * 1.2, maxVol + volRange * 0.1);
+      const minY = minRet - retRange * padding;
+      const maxY = maxRet + retRange * padding;
 
       const domain = {
         x: [0, maxX] as [number, number],
@@ -987,8 +695,6 @@ export const PortfolioOptimization = ({
     }
   }, [stockUniverseTickers, eligibleTickers, currentMetrics, portfolioTickersData]);
 
-  const STOCK_UNIVERSE_RETURN_FLOOR = -0.05; // -5% — limit negative Y range
-  const STOCK_UNIVERSE_RETURN_CAP = 1.05;
   // Effective Stock Universe domain: apply button zoom (level 1 = base, <1 = zoom out, >1 = zoom in); Y-axis linear to support negative returns
   const effectiveEligibleTickersDomain = useMemo(() => {
     const base = eligibleTickersOriginalDomain || eligibleTickersDomain;
@@ -1002,14 +708,14 @@ export const PortfolioOptimization = ({
     const xEffectiveRange = xRange / eligibleTickersZoomLevel;
     const xDomain: [number, number] = [
       Math.max(0, xCenter - xEffectiveRange / 2),
-      Math.min(1.5, xCenter + xEffectiveRange / 2),
+      xCenter + xEffectiveRange / 2,
     ];
     const yCenter = (yMin + yMax) / 2;
     const yRange = Math.max(yMax - yMin, 0.01);
     const yEffectiveRange = yRange / eligibleTickersZoomLevel;
     const yDomain: [number, number] = [
-      Math.max(STOCK_UNIVERSE_RETURN_FLOOR, yCenter - yEffectiveRange / 2),
-      Math.min(STOCK_UNIVERSE_RETURN_CAP, yCenter + yEffectiveRange / 2),
+      yCenter - yEffectiveRange / 2,
+      yCenter + yEffectiveRange / 2,
     ];
     return { x: xDomain, y: yDomain };
   }, [eligibleTickersDomain, eligibleTickersOriginalDomain, eligibleTickersZoomLevel]);
@@ -1172,10 +878,10 @@ export const PortfolioOptimization = ({
       const portfolioPointsForMargin: Array<{ risk: number; return: number }> = [];
 
       // Get risk-free rate for CML origin
-      const riskFreeRate = mvoResults?.metadata?.risk_free_rate ?? 0.038; // Default 3.8%
+      const riskFreeRate = mvoResults?.metadata?.risk_free_rate;
 
       // Only include risk-free rate point if CML is visible
-      if (visibleSeries.cml) {
+      if (visibleSeries.cml && isFigure(riskFreeRate)) {
         allPoints.push({ risk: 0, return: riskFreeRate });
       }
 
@@ -1193,10 +899,8 @@ export const PortfolioOptimization = ({
             !isNaN(p.risk) &&
             !isNaN(p.return) &&
             isFinite(p.risk) &&
-            isFinite(p.return) &&
-            p.return >= 0
+            isFinite(p.return)
           ) {
-            // Only include non-negative returns
             allPoints.push({ risk: p.risk, return: p.return });
           }
         });
@@ -1216,10 +920,8 @@ export const PortfolioOptimization = ({
             !isNaN(p.risk) &&
             !isNaN(p.return) &&
             isFinite(p.risk) &&
-            isFinite(p.return) &&
-            p.return >= 0
+            isFinite(p.return)
           ) {
-            // Only include non-negative returns
             allPoints.push({ risk: p.risk, return: p.return });
           }
         });
@@ -1239,10 +941,8 @@ export const PortfolioOptimization = ({
             !isNaN(p.risk) &&
             !isNaN(p.return) &&
             isFinite(p.risk) &&
-            isFinite(p.return) &&
-            p.return >= 0
+            isFinite(p.return)
           ) {
-            // Only include non-negative returns
             allPoints.push({ risk: p.risk, return: p.return });
           }
         });
@@ -1260,8 +960,7 @@ export const PortfolioOptimization = ({
             !isNaN(risk) &&
             !isNaN(ret) &&
             isFinite(risk) &&
-            isFinite(ret) &&
-            ret >= 0
+            isFinite(ret)
           ) {
             allPoints.push({ risk, return: ret });
             portfolioPointsForMargin.push({ risk, return: ret });
@@ -1275,8 +974,7 @@ export const PortfolioOptimization = ({
             !isNaN(risk) &&
             !isNaN(ret) &&
             isFinite(risk) &&
-            isFinite(ret) &&
-            ret >= 0
+            isFinite(ret)
           ) {
             allPoints.push({ risk, return: ret });
             portfolioPointsForMargin.push({ risk, return: ret });
@@ -1288,8 +986,7 @@ export const PortfolioOptimization = ({
           !isNaN(currentMetrics.risk) &&
           !isNaN(currentMetrics.expectedReturn) &&
           isFinite(currentMetrics.risk) &&
-          isFinite(currentMetrics.expectedReturn) &&
-          currentMetrics.expectedReturn >= 0
+          isFinite(currentMetrics.expectedReturn)
         ) {
           allPoints.push({
             risk: currentMetrics.risk,
@@ -1320,8 +1017,7 @@ export const PortfolioOptimization = ({
           !isNaN(risk) &&
           !isNaN(ret) &&
           isFinite(risk) &&
-          isFinite(ret) &&
-          ret >= 0
+          isFinite(ret)
         ) {
           allPoints.push({ risk, return: ret });
           portfolioPointsForMargin.push({ risk, return: ret });
@@ -1346,15 +1042,14 @@ export const PortfolioOptimization = ({
           !isNaN(risk) &&
           !isNaN(ret) &&
           isFinite(risk) &&
-          isFinite(ret) &&
-          ret >= 0
+          isFinite(ret)
         ) {
           allPoints.push({ risk, return: ret });
           portfolioPointsForMargin.push({ risk, return: ret });
         }
       }
 
-      // Only include inefficient frontier if visible - but exclude negative returns
+      // Only include inefficient frontier if visible
       if (
         visibleSeries.inefficientFrontier &&
         inefficientFrontier &&
@@ -1368,10 +1063,8 @@ export const PortfolioOptimization = ({
             !isNaN(p.risk) &&
             !isNaN(p.return) &&
             isFinite(p.risk) &&
-            isFinite(p.return) &&
-            p.return >= 0
+            isFinite(p.return)
           ) {
-            // Only include non-negative returns
             allPoints.push({ risk: p.risk, return: p.return });
           }
         });
@@ -1389,20 +1082,19 @@ export const PortfolioOptimization = ({
           const risk = tripleOptimizationResults.current_portfolio.metrics.risk;
           const ret =
             tripleOptimizationResults.current_portfolio.metrics.expected_return;
-          if (isFinite(risk) && isFinite(ret) && ret >= 0) {
+          if (isFinite(risk) && isFinite(ret)) {
             portfolioOnly.push({ risk, return: ret });
           }
         } else if (mvoResults?.current_portfolio?.metrics) {
           const risk = mvoResults.current_portfolio.metrics.risk;
           const ret = mvoResults.current_portfolio.metrics.expected_return;
-          if (isFinite(risk) && isFinite(ret) && ret >= 0) {
+          if (isFinite(risk) && isFinite(ret)) {
             portfolioOnly.push({ risk, return: ret });
           }
         } else if (
           currentMetrics &&
           typeof currentMetrics.risk === "number" &&
-          typeof currentMetrics.expectedReturn === "number" &&
-          currentMetrics.expectedReturn >= 0
+          typeof currentMetrics.expectedReturn === "number"
         ) {
           portfolioOnly.push({
             risk: currentMetrics.risk,
@@ -1416,7 +1108,7 @@ export const PortfolioOptimization = ({
           const m =
             tripleOptimizationResults.weights_optimized_portfolio
               .optimized_portfolio.metrics;
-          if (isFinite(m.risk) && isFinite(m.expected_return) && m.expected_return >= 0) {
+          if (isFinite(m.risk) && isFinite(m.expected_return)) {
             portfolioOnly.push({ risk: m.risk, return: m.expected_return });
           }
         }
@@ -1427,7 +1119,7 @@ export const PortfolioOptimization = ({
           const m =
             tripleOptimizationResults.market_optimized_portfolio
               .optimized_portfolio.metrics;
-          if (isFinite(m.risk) && isFinite(m.expected_return) && m.expected_return >= 0) {
+          if (isFinite(m.risk) && isFinite(m.expected_return)) {
             portfolioOnly.push({ risk: m.risk, return: m.expected_return });
           }
         }
@@ -1435,11 +1127,11 @@ export const PortfolioOptimization = ({
           const pr = portfolioOnly.map((p) => p.risk).filter((r) => isFinite(r));
           const pret = portfolioOnly
             .map((p) => p.return)
-            .filter((r) => isFinite(r) && r >= 0);
+            .filter((r) => isFinite(r));
           if (pr.length > 0 && pret.length > 0) {
             let pMinR = Math.min(...pr);
             let pMaxR = Math.max(...pr);
-            let pMinRet = Math.max(0, Math.min(...pret));
+            let pMinRet = Math.min(...pret);
             let pMaxRet = Math.max(...pret);
             let pRiskRange = pMaxR - pMinR;
             let pRetRange = pMaxRet - pMinRet;
@@ -1451,7 +1143,7 @@ export const PortfolioOptimization = ({
             }
             if (pRetRange <= 0) {
               const c = (pMinRet + pMaxRet) / 2;
-              pMinRet = Math.max(0, c - 0.05);
+              pMinRet = c - 0.05;
               pMaxRet = c + 0.05;
               pRetRange = pMaxRet - pMinRet;
             }
@@ -1462,7 +1154,7 @@ export const PortfolioOptimization = ({
                 pMaxR + pRiskRange * pad,
               ] as [number, number],
               y: [
-                Math.max(0, pMinRet - pRetRange * pad),
+                pMinRet - pRetRange * pad,
                 pMaxRet + pRetRange * pad,
               ] as [number, number],
             };
@@ -1474,7 +1166,7 @@ export const PortfolioOptimization = ({
       const risks = allPoints.map((p) => p.risk).filter((r) => isFinite(r));
       const returns = allPoints
         .map((p) => p.return)
-        .filter((r) => isFinite(r) && r >= 0); // Filter out negative returns
+        .filter((r) => isFinite(r));
 
       if (risks.length === 0 || returns.length === 0) {
         return defaultDomain;
@@ -1508,8 +1200,8 @@ export const PortfolioOptimization = ({
           : riskP95;
       let minRet =
         portfolioRets.length > 0
-          ? Math.max(0, Math.min(retP5, ...portfolioRets))
-          : Math.max(0, retP5);
+          ? Math.min(retP5, ...portfolioRets)
+          : retP5;
       let maxRet =
         portfolioRets.length > 0
           ? Math.max(retP95, ...portfolioRets)
@@ -1535,7 +1227,7 @@ export const PortfolioOptimization = ({
       }
       if (retRange <= 0) {
         const center = (minRet + maxRet) / 2;
-        minRet = Math.max(0, center - 0.05);
+        minRet = center - 0.05;
         maxRet = center + 0.05;
         retRange = maxRet - minRet;
       }
@@ -1543,8 +1235,7 @@ export const PortfolioOptimization = ({
       // Use 35% padding for better visibility
       const padding = 0.35;
 
-      // For Y-axis: Start from 0 or minimum positive return, no negative values
-      let yMin = Math.max(0, minRet - retRange * padding);
+      let yMin = minRet - retRange * padding;
       let yMax = maxRet + retRange * padding;
 
       // For X-axis: Start from 0 to show CML origin
@@ -1567,7 +1258,7 @@ export const PortfolioOptimization = ({
           xSpan = xMax - xMin;
         }
         if (ret <= yMin + ySpan * portfolioMargin) {
-          yMin = Math.max(0, ret - ySpan * portfolioMargin);
+          yMin = ret - ySpan * portfolioMargin;
           ySpan = yMax - yMin;
         }
         if (ret >= yMax - ySpan * portfolioMargin) {
@@ -1575,13 +1266,6 @@ export const PortfolioOptimization = ({
           ySpan = yMax - yMin;
         }
       }
-
-      // Clamp return (Y) to ±105% to avoid unrealistic scale
-      const RETURN_AXIS_CAP = 1.05;
-      const RETURN_AXIS_FLOOR = -1.05;
-      yMin = Math.max(yMin, RETURN_AXIS_FLOOR);
-      yMax = Math.min(yMax, RETURN_AXIS_CAP);
-      if (yMax <= yMin) yMax = yMin + 0.01;
 
       const domain = {
         x: [xMin, xMax] as [number, number],
@@ -1846,7 +1530,7 @@ export const PortfolioOptimization = ({
       // Calculate new domain from data coordinates
       const minX = Math.min(startXData, endXData);
       const maxX = Math.max(startXData, endXData);
-      const minY = Math.max(0, Math.min(startYData, endYData)); // Ensure Y doesn't go below 0
+      const minY = Math.min(startYData, endYData);
       const maxY = Math.max(startYData, endYData);
 
       // Ensure minimum zoom size (at least 5% of current domain range)
@@ -2387,98 +2071,6 @@ export const PortfolioOptimization = ({
     }
   }, [efficientFrontierZoomHistory, resetEfficientFrontierBoxZoom]);
 
-  // Helper function to check if we should use initial metrics
-  const shouldUseInitialMetrics = useCallback(
-    (portfolio: PortfolioAllocation[]): boolean => {
-      if (
-        !initialMetrics ||
-        !portfolio ||
-        portfolio.length === 0 ||
-        !selectedStocks ||
-        selectedStocks.length === 0
-      ) {
-        return false;
-      }
-
-      // Check if the portfolio matches selectedStocks (same symbols and allocations)
-      const sortedPortfolio = [...portfolio].sort((a, b) =>
-        a.symbol.localeCompare(b.symbol),
-      );
-      const sortedSelected = [...selectedStocks].sort((a, b) =>
-        a.symbol.localeCompare(b.symbol),
-      );
-
-      if (sortedPortfolio.length !== sortedSelected.length) {
-        return false;
-      }
-
-      return sortedPortfolio.every(
-        (stock, idx) =>
-          stock.symbol === sortedSelected[idx].symbol &&
-          Math.abs(stock.allocation - sortedSelected[idx].allocation) < 0.1,
-      );
-    },
-    [initialMetrics, selectedStocks],
-  );
-
-  // Calculate current portfolio metrics
-  const calculateCurrentMetrics = useCallback(async () => {
-    if (!currentPortfolio || currentPortfolio.length === 0) {
-      setCurrentMetrics(null);
-      return null;
-    }
-
-    try {
-      const response = await fetch("/api/v1/portfolio/calculate-metrics", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          allocations: currentPortfolio,
-          riskProfile: riskProfile,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to calculate metrics: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      return {
-        expectedReturn: data.expectedReturn,
-        risk: data.risk,
-        diversificationScore: data.diversificationScore,
-      };
-    } catch (err) {
-      console.error("Error calculating metrics:", err);
-      return null;
-    }
-  }, [currentPortfolio, riskProfile]);
-
-  // Helper function to check if two portfolios match (same symbols and allocations)
-  const portfoliosMatch = useCallback(
-    (
-      portfolio1: PortfolioAllocation[],
-      portfolio2: PortfolioAllocation[],
-    ): boolean => {
-      if (!portfolio1 || !portfolio2 || portfolio1.length !== portfolio2.length)
-        return false;
-      const sorted1 = [...portfolio1].sort((a, b) =>
-        a.symbol.localeCompare(b.symbol),
-      );
-      const sorted2 = [...portfolio2].sort((a, b) =>
-        a.symbol.localeCompare(b.symbol),
-      );
-      return sorted1.every(
-        (stock, idx) =>
-          stock.symbol === sorted2[idx].symbol &&
-          Math.abs(stock.allocation - sorted2[idx].allocation) < 0.1,
-      );
-    },
-    [],
-  );
-
   // Sync currentPortfolio when selectedStocks changes
   useEffect(() => {
     if (selectedStocks && selectedStocks.length > 0) {
@@ -2486,47 +2078,6 @@ export const PortfolioOptimization = ({
     }
   }, [selectedStocks]);
 
-  // Initialize or update metrics when portfolio or initialMetrics change
-  useEffect(() => {
-    // First, check if we can use initial metrics (portfolio matches selectedStocks)
-    if (shouldUseInitialMetrics(currentPortfolio)) {
-      console.log(
-        "✅ Using existing portfolio metrics from StockSelection:",
-        initialMetrics,
-      );
-      setCurrentMetrics({
-        expectedReturn: initialMetrics!.expectedReturn,
-        risk: initialMetrics!.risk,
-        diversificationScore: initialMetrics!.diversificationScore,
-      });
-      return;
-    }
-
-    // If initial metrics don't match or don't exist, calculate metrics
-    const fetchMetrics = async () => {
-      try {
-        if (currentPortfolio && currentPortfolio.length > 0) {
-          const metrics = await calculateCurrentMetrics();
-          if (metrics) {
-            setCurrentMetrics(metrics);
-          }
-        } else {
-          setCurrentMetrics(null);
-        }
-      } catch (error) {
-        console.error("Error in fetchMetrics useEffect:", error);
-        setCurrentMetrics(null);
-      }
-    };
-
-    fetchMetrics();
-  }, [
-    currentPortfolio,
-    calculateCurrentMetrics,
-    initialMetrics,
-    selectedStocks,
-    shouldUseInitialMetrics,
-  ]);
 
   // Store original domain when eligibleTickersDomain changes (for zoom)
   // Lock the original domain once set, only reset if data fundamentally changes
@@ -2628,10 +2179,10 @@ export const PortfolioOptimization = ({
             !t.sector || t.sector.toLowerCase() === "unknown";
           if (!(typeof t.expected_return === "number" && typeof t.volatility === "number" && t.volatility > 0)) return false;
           if (strictEligible) {
-            return t.volatility <= 1.4 && !isETF && !hasUnknownSector;
+            return !isETF && !hasUnknownSector;
           }
           // Universe display: only filter ETFs; allow unknown sectors and wider volatility
-          return !isETF && t.volatility <= 2.0;
+          return !isETF;
         });
     };
 
@@ -2970,14 +2521,6 @@ export const PortfolioOptimization = ({
 
       setOptimizedPortfolio(optimizedAllocations);
 
-      // Set optimization results for display
-      setOptimizationResults({
-        weights: optPortfolio.weights_list,
-        expectedReturn: optPortfolio.metrics.expected_return,
-        risk: optPortfolio.metrics.risk,
-        diversificationScore: 0,
-      });
-
       // Set efficient frontier - Use market-optimized portfolio's frontier if available, otherwise weights-optimized
       const frontierData =
         tripleData.market_optimized_portfolio ||
@@ -2995,60 +2538,6 @@ export const PortfolioOptimization = ({
             type: "frontier" as const,
           })),
         );
-
-        // Verify CML intersection - Market-Optimized Portfolio should intersect CML
-        const marketOptMetrics =
-          tripleData.market_optimized_portfolio?.optimized_portfolio?.metrics;
-        const optimizedSharpe = marketOptMetrics?.sharpe_ratio ?? 0;
-        const optimizedRisk = marketOptMetrics?.risk ?? 0;
-        const optimizedReturn = marketOptMetrics?.expected_return ?? 0;
-
-        // Find tangent portfolio from efficient frontier (for CML calculation)
-        const tangentPortfolio =
-          frontierData.efficient_frontier.length > 0
-            ? frontierData.efficient_frontier.reduce(
-                (max: any, p: any) =>
-                  (p.sharpe_ratio || 0) > (max.sharpe_ratio || 0) ? p : max,
-                frontierData.efficient_frontier[0],
-              )
-            : null;
-
-        const tangentSharpe = tangentPortfolio?.sharpe_ratio || 0;
-        const riskFreeRate = frontierData.metadata?.risk_free_rate || 0.038;
-
-        // Calculate CML return at Optimized Portfolio's risk level
-        const cmlReturnAtOptimizedRisk =
-          riskFreeRate + tangentSharpe * optimizedRisk;
-        const cmlIntersection =
-          Math.abs(optimizedReturn - cmlReturnAtOptimizedRisk) < 0.01; // Within 1% tolerance
-
-        console.log("[PortfolioOptimization] CML Intersection Verification:", {
-          optimizedPortfolio: {
-            sharpe: optimizedSharpe.toFixed(3),
-            risk: (optimizedRisk * 100).toFixed(2) + "%",
-            return: (optimizedReturn * 100).toFixed(2) + "%",
-          },
-          tangentPortfolio: {
-            sharpe: tangentSharpe.toFixed(3),
-            risk: tangentPortfolio
-              ? (tangentPortfolio.risk * 100).toFixed(2) + "%"
-              : "N/A",
-            return: tangentPortfolio
-              ? (tangentPortfolio.return * 100).toFixed(2) + "%"
-              : "N/A",
-          },
-          cmlAtOptimizedRisk: {
-            calculatedReturn: (cmlReturnAtOptimizedRisk * 100).toFixed(2) + "%",
-            actualReturn: (optimizedReturn * 100).toFixed(2) + "%",
-            difference:
-              ((optimizedReturn - cmlReturnAtOptimizedRisk) * 100).toFixed(2) +
-              "%",
-          },
-          intersectsCML: cmlIntersection,
-          explanation: cmlIntersection
-            ? "Optimized Portfolio intersects its CML (optimized from same ticker set as frontier)"
-            : "Optimized Portfolio may not exactly intersect CML due to risk profile constraints or optimization method",
-        });
       }
 
       // Set inefficient frontier (from market-optimized if available)
@@ -3117,23 +2606,6 @@ export const PortfolioOptimization = ({
     }
   };
 
-  // Apply optimization
-  const applyOptimization = () => {
-    if (optimizedPortfolio.length > 0) {
-      setCurrentPortfolio(optimizedPortfolio);
-      setSuccessMessage("Optimized portfolio applied successfully!");
-    }
-  };
-
-  // Reset to original
-  const resetToOriginal = () => {
-    setCurrentPortfolio(selectedStocks);
-    setOptimizedPortfolio([]);
-    setOptimizationResults(null);
-    setEfficientFrontier([]);
-    setSuccessMessage("Portfolio reset to original selection");
-  };
-
   // Get risk profile display name
   const getRiskProfileDisplay = () => {
     const profileMap: Record<string, string> = {
@@ -3147,94 +2619,35 @@ export const PortfolioOptimization = ({
   };
 
   const handleOptimizationContinue = useCallback(() => {
-    let portfolioData: SelectedPortfolioData;
-
-    if (
-      selectedPortfolio === "market" &&
-      tripleOptimizationResults?.market_optimized_portfolio?.optimized_portfolio
-    ) {
-      const marketOpt =
-        tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio;
-      portfolioData = {
-        source: "market",
-        tickers: marketOpt.tickers || [],
-        weights: marketOpt.weights || {},
-        metrics: {
-          expected_return: marketOpt.metrics?.expected_return || 0,
-          risk: marketOpt.metrics?.risk || 0,
-          sharpe_ratio: marketOpt.metrics?.sharpe_ratio || 0,
-        },
-      };
-    } else if (
-      selectedPortfolio === "market" &&
-      mvoResults?.optimized_portfolio
-    ) {
-      portfolioData = {
-        source: "market",
-        tickers: mvoResults.optimized_portfolio.tickers || [],
-        weights: mvoResults.optimized_portfolio.weights || {},
-        metrics: {
-          expected_return:
-            mvoResults.optimized_portfolio.metrics?.expected_return || 0,
-          risk: mvoResults.optimized_portfolio.metrics?.risk || 0,
-          sharpe_ratio:
-            mvoResults.optimized_portfolio.metrics?.sharpe_ratio || 0,
-        },
-      };
-    } else if (
-      selectedPortfolio === "weights" &&
-      tripleOptimizationResults?.weights_optimized_portfolio?.optimized_portfolio
-    ) {
-      const weightsOpt =
-        tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio;
-      portfolioData = {
-        source: "weights",
-        tickers: weightsOpt.tickers || [],
-        weights: weightsOpt.weights || {},
-        metrics: {
-          expected_return: weightsOpt.metrics?.expected_return || 0,
-          risk: weightsOpt.metrics?.risk || 0,
-          sharpe_ratio: weightsOpt.metrics?.sharpe_ratio || 0,
-        },
-      };
-    } else {
-      const currentTickers = currentPortfolio?.map((s) => s.symbol) || [];
-      const currentWeights: Record<string, number> = {};
-      currentPortfolio?.forEach((s) => {
-        currentWeights[s.symbol] = s.allocation / 100;
-      });
-      let expectedReturn = currentMetrics?.expectedReturn || 0;
-      let risk = currentMetrics?.risk || 0;
-      let sharpeRatio = 0;
-      if (tripleOptimizationResults?.current_portfolio?.metrics) {
-        expectedReturn =
-          tripleOptimizationResults.current_portfolio.metrics.expected_return ||
-          expectedReturn;
-        risk =
-          tripleOptimizationResults.current_portfolio.metrics.risk || risk;
-        sharpeRatio =
-          tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio ||
-          sharpeRatio;
-      } else if (dualOptimizationResults?.current_portfolio?.metrics) {
-        expectedReturn =
-          dualOptimizationResults.current_portfolio.metrics.expected_return ||
-          expectedReturn;
-        risk = dualOptimizationResults.current_portfolio.metrics.risk || risk;
-        sharpeRatio =
-          dualOptimizationResults.current_portfolio.metrics.sharpe_ratio ||
-          sharpeRatio;
-      }
-      portfolioData = {
-        source: "current",
-        tickers: currentTickers,
-        weights: currentWeights,
-        metrics: {
-          expected_return: expectedReturn,
-          risk: risk,
-          sharpe_ratio: sharpeRatio,
-        },
-      };
-    }
+    const optimized =
+      selectedPortfolio === "market"
+        ? tripleOptimizationResults?.market_optimized_portfolio
+        : selectedPortfolio === "weights"
+          ? tripleOptimizationResults?.weights_optimized_portfolio
+          : null;
+    const own = tripleOptimizationResults?.current_portfolio?.metrics;
+    const portfolioData: SelectedPortfolioData = optimized
+      ? {
+          source: selectedPortfolio,
+          tickers: optimized.optimized_portfolio.tickers,
+          weights: optimized.optimized_portfolio.weights,
+          metrics: optimized.optimized_portfolio.metrics,
+        }
+      : {
+          source: "current",
+          tickers: currentPortfolio.map((s) => s.symbol),
+          weights: Object.fromEntries(
+            currentPortfolio.map((s) => [s.symbol, s.allocation / 100]),
+          ),
+          metrics:
+            own ??
+            (currentMetrics && {
+              expected_return: currentMetrics.expectedReturn,
+              compound_return: currentMetrics.compoundReturn,
+              risk: currentMetrics.risk,
+              sharpe_ratio: currentMetrics.sharpeRatio,
+            }),
+        };
     if (onPortfolioSelection) {
       onPortfolioSelection(portfolioData);
     }
@@ -3250,8 +2663,6 @@ export const PortfolioOptimization = ({
   }, [
     selectedPortfolio,
     tripleOptimizationResults,
-    mvoResults,
-    dualOptimizationResults,
     currentPortfolio,
     currentMetrics,
     onPortfolioSelection,
@@ -3264,7 +2675,6 @@ export const PortfolioOptimization = ({
     currentPortfolio.length < 3 ||
     (activeTab === "optimization" &&
       !mvoResults &&
-      !dualOptimizationResults &&
       !tripleOptimizationResults) ||
     (activeTab === "analysis" && !selectedPortfolio);
 
@@ -3411,19 +2821,18 @@ export const PortfolioOptimization = ({
                     {currentMetrics && (
                       <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-border/50">
                         <div className="text-center p-3 bg-muted rounded-lg border border-border">
-                          <div className="text-xl font-bold text-gain">
-                            {(
-                              (currentMetrics.expectedReturn || 0) * 100
-                            ).toFixed(1)}
-                            %
-                          </div>
-                          <div className="text-xs text-gain mt-0.5">
-                            Expected Return
+                          <YearlyReturn
+                            compound={currentMetrics.compoundReturn}
+                            average={currentMetrics.expectedReturn}
+                            className="text-xl"
+                          />
+                          <div className="text-xs text-muted-foreground mt-0.5">
+                            Yearly return (compound)
                           </div>
                         </div>
                         <div className="text-center p-3 bg-muted rounded-lg border border-border">
                           <div className="text-xl font-bold text-warning">
-                            {((currentMetrics.risk || 0) * 100).toFixed(1)}%
+                            {formatPct(currentMetrics.risk)}
                           </div>
                           <div className="text-xs text-warning mt-0.5">
                             Risk Level
@@ -3431,10 +2840,7 @@ export const PortfolioOptimization = ({
                         </div>
                         <div className="text-center p-3 bg-muted rounded-lg border border-border">
                           <div className="text-xl font-bold text-series-market">
-                            {(currentMetrics.diversificationScore || 0).toFixed(
-                              0,
-                            )}
-                            %
+                            {currentMetrics.diversificationScore.toFixed(0)}%
                           </div>
                           <div className="text-xs text-series-market mt-0.5">
                             Diversification
@@ -3446,6 +2852,14 @@ export const PortfolioOptimization = ({
                 </Card>
               )}
             </TabsContent>
+
+            {metricsError && (
+              <ErrorWithRetry
+                testId="metrics-error"
+                message={metricsError}
+                onRetry={retryMetrics}
+              />
+            )}
 
             {/* Optimization Tab */}
             <TabsContent value="optimization" className="space-y-6">
@@ -3459,20 +2873,14 @@ export const PortfolioOptimization = ({
               >
                 {(() => {
                   const currentSharpe =
-                    dualOptimizationResults?.current_portfolio?.metrics?.sharpe_ratio ??
-                    currentMetrics?.sharpeRatio ??
-                    0;
+                    tripleOptimizationResults?.current_portfolio?.metrics
+                      ?.sharpe_ratio;
                   const optimalSharpe =
-                    mvoResults?.optimized_portfolio?.metrics?.sharpe_ratio ?? 0;
+                    mvoResults?.optimized_portfolio?.metrics?.sharpe_ratio;
+                  // A share of the best ratio only has a meaning when both are positive
                   const efficiencyPct =
-                    optimalSharpe > 0 && isFinite(currentSharpe)
-                      ? Math.min(
-                          100,
-                          Math.max(
-                            0,
-                            Math.round((currentSharpe / optimalSharpe) * 100),
-                          ),
-                        )
+                    optimalSharpe > 0 && currentSharpe > 0
+                      ? Math.round((currentSharpe / optimalSharpe) * 100)
                       : null;
                   const hasOptimization = efficientFrontier.length > 0;
                   return (
@@ -3492,8 +2900,9 @@ export const PortfolioOptimization = ({
                         <AlertDescription>
                           {efficiencyPct != null && hasOptimization ? (
                             <>
-                              Your portfolio is{" "}
-                              <strong>{efficiencyPct}% efficient</strong>.
+                              Your portfolio has a Sharpe ratio that is{" "}
+                              <strong>{efficiencyPct}%</strong> of the optimized
+                              one.
                             </>
                           ) : (
                             <>
@@ -3696,7 +3105,7 @@ export const PortfolioOptimization = ({
                                   ? effectiveEligibleTickersDomain.y
                                   : eligibleTickersDomain?.y
                                     ? eligibleTickersDomain.y
-                                    : [STOCK_UNIVERSE_RETURN_FLOOR, STOCK_UNIVERSE_RETURN_CAP]
+                                    : ["dataMin", "dataMax"]
                             }
                             label={{
                               value: "Return",
@@ -3781,15 +3190,7 @@ export const PortfolioOptimization = ({
                           {portfolioTickersDataForScatter.length > 0 && (
                             <Scatter
                               name="Your Portfolio"
-                              data={portfolioTickersDataForScatter.filter(
-                                (t) => {
-                                  // Show all portfolio tickers; domain expands to fit (no upper cap)
-                                  return (
-                                    t.volatility >= 0 &&
-                                    t.expected_return > 0
-                                  );
-                                },
-                              )}
+                              data={portfolioTickersDataForScatter}
                               fill="hsl(var(--info))"
                               fillOpacity={0.85}
                               shape={(props) => {
@@ -3827,12 +3228,9 @@ export const PortfolioOptimization = ({
                                 eligibleTickersSelectionBoxData.start.x,
                                 eligibleTickersSelectionBoxData.end.x,
                               )}
-                              y1={Math.max(
-                                0,
-                                Math.min(
-                                  eligibleTickersSelectionBoxData.start.y,
-                                  eligibleTickersSelectionBoxData.end.y,
-                                ),
+                              y1={Math.min(
+                                eligibleTickersSelectionBoxData.start.y,
+                                eligibleTickersSelectionBoxData.end.y,
                               )}
                               y2={Math.max(
                                 eligibleTickersSelectionBoxData.start.y,
@@ -4096,8 +3494,8 @@ export const PortfolioOptimization = ({
                           </div>
                           <p className="text-xs" style={{ color: "hsl(var(--info))" }}>
                             Risk profile constraint: Maximum risk{" "}
-                            {(maxRisk * 100).toFixed(0)}% | Optimized portfolio
-                            respects your risk tolerance
+                            {(maxRisk * 100).toFixed(0)}% | Optimized portfolio:{" "}
+                            {formatPct(mvoResults.optimized_portfolio.metrics.risk)}
                           </p>
                         </div>
                       );
@@ -5183,9 +4581,8 @@ export const PortfolioOptimization = ({
                   </div>
 
                   {/* Legend and Results Summary - Outside CardContent */}
-                  {mvoResults &&
-                  (efficientFrontier.length > 0 ||
-                    randomPortfolios.length > 0) ? (
+                  {/* The comparison holds even when the frontier could not be drawn */}
+                  {mvoResults ? (
                     <div className="px-6 pb-6 space-y-4">
                       {/* Chart Legend */}
                       <div className="flex flex-wrap gap-4 text-xs justify-center pt-2">
@@ -5295,923 +4692,13 @@ export const PortfolioOptimization = ({
                         )}
                       </div>
 
-                      {/* Portfolio Comparison Table - Three Columns */}
-                      {tripleOptimizationResults ? (
-                        <div
-                          className="mt-6 pt-6"
-                          style={{
-                            borderTop: `1px solid ${chartTheme.border}`,
-                          }}
-                        >
-                          <h5
-                            className="font-semibold text-center mb-4"
-                            style={{ color: chartTheme.text.primary }}
-                          >
-                            Portfolio Comparison
-                          </h5>
-
-                          <DataTable
-                            caption="Portfolio comparison: Current, Weights-Optimized and Market-Optimized"
-                            minWidth={tripleOptimizationResults.market_optimized_portfolio ? 640 : 480}
-                            columns={[
-                              { key: "metric", header: "Metric" },
-                              {
-                                key: "current",
-                                align: "center",
-                                highlight: tripleOptimizationResults.optimization_metadata?.recommendation === "current",
-                                header: (
-                              <span className="flex flex-col items-center gap-1">
-                                <SeriesMarker shape={portfolioIdentity.current.shape} color={portfolioIdentity.current.color} />
-                                <span className="font-medium text-foreground">Current</span>
-                                {tripleOptimizationResults.optimization_metadata?.recommendation === "current" && (
-                                  <span className="text-xs font-medium text-primary">Recommended</span>
-                                )}
-                              </span>
-                            ),
-                              },
-                              {
-                                key: "weights",
-                                align: "center",
-                                highlight: tripleOptimizationResults.optimization_metadata?.recommendation === "weights",
-                                header: (
-                              <span className="flex flex-col items-center gap-1">
-                                <SeriesMarker shape={portfolioIdentity.weights.shape} color={portfolioIdentity.weights.color} />
-                                <span className="font-medium text-foreground">Weights-Opt</span>
-                                {tripleOptimizationResults.optimization_metadata?.recommendation === "weights" && (
-                                  <span className="text-xs font-medium text-primary">Recommended</span>
-                                )}
-                              </span>
-                            ),
-                              },
-                              ...(tripleOptimizationResults.market_optimized_portfolio
-                                ? [
-                                    {
-                                      key: "market",
-                                      align: "center" as const,
-                                      highlight: tripleOptimizationResults.optimization_metadata?.recommendation === "market",
-                                      header: (
-                              <span className="flex flex-col items-center gap-1">
-                                <SeriesMarker shape={portfolioIdentity.market.shape} color={portfolioIdentity.market.color} />
-                                <TooltipProvider>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <span className="font-medium text-foreground cursor-help">Market-Opt</span>
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs">
-                                      <p>Explores the entire market to find the best stocks and allocations, potentially replacing some of your current holdings for better risk-adjusted returns.</p>
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
-                                {tripleOptimizationResults.optimization_metadata?.recommendation === "market" && (
-                                  <span className="text-xs font-medium text-primary">Recommended</span>
-                                )}
-                              </span>
-                            ),
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                            rows={[
-                                    {
-                                      key: "expectedReturn",
-                                      cells: {
-                                        metric: (
-                                          <>
-                                            Expected Return
-
-                                          </>
-                                        ),
-                                        current: (
-                                          <>
-                                            <span
-                                              className="font-semibold tabular"
-                                              style={{ color: chartTheme.text.primary }}
-                                            >
-                                              {(
-                                                tripleOptimizationResults
-                                                  .current_portfolio.metrics
-                                                  .expected_return * 100
-                                              ).toFixed(1)}
-                                              %
-                                            </span>
-
-                                          </>
-                                        ),
-                                        weights: (
-                                          <>
-                                            <div>
-                                              <span
-                                                className="font-semibold tabular"
-                                                style={{
-                                                  color: chartTheme.text.primary,
-                                                }}
-                                              >
-                                                {(
-                                                  tripleOptimizationResults
-                                                    .weights_optimized_portfolio
-                                                    .optimized_portfolio.metrics
-                                                    .expected_return * 100
-                                                ).toFixed(1)}
-                                                %
-                                              </span>
-                                              {tripleOptimizationResults.comparison
-                                                ?.weights_vs_current && (
-                                                <span
-                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.weights_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                                >
-                                                  (
-                                                  {tripleOptimizationResults.comparison
-                                                    .weights_vs_current
-                                                    .return_difference >= 0
-                                                    ? "+"
-                                                    : ""}
-                                                  {(
-                                                    tripleOptimizationResults.comparison
-                                                      .weights_vs_current
-                                                      .return_difference * 100
-                                                  ).toFixed(1)}
-                                                  %)
-                                                </span>
-                                              )}
-                                            </div>
-
-                                          </>
-                                        ),
-                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
-                                          <>
-                                            <div>
-                                              <span
-                                                className="font-semibold tabular"
-                                                style={{
-                                                  color: chartTheme.text.primary,
-                                                }}
-                                              >
-                                                {(
-                                                  tripleOptimizationResults
-                                                    .market_optimized_portfolio
-                                                    .optimized_portfolio.metrics
-                                                    .expected_return * 100
-                                                ).toFixed(1)}
-                                                %
-                                              </span>
-                                              {tripleOptimizationResults.comparison
-                                                ?.market_vs_current && (
-                                                <span
-                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.market_vs_current.return_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                                >
-                                                  (
-                                                  {tripleOptimizationResults
-                                                    .comparison.market_vs_current
-                                                    .return_difference >= 0
-                                                    ? "+"
-                                                    : ""}
-                                                  {(
-                                                    tripleOptimizationResults
-                                                      .comparison.market_vs_current
-                                                      .return_difference * 100
-                                                  ).toFixed(1)}
-                                                  %)
-                                                </span>
-                                              )}
-                                            </div>
-
-                                          </>
-                                        ) : null,
-                                      },
-                                    },
-                                    {
-                                      key: "risk",
-                                      cells: {
-                                        metric: (
-                                          <>
-                                            Risk (Volatility)
-
-                                          </>
-                                        ),
-                                        current: (
-                                          <>
-                                            <span
-                                              className="font-semibold tabular"
-                                              style={{ color: chartTheme.text.primary }}
-                                            >
-                                              {(
-                                                tripleOptimizationResults
-                                                  .current_portfolio.metrics.risk * 100
-                                              ).toFixed(1)}
-                                              %
-                                            </span>
-
-                                          </>
-                                        ),
-                                        weights: (
-                                          <>
-                                            <div>
-                                              <span
-                                                className="font-semibold tabular"
-                                                style={{
-                                                  color: chartTheme.text.primary,
-                                                }}
-                                              >
-                                                {(
-                                                  tripleOptimizationResults
-                                                    .weights_optimized_portfolio
-                                                    .optimized_portfolio.metrics.risk *
-                                                  100
-                                                ).toFixed(1)}
-                                                %
-                                              </span>
-                                              {tripleOptimizationResults.comparison
-                                                ?.weights_vs_current && (
-                                                <span
-                                                  className="ml-1 text-xs tabular text-muted-foreground"
-                                                >
-                                                  (
-                                                  {tripleOptimizationResults.comparison
-                                                    .weights_vs_current
-                                                    .risk_difference <= 0
-                                                    ? ""
-                                                    : "+"}
-                                                  {(
-                                                    tripleOptimizationResults.comparison
-                                                      .weights_vs_current
-                                                      .risk_difference * 100
-                                                  ).toFixed(1)}
-                                                  %)
-                                                </span>
-                                              )}
-                                            </div>
-
-                                          </>
-                                        ),
-                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
-                                          <>
-                                            <div>
-                                              <span
-                                                className="font-semibold tabular"
-                                                style={{
-                                                  color: chartTheme.text.primary,
-                                                }}
-                                              >
-                                                {(
-                                                  tripleOptimizationResults
-                                                    .market_optimized_portfolio
-                                                    .optimized_portfolio.metrics
-                                                    .risk * 100
-                                                ).toFixed(1)}
-                                                %
-                                              </span>
-                                              {tripleOptimizationResults.comparison
-                                                ?.market_vs_current && (
-                                                <span
-                                                  className="ml-1 text-xs tabular text-muted-foreground"
-                                                >
-                                                  (
-                                                  {tripleOptimizationResults
-                                                    .comparison.market_vs_current
-                                                    .risk_difference <= 0
-                                                    ? ""
-                                                    : "+"}
-                                                  {(
-                                                    tripleOptimizationResults
-                                                      .comparison.market_vs_current
-                                                      .risk_difference * 100
-                                                  ).toFixed(1)}
-                                                  %)
-                                                </span>
-                                              )}
-                                            </div>
-
-                                          </>
-                                        ) : null,
-                                      },
-                                    },
-                                    {
-                                      key: "sharpe",
-                                      cells: {
-                                        metric: (
-                                          <>
-                                            Sharpe Ratio
-
-                                          </>
-                                        ),
-                                        current: (
-                                          <>
-                                            <span
-                                              className="font-semibold tabular"
-                                              style={{ color: chartTheme.text.primary }}
-                                            >
-                                              {tripleOptimizationResults.current_portfolio.metrics.sharpe_ratio.toFixed(
-                                                2,
-                                              )}
-                                            </span>
-
-                                          </>
-                                        ),
-                                        weights: (
-                                          <>
-                                            <div>
-                                              <span
-                                                className="font-semibold tabular"
-                                                style={{
-                                                  color: chartTheme.text.primary,
-                                                }}
-                                              >
-                                                {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(
-                                                  2,
-                                                )}
-                                              </span>
-                                              {tripleOptimizationResults.comparison
-                                                ?.weights_vs_current && (
-                                                <span
-                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                                >
-                                                  (
-                                                  {tripleOptimizationResults.comparison
-                                                    .weights_vs_current
-                                                    .sharpe_difference >= 0
-                                                    ? "+"
-                                                    : ""}
-                                                  {tripleOptimizationResults.comparison.weights_vs_current.sharpe_difference.toFixed(
-                                                    2,
-                                                  )}
-                                                  )
-                                                </span>
-                                              )}
-                                            </div>
-
-                                          </>
-                                        ),
-                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
-                                          <>
-                                            <div>
-                                              <span
-                                                className="font-semibold tabular"
-                                                style={{
-                                                  color: chartTheme.text.primary,
-                                                }}
-                                              >
-                                                {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.metrics.sharpe_ratio.toFixed(
-                                                  2,
-                                                )}
-                                              </span>
-                                              {tripleOptimizationResults.comparison
-                                                ?.market_vs_current && (
-                                                <span
-                                                  className={`ml-1 text-xs tabular ${tripleOptimizationResults.comparison.market_vs_current.sharpe_difference >= 0 ? "text-gain" : "text-loss"}`}
-                                                >
-                                                  (
-                                                  {tripleOptimizationResults
-                                                    .comparison.market_vs_current
-                                                    .sharpe_difference >= 0
-                                                    ? "+"
-                                                    : ""}
-                                                  {tripleOptimizationResults.comparison.market_vs_current.sharpe_difference.toFixed(
-                                                    2,
-                                                  )}
-                                                  )
-                                                </span>
-                                              )}
-                                            </div>
-
-                                          </>
-                                        ) : null,
-                                      },
-                                    },
-                                    {
-                                      key: "tickers",
-                                      cells: {
-                                        metric: (
-                                          <>
-                                            Tickers
-
-                                          </>
-                                        ),
-                                        current: (
-                                          <>
-                                            <span
-                                              className="text-xs"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {tripleOptimizationResults.current_portfolio.tickers.join(
-                                                ", ",
-                                              ) || "N/A"}
-                                            </span>
-
-                                          </>
-                                        ),
-                                        weights: (
-                                          <>
-                                            <span
-                                              className="text-xs"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {tripleOptimizationResults.weights_optimized_portfolio.optimized_portfolio.tickers.join(
-                                                ", ",
-                                              ) || "N/A"}
-                                            </span>
-
-                                          </>
-                                        ),
-                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
-                                          <>
-                                            <span
-                                              className="text-xs"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {tripleOptimizationResults.market_optimized_portfolio.optimized_portfolio.tickers
-                                                .slice(0, 5)
-                                                .join(", ")}
-                                              {tripleOptimizationResults
-                                                .market_optimized_portfolio
-                                                .optimized_portfolio.tickers.length >
-                                                5 && "..."}
-                                            </span>
-
-                                          </>
-                                        ) : null,
-                                      },
-                                    },
-                                    {
-                                      key: "topWeights",
-                                      cells: {
-                                        metric: (
-                                          <>
-                                            Top 3 Weights
-
-                                          </>
-                                        ),
-                                        current: (
-                                          <>
-                                            <span
-                                              className="text-xs"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {Object.entries(
-                                                tripleOptimizationResults
-                                                  .current_portfolio.weights || {},
-                                              )
-                                                .sort(
-                                                  ([, a], [, b]) =>
-                                                    (b as number) - (a as number),
-                                                )
-                                                .slice(0, 3)
-                                                .map(
-                                                  ([ticker, weight]) =>
-                                                    `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
-                                                )
-                                                .join(", ") || "Equal"}
-                                            </span>
-
-                                          </>
-                                        ),
-                                        weights: (
-                                          <>
-                                            <span
-                                              className="text-xs"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {Object.entries(
-                                                tripleOptimizationResults
-                                                  .weights_optimized_portfolio
-                                                  .optimized_portfolio.weights || {},
-                                              )
-                                                .sort(
-                                                  ([, a], [, b]) =>
-                                                    (b as number) - (a as number),
-                                                )
-                                                .slice(0, 3)
-                                                .map(
-                                                  ([ticker, weight]) =>
-                                                    `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
-                                                )
-                                                .join(", ") || "N/A"}
-                                            </span>
-
-                                          </>
-                                        ),
-                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
-                                          <>
-                                            <span
-                                              className="text-xs"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {Object.entries(
-                                                tripleOptimizationResults
-                                                  .market_optimized_portfolio
-                                                  .optimized_portfolio.weights || {},
-                                              )
-                                                .sort(
-                                                  ([, a], [, b]) =>
-                                                    (b as number) - (a as number),
-                                                )
-                                                .slice(0, 3)
-                                                .map(
-                                                  ([ticker, weight]) =>
-                                                    `${ticker}: ${((weight as number) * 100).toFixed(0)}%`,
-                                                )
-                                                .join(", ") || "N/A"}
-                                            </span>
-
-                                          </>
-                                        ) : null,
-                                      },
-                                    },
-                                    {
-                                      key: "strengths",
-                                      cells: {
-                                        metric: (
-                                          <>
-                                            Key Strengths
-
-                                          </>
-                                        ),
-                                        current: (
-                                          <>
-                                            <div
-                                              className="text-xs space-y-1"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              <div>• Your actual holdings</div>
-                                              <div>• Familiar stocks</div>
-                                            </div>
-
-                                          </>
-                                        ),
-                                        weights: (
-                                          <>
-                                            <div
-                                              className="text-xs space-y-1"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {tripleOptimizationResults.comparison
-                                                .weights_vs_current.risk_difference <
-                                                0 && <div>• Lower risk</div>}
-                                              {tripleOptimizationResults.comparison
-                                                .weights_vs_current.sharpe_difference >
-                                                0 && <div>• Better Sharpe</div>}
-                                              <div>• Same tickers</div>
-                                              <div>• Easy transition</div>
-                                            </div>
-
-                                          </>
-                                        ),
-                                        market: tripleOptimizationResults.market_optimized_portfolio ? (
-                                          <>
-                                            <div
-                                              className="text-xs space-y-1"
-                                              style={{
-                                                color: chartTheme.text.secondary,
-                                              }}
-                                            >
-                                              {tripleOptimizationResults.comparison
-                                                .market_vs_current &&
-                                                tripleOptimizationResults.comparison
-                                                  .market_vs_current
-                                                  .return_difference > 0 && (
-                                                  <div>• Higher return</div>
-                                                )}
-                                              {tripleOptimizationResults.comparison
-                                                .best_sharpe === "market" && (
-                                                <div>• Best Sharpe</div>
-                                              )}
-                                              <div>• Market diversity</div>
-                                              <div>• New opportunities</div>
-                                            </div>
-
-                                          </>
-                                        ) : null,
-                                      },
-                                    },
-                            ]}
-                          />
-                          <div className="mt-4">
-                            <div
-                              className={`grid gap-3 ${tripleOptimizationResults.market_optimized_portfolio ? "grid-cols-3" : "grid-cols-2"}`}
-                            >
-                              <Button
-                                variant={
-                                  selectedPortfolio === "current"
-                                    ? "default"
-                                    : "outline"
-                                }
-                                onClick={() =>
-                                  setSelectedPortfolio("current")
-                                }
-                                className={`w-full text-sm ${selectedPortfolio === "current" ? "bg-series-current hover:bg-series-current/90 text-background border-series-current" : "border-border bg-card"}`}
-                              >
-                                {selectedPortfolio === "current"
-                                  ? "Selected"
-                                  : "Select Current"}
-                              </Button>
-                              <Button
-                                variant={
-                                  selectedPortfolio === "weights"
-                                    ? "default"
-                                    : "outline"
-                                }
-                                onClick={() =>
-                                  setSelectedPortfolio("weights")
-                                }
-                                className={`w-full text-sm ${selectedPortfolio === "weights" ? "bg-series-weights hover:bg-series-weights/90 text-background border-series-weights" : "border-border bg-card"}`}
-                              >
-                                {selectedPortfolio === "weights"
-                                  ? "Selected"
-                                  : "Select Weights-Opt"}
-                              </Button>
-                              {/* Market-Opt button - only show if market_optimized_portfolio exists */}
-                              {tripleOptimizationResults.market_optimized_portfolio && (
-                                <Button
-                                  variant={
-                                    selectedPortfolio === "market"
-                                      ? "default"
-                                      : "outline"
-                                  }
-                                  onClick={() =>
-                                    setSelectedPortfolio("market")
-                                  }
-                                  className={`w-full text-sm ${selectedPortfolio === "market" ? "bg-series-market hover:bg-series-market/90 text-background border-series-market" : "border-border bg-card"}`}
-                                >
-                                  {selectedPortfolio === "market"
-                                    ? "Selected"
-                                    : "Select Market-Opt"}
-                                </Button>
-                              )}
-                            </div>
-
-                          </div>
-                        </div>
-                      ) : mvoResults?.optimized_portfolio ? (
-                        // Fallback to old two-column table for backward compatibility
-                        <div
-                          className="mt-6 pt-6"
-                          style={{
-                            borderTop: `1px solid ${chartTheme.border}`,
-                          }}
-                        >
-                          <h5
-                            className="font-semibold text-center mb-4"
-                            style={{ color: chartTheme.text.primary }}
-                          >
-                            Portfolio Comparison
-                          </h5>
-
-                          {/* Data Quality Warning */}
-                          {dualOptimizationResults?.comparison
-                            ?.current_metrics_unreliable && (
-                            <div className="mb-4 p-3 rounded-lg bg-muted border border-border">
-                              <div className="flex items-start gap-2">
-                                <svg
-                                  className="w-5 h-5 text-warning mt-0.5 flex-shrink-0"
-                                  fill="currentColor"
-                                  viewBox="0 0 20 20"
-                                >
-                                  <path
-                                    fillRule="evenodd"
-                                    d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                                    clipRule="evenodd"
-                                  />
-                                </svg>
-                                <div className="flex-1">
-                                  <div className="font-semibold text-warning mb-1">
-                                    Data Quality Notice
-                                  </div>
-                                  <div className="text-sm text-warning space-y-1">
-                                    {dualOptimizationResults.comparison.reliability_reasons?.map(
-                                      (reason: string, idx: number) => (
-                                        <div key={idx}>• {reason}</div>
-                                      ),
-                                    )}
-                                    {dualOptimizationResults.comparison.comparison_notes?.map(
-                                      (note: string, idx: number) => (
-                                        <div
-                                          key={idx}
-                                          className="mt-2 text-xs italic"
-                                        >
-                                          {note}
-                                        </div>
-                                      ),
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Interpretation Guide */}
-                          {dualOptimizationResults?.comparison && (
-                            <div className="mt-4 p-3 rounded-lg bg-muted border border-border">
-                              <div
-                                className="text-xs space-y-2"
-                                style={{ color: chartTheme.text.secondary }}
-                              >
-                                <div
-                                  className="font-semibold mb-2"
-                                  style={{ color: chartTheme.text.primary }}
-                                >
-                                  Understanding This Comparison:
-                                </div>
-                                <div>
-                                  • <strong>Expected Return:</strong> Annualized
-                                  return based on historical data. Higher is
-                                  generally better, but unrealistic values
-                                  (&gt;50%) may indicate data quality issues.
-                                </div>
-                                <div>
-                                  • <strong>Risk (Volatility):</strong> Standard
-                                  deviation of returns. Lower is generally
-                                  better for the same return level.
-                                </div>
-                                <div>
-                                  • <strong>Sharpe Ratio:</strong> Risk-adjusted
-                                  return. Values &gt;1 are good, &gt;2 are
-                                  excellent, &gt;3 are rare. If current
-                                  portfolio shows &gt;3, metrics may be
-                                  unreliable.
-                                </div>
-                                {dualOptimizationResults.comparison
-                                  .current_metrics_unreliable && (
-                                  <div className="mt-2 pt-2 border-t border-border">
-                                    <div className="font-semibold text-warning">
-                                      Current portfolio metrics appear
-                                      unreliable.
-                                    </div>
-                                    <div className="mt-1">
-                                      The optimized portfolio uses validated
-                                      tickers with sufficient historical data
-                                      and provides a more realistic risk-return
-                                      profile.
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Sharpe Ratio Insight Box */}
-                          {dualOptimizationResults?.comparison && (
-                            <div className="mt-4 p-3 rounded-lg bg-muted border border-border">
-                              {(() => {
-                                const currentSharpe =
-                                  dualOptimizationResults.current_portfolio
-                                    ?.metrics?.sharpe_ratio ?? 0;
-                                const optimizedSharpe =
-                                  mvoResults.optimized_portfolio.metrics
-                                    ?.sharpe_ratio ?? 0;
-                                const sharpeDiff =
-                                  optimizedSharpe - currentSharpe;
-
-                                const getSharpeLevel = (s: number) => {
-                                  if (s < 0)
-                                    return {
-                                      label: "Poor",
-                                      color: "text-loss",
-                                      bg: "bg-loss/15",
-                                    };
-                                  if (s < 0.5)
-                                    return {
-                                      label: "Below Avg",
-                                      color: "text-warning",
-                                      bg: "bg-warning/15",
-                                    };
-                                  if (s < 1.0)
-                                    return {
-                                      label: "Good",
-                                      color: "text-info",
-                                      bg: "bg-info/15",
-                                    };
-                                  if (s < 2.0)
-                                    return {
-                                      label: "Very Good",
-                                      color: "text-gain",
-                                      bg: "bg-gain/15",
-                                    };
-                                  return {
-                                    label: "Excellent",
-                                    color: "text-series-market",
-                                    bg: "bg-series-market/15",
-                                  };
-                                };
-
-                                const currentLevel =
-                                  getSharpeLevel(currentSharpe);
-                                const optimizedLevel =
-                                  getSharpeLevel(optimizedSharpe);
-
-                                return (
-                                  <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                                        Sharpe Ratio (Risk-Adjusted Return)
-                                        <FinanceTooltip term="sharpe_ratio" />
-                                      </span>
-                                      <span className="text-xs text-muted-foreground">
-                                        Higher = Better
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-loss/30 bg-loss/10">
-                                        <span className="text-xs text-loss">
-                                          Current
-                                        </span>
-                                        <div className="flex items-center gap-1.5">
-                                          <span className="font-bold text-loss">
-                                            {currentSharpe.toFixed(2)}
-                                          </span>
-                                          <span
-                                            className={`text-xs px-1.5 py-0.5 rounded ${currentLevel.bg} ${currentLevel.color}`}
-                                          >
-                                            {currentLevel.label}
-                                          </span>
-                                        </div>
-                                      </div>
-                                      <div className="flex-1 flex items-center justify-between px-2 py-1.5 rounded border border-gain/30 bg-gain/10">
-                                        <span className="text-xs text-gain">
-                                          Optimized
-                                        </span>
-                                        <div className="flex items-center gap-1.5">
-                                          <span className="font-bold text-gain">
-                                            {optimizedSharpe.toFixed(2)}
-                                          </span>
-                                          <span
-                                            className={`text-xs px-1.5 py-0.5 rounded ${optimizedLevel.bg} ${optimizedLevel.color}`}
-                                          >
-                                            {optimizedLevel.label}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                      {sharpeDiff > 0.2
-                                        ? `Optimized portfolio offers +${sharpeDiff.toFixed(2)} better risk-adjusted returns.`
-                                        : sharpeDiff > 0.05
-                                          ? `Close performance (gap: ${sharpeDiff.toFixed(2)}). Good stock selection!`
-                                          : sharpeDiff > 0
-                                            ? `Optimized portfolio shows +${sharpeDiff.toFixed(2)} improvement.`
-                                            : `Your current portfolio performs well.`}
-                                    </p>
-                                    <div className="grid grid-cols-5 gap-1 text-xs text-muted-foreground">
-                                      <div className="text-center px-1 py-0.5 rounded bg-loss/10 border border-loss/30">
-                                        <div className="font-medium text-loss">
-                                          &lt; 0
-                                        </div>
-                                        <div className="text-loss">Poor</div>
-                                      </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-warning/10 border border-warning/30">
-                                        <div className="font-medium text-warning">
-                                          0-0.5
-                                        </div>
-                                        <div className="text-warning">
-                                          Below Avg
-                                        </div>
-                                      </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-info/10 border border-info/30">
-                                        <div className="font-medium text-info">
-                                          0.5-1.0
-                                        </div>
-                                        <div className="text-info">
-                                          Good
-                                        </div>
-                                      </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-gain/10 border border-gain/30">
-                                        <div className="font-medium text-gain">
-                                          1.0-2.0
-                                        </div>
-                                        <div className="text-gain">
-                                          Very Good
-                                        </div>
-                                      </div>
-                                      <div className="text-center px-1 py-0.5 rounded bg-series-market/10 border border-series-market/30">
-                                        <div className="font-medium text-series-market">
-                                          &gt; 2.0
-                                        </div>
-                                        <div className="text-series-market">
-                                          Exceptional
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
+                      {tripleOptimizationResults && (
+                        <PortfolioComparisonTable
+                          tripleOptimizationResults={tripleOptimizationResults}
+                          selectedPortfolio={selectedPortfolio}
+                          onPortfolioSelect={setSelectedPortfolio}
+                        />
+                      )}
 
                       {/* Optimized Portfolio Allocations (neutral text, market identity marker) */}
                       {mvoResults?.optimized_portfolio?.weights &&
@@ -6282,10 +4769,8 @@ export const PortfolioOptimization = ({
               </div>
 
               {/* Dynamic Recommendations based on Optimization Results */}
-              {(mvoResults && dualOptimizationResults) ||
-              tripleOptimizationResults ? (
+              {tripleOptimizationResults ? (
                 <div className="space-y-6">
-                  {/* Detailed Comparison Summary */}
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-lg">
@@ -6293,1782 +4778,29 @@ export const PortfolioOptimization = ({
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Current vs Optimized - Uses Triple or Dual Results */}
-                        <div className="p-6 rounded-lg bg-muted border border-border">
-                          <div className="text-base font-semibold text-foreground mb-4">
-                            {tripleOptimizationResults
-                              ? "Current → Recommended"
-                              : "Current → Optimized"}
-                          </div>
-                          <div className="space-y-3">
-                            {(() => {
-                              // Use triple optimization if available, otherwise fall back to dual
-                              let returnDiff = 0;
-                              let riskDiff = 0;
-                              let sharpeDiff = 0;
-
-                              if (tripleOptimizationResults) {
-                                const recommendation =
-                                  tripleOptimizationResults
-                                    .optimization_metadata?.recommendation ||
-                                  "weights";
-                                const currentMetrics =
-                                  tripleOptimizationResults.current_portfolio
-                                    .metrics;
-
-                                let recommendedMetrics;
-                                if (
-                                  recommendation === "market" &&
-                                  tripleOptimizationResults.market_optimized_portfolio
-                                ) {
-                                  recommendedMetrics =
-                                    tripleOptimizationResults
-                                      .market_optimized_portfolio
-                                      .optimized_portfolio.metrics;
-                                } else if (recommendation === "weights") {
-                                  recommendedMetrics =
-                                    tripleOptimizationResults
-                                      .weights_optimized_portfolio
-                                      .optimized_portfolio.metrics;
-                                } else {
-                                  recommendedMetrics = currentMetrics;
-                                }
-
-                                returnDiff =
-                                  recommendedMetrics.expected_return -
-                                  currentMetrics.expected_return;
-                                riskDiff =
-                                  recommendedMetrics.risk - currentMetrics.risk;
-                                sharpeDiff =
-                                  recommendedMetrics.sharpe_ratio -
-                                  currentMetrics.sharpe_ratio;
-                              } else if (dualOptimizationResults) {
-                                returnDiff =
-                                  dualOptimizationResults.comparison
-                                    .return_difference || 0;
-                                riskDiff =
-                                  dualOptimizationResults.comparison
-                                    .risk_difference || 0;
-                                sharpeDiff =
-                                  dualOptimizationResults.comparison
-                                    .sharpe_difference || 0;
-                              }
-
-                              return (
-                                <>
-                                  <div className="flex justify-between items-center py-1 group relative">
-                                    <div className="flex items-center gap-1">
-                                      <span className="text-sm font-medium text-foreground">
-                                        Expected Return
-                                      </span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block max-w-xs p-2 bg-popover text-popover-foreground text-xs rounded-md shadow-md border">
-                                        <div className="font-semibold mb-1">
-                                          Expected Return
-                                        </div>
-                                        <div>
-                                          The annualized return you can expect
-                                          from this portfolio based on
-                                          historical data. Positive values
-                                          indicate potential gains, negative
-                                          values indicate potential losses.
-                                        </div>
-                                      </div>
-                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                                    </div>
-                                    <span
-                                      className={`text-lg font-bold ${returnDiff >= 0 ? "text-gain" : "text-loss"}`}
-                                    >
-                                      {returnDiff >= 0 ? "+" : ""}
-                                      {(returnDiff * 100).toFixed(1)}%
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between items-center py-1 group relative">
-                                    <div className="flex items-center gap-1">
-                                      <span className="text-sm font-medium text-foreground">
-                                        Risk (Volatility)
-                                      </span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block max-w-xs p-2 bg-popover text-popover-foreground text-xs rounded-md shadow-md border">
-                                        <div className="font-semibold mb-1">
-                                          Risk (Volatility)
-                                        </div>
-                                        <div>
-                                          Measures the annual volatility
-                                          (standard deviation) of returns.
-                                          Higher risk means more price
-                                          fluctuations. Lower risk is generally
-                                          better, as it indicates more stable
-                                          returns.
-                                        </div>
-                                      </div>
-                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                                    </div>
-                                    <span
-                                      className={`text-lg font-bold ${riskDiff <= 0 ? "text-gain" : "text-loss"}`}
-                                    >
-                                      {riskDiff <= 0 ? "" : "+"}
-                                      {(riskDiff * 100).toFixed(1)}%
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between items-center py-1 group relative border-t border-border pt-2 mt-2">
-                                    <div className="flex items-center gap-1">
-                                      <span className="text-sm font-medium text-foreground">
-                                        Sharpe Ratio
-                                      </span>
-                                      <div className="absolute left-0 top-6 z-10 hidden group-hover:block max-w-xs p-2 bg-popover text-popover-foreground text-xs rounded-md shadow-md border">
-                                        <div className="font-semibold mb-1">
-                                          Sharpe Ratio
-                                        </div>
-                                        <div>
-                                          Measures risk-adjusted returns. Higher
-                                          values indicate better returns per
-                                          unit of risk. Values above 1 are
-                                          considered good, above 2 are
-                                          excellent. Negative values indicate
-                                          the portfolio underperforms the
-                                          risk-free rate.
-                                        </div>
-                                      </div>
-                                      <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                                    </div>
-                                    <span
-                                      className={`text-lg font-bold ${sharpeDiff >= 0 ? "text-gain" : "text-loss"}`}
-                                    >
-                                      {sharpeDiff >= 0 ? "+" : ""}
-                                      {sharpeDiff.toFixed(2)}
-                                    </span>
-                                  </div>
-                                </>
-                              );
-                            })()}
-                          </div>
-                        </div>
-
-                        {/* Risk Profile Compliance */}
-                        <div className="p-6 rounded-lg bg-muted border border-border">
-                          <div className="text-base font-semibold text-foreground mb-4 flex items-center gap-1 group relative">
-                            Risk Profile Compliance
-                            <div className="absolute left-0 top-6 z-10 hidden group-hover:block max-w-xs p-2 bg-popover text-popover-foreground text-xs rounded-md shadow-md border">
-                              <div className="font-semibold mb-1">
-                                Risk Profile Compliance
-                              </div>
-                              <div>
-                                Checks if the portfolio's volatility (risk)
-                                stays within the maximum allowed for your
-                                selected risk profile. Each profile has a risk
-                                limit: Very-Conservative (18%), Conservative
-                                (25%), Moderate (32%), Aggressive (35%),
-                                Very-Aggressive (47%).
-                              </div>
-                            </div>
-                            <Info className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                          <div className="space-y-3">
-                            {(() => {
-                              // Risk limits based on volatility range upper bounds (standardized config)
-                              const riskProfileMaxRisk: Record<string, number> =
-                                {
-                                  "very-conservative": 0.18,
-                                  conservative: 0.25,
-                                  moderate: 0.32,
-                                  aggressive: 0.35,
-                                  "very-aggressive": 0.47,
-                                };
-                              const maxRisk =
-                                riskProfileMaxRisk[riskProfile] || 0.32;
-
-                              // Get the recommended portfolio risk (from triple or dual optimization)
-                              let optimizedRisk = 0;
-                              if (tripleOptimizationResults) {
-                                const recommendation =
-                                  tripleOptimizationResults
-                                    .optimization_metadata?.recommendation ||
-                                  "weights";
-                                if (
-                                  recommendation === "market" &&
-                                  tripleOptimizationResults.market_optimized_portfolio
-                                ) {
-                                  optimizedRisk =
-                                    tripleOptimizationResults
-                                      .market_optimized_portfolio
-                                      .optimized_portfolio.metrics.risk;
-                                } else if (recommendation === "weights") {
-                                  optimizedRisk =
-                                    tripleOptimizationResults
-                                      .weights_optimized_portfolio
-                                      .optimized_portfolio.metrics.risk;
-                                } else {
-                                  optimizedRisk =
-                                    tripleOptimizationResults.current_portfolio
-                                      .metrics.risk;
-                                }
-                              } else if (mvoResults) {
-                                optimizedRisk =
-                                  mvoResults.optimized_portfolio?.metrics
-                                    ?.risk ?? 0;
-                              }
-
-                              const isCompliant = optimizedRisk <= maxRisk;
-
-                              return (
-                                <>
-                                  <div className="flex justify-between items-center py-1">
-                                    <span className="text-sm font-medium text-foreground">
-                                      Max Allowed
-                                    </span>
-                                    <span className="text-lg font-bold text-info">
-                                      {(maxRisk * 100).toFixed(0)}%
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between items-center py-1">
-                                    <span className="text-sm font-medium text-foreground">
-                                      Portfolio Risk
-                                    </span>
-                                    <span
-                                      className={`text-lg font-bold ${isCompliant ? "text-gain" : "text-loss"}`}
-                                    >
-                                      {(optimizedRisk * 100).toFixed(1)}%
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
-                                    {isCompliant ? (
-                                      <CheckCircle className="h-5 w-5 text-gain" />
-                                    ) : (
-                                      <AlertTriangle className="h-5 w-5 text-loss" />
-                                    )}
-                                    <span
-                                      className={`text-sm font-semibold ${isCompliant ? "text-gain" : "text-loss"}`}
-                                    >
-                                      {isCompliant
-                                        ? "✓ Compliant"
-                                        : "⚠ Over Limit"}
-                                    </span>
-                                  </div>
-                                </>
-                              );
-                            })()}
-                          </div>
-                        </div>
-                      </div>
+                      <PerformanceSummaryCard
+                        tripleOptimizationResults={tripleOptimizationResults}
+                        selectedPortfolio={selectedPortfolio || "current"}
+                        riskProfile={riskProfile}
+                        noCard
+                      />
                     </CardContent>
                   </Card>
-
-                  {/* Multi-Factor Quality Score Card - Enhanced */}
-                  {(tripleOptimizationResults?.comparison?.quality_scores ||
-                    dualOptimizationResults?.comparison?.quality_scores) &&
-                    (() => {
-                      const selected = selectedPortfolio || "current";
-                      const qualityData =
-                        tripleOptimizationResults?.comparison?.quality_scores ||
-                        dualOptimizationResults?.comparison?.quality_scores;
-                      if (!qualityData) return null;
-
-                      // Handle triple vs dual optimization
-                      let selectedData: QualityScoreResult;
-                      if (
-                        tripleOptimizationResults?.comparison?.quality_scores
-                      ) {
-                        const tripleQuality = qualityData as {
-                          current: QualityScoreResult;
-                          weights: QualityScoreResult;
-                          market?: QualityScoreResult | null;
-                        };
-                        selectedData =
-                          selected === "market" && tripleQuality.market
-                            ? tripleQuality.market
-                            : selected === "weights"
-                              ? tripleQuality.weights
-                              : tripleQuality.current;
-                      } else {
-                        // Dual optimization
-                        const dualQuality = qualityData as {
-                          current: QualityScoreResult;
-                          optimized: QualityScoreResult;
-                        };
-                        const selectedDual = (
-                          selected === "current" ? "current" : "optimized"
-                        ) as "current" | "optimized";
-                        selectedData =
-                          selectedDual === "current"
-                            ? dualQuality.current
-                            : dualQuality.optimized;
-                      }
-
-                      const score = selectedData.composite_score;
-                      const rating = selectedData.rating;
-
-                      // Get factor scores with icons
-                      const factors = [
-                        {
-                          name:
-                            selectedData.factor_breakdown
-                              ?.risk_profile_compliance?.label ||
-                            "Risk Profile Compliance",
-                          score:
-                            selectedData.factor_breakdown
-                              ?.risk_profile_compliance?.score || 0,
-                          description:
-                            selectedData.factor_breakdown
-                              ?.risk_profile_compliance?.description ||
-                            "How well the portfolio matches your risk profile",
-                          icon: Shield,
-                        },
-                        {
-                          name:
-                            selectedData.factor_breakdown?.sortino_ratio
-                              ?.label || "Downside Protection",
-                          score:
-                            selectedData.factor_breakdown?.sortino_ratio
-                              ?.score || 0,
-                          description:
-                            selectedData.factor_breakdown?.sortino_ratio
-                              ?.description ||
-                            "Resilience during market downturns",
-                          icon: TrendingDown,
-                          glossaryTerm: "sortino_ratio" as const,
-                        },
-                        {
-                          name:
-                            selectedData.factor_breakdown?.diversification
-                              ?.label || "Diversification",
-                          score:
-                            selectedData.factor_breakdown?.diversification
-                              ?.score || 0,
-                          description:
-                            selectedData.factor_breakdown?.diversification
-                              ?.description ||
-                            "Spread of risk across different assets",
-                          icon: Activity,
-                        },
-                        {
-                          name:
-                            selectedData.factor_breakdown?.consistency?.label ||
-                            "Consistency",
-                          score:
-                            selectedData.factor_breakdown?.consistency?.score ||
-                            0,
-                          description:
-                            selectedData.factor_breakdown?.consistency
-                              ?.description ||
-                            "Stability and predictability of returns",
-                          icon: LineChart,
-                        },
-                      ];
-
-                      const getScoreColor = (score: number) => {
-                        if (score >= 80) return "text-gain";
-                        if (score >= 60) return "text-info";
-                        if (score >= 40) return "text-warning";
-                        return "text-loss";
-                      };
-
-                      const getScoreBarColor = (score: number) => {
-                        if (score >= 80) return "hsl(var(--gain))";
-                        if (score >= 60) return "hsl(var(--info))";
-                        if (score >= 40) return "hsl(var(--warning))";
-                        return "hsl(var(--loss))";
-                      };
-
-                      const selectedColor =
-                        selected === "current"
-                          ? "red"
-                          : selected === "weights"
-                            ? "blue"
-                            : "green";
-
-                      return (
-                        <Card className="border-2 border-series-market/30">
-                          <CardHeader>
-                            <CardTitle className="text-lg flex items-center gap-2">
-                              <Award className="h-5 w-5 text-series-market" />
-                              Multi-Factor Quality Analysis
-                            </CardTitle>
-                            <p className="text-sm text-muted-foreground">
-                              Comprehensive portfolio quality assessment
-                            </p>
-                          </CardHeader>
-                          <CardContent className="space-y-6">
-                            {/* Composite Score Gauge */}
-                            <div className="flex items-center gap-6">
-                              <div className="relative w-32 h-32">
-                                <svg className="transform -rotate-90 w-32 h-32">
-                                  <circle
-                                    cx="64"
-                                    cy="64"
-                                    r="56"
-                                    stroke={chartTheme.border}
-                                    strokeWidth="12"
-                                    fill="none"
-                                  />
-                                  <circle
-                                    cx="64"
-                                    cy="64"
-                                    r="56"
-                                    stroke={getScoreBarColor(score)}
-                                    strokeWidth="12"
-                                    fill="none"
-                                    strokeDasharray={`${(score / 100) * 351.86} 351.86`}
-                                    strokeLinecap="round"
-                                  />
-                                </svg>
-                                <div className="absolute inset-0 flex items-center justify-center">
-                                  <div className="text-center">
-                                    <div
-                                      className={`text-3xl font-bold ${getScoreColor(score)}`}
-                                    >
-                                      {score.toFixed(0)}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      out of 100
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex-1">
-                                <div className="mb-2">
-                                  <Badge
-                                    className="text-sm px-3 py-1"
-                                    style={{
-                                      backgroundColor: getScoreBarColor(score),
-                                    }}
-                                  >
-                                    {rating}
-                                  </Badge>
-                                </div>
-                                <h3 className="text-xl font-bold mb-1">
-                                  Composite Quality Score
-                                </h3>
-                                <p className="text-sm text-muted-foreground">
-                                  Your portfolio scores {score.toFixed(0)}/100
-                                  across all quality factors
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Factor Breakdown */}
-                            <div className="space-y-4">
-                              <h4 className="font-semibold text-sm text-foreground flex items-center gap-2">
-                                <Info className="h-4 w-4" />
-                                Factor Breakdown
-                              </h4>
-
-                              <KeyValueList
-                                items={factors.map((factor) => {
-                                  const Icon = factor.icon;
-                                  return {
-                                    label: (
-                                      <span className="flex items-center gap-2 text-foreground">
-                                        <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
-                                        <span className="text-sm font-medium">{factor.name}</span>
-          {"glossaryTerm" in factor && factor.glossaryTerm && (
-            <FinanceTooltip term={factor.glossaryTerm} />
-          )}
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Info className="h-3 w-3 text-muted-foreground cursor-help" aria-label={`About ${factor.name}`} />
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-xs">
-                {(factor as { tooltip?: string }).tooltip || factor.description}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-                                      </span>
-                                    ),
-                                    hint: (
-                                      <>
-                                        <span className="mt-1.5 block h-1.5 w-full min-w-[8rem] overflow-hidden rounded-full bg-muted" aria-hidden>
-                                          <span
-                                            className="block h-full rounded-full transition-all duration-500"
-                                            style={{ width: `${factor.score}%`, backgroundColor: getScoreBarColor(factor.score) }}
-                                          />
-                                        </span>
-                                        <span className="mt-1 block italic">{factor.description}</span>
-                                      </>
-                                    ),
-                                    value: <span className={getScoreColor(factor.score)}>{factor.score.toFixed(0)}/100</span>,
-                                  };
-                                })}
-                              />
-                            </div>
-
-                            {/* Comparison with other portfolios */}
-                            {tripleOptimizationResults?.comparison
-                              ?.quality_scores &&
-                              (() => {
-                                const tripleQuality = qualityData as {
-                                  current: QualityScoreResult;
-                                  weights: QualityScoreResult;
-                                  market?: QualityScoreResult | null;
-                                };
-                                return (
-                                  <div className="pt-4 border-t border-border">
-                                    <h4 className="font-semibold text-sm text-foreground mb-3">
-                                      Quality Score Comparison
-                                    </h4>
-                                    <div className="grid grid-cols-3 gap-3">
-                                      <div
-                                        className={`p-3 rounded-lg border-2 ${selected === "current" ? "border-series-current bg-series-current/10" : "border-border"}`}
-                                      >
-                                        <div className="text-xs text-muted-foreground mb-1">
-                                          Current
-                                        </div>
-                                        <div className="text-lg font-bold text-series-current tabular">
-                                          {tripleQuality.current.composite_score.toFixed(
-                                            0,
-                                          )}
-                                        </div>
-                                      </div>
-                                      <div
-                                        className={`p-3 rounded-lg border-2 ${selected === "weights" ? "border-series-weights bg-series-weights/10" : "border-border"}`}
-                                      >
-                                        <div className="text-xs text-muted-foreground mb-1">
-                                          Weights-Opt
-                                        </div>
-                                        <div className="text-lg font-bold text-series-weights tabular">
-                                          {tripleQuality.weights.composite_score.toFixed(
-                                            0,
-                                          )}
-                                        </div>
-                                      </div>
-                                      {tripleQuality.market && (
-                                        <div
-                                          className={`p-3 rounded-lg border-2 ${selected === "market" ? "border-series-market bg-series-market/10" : "border-border"}`}
-                                        >
-                                          <div className="text-xs text-muted-foreground mb-1">
-                                            Market-Opt
-                                          </div>
-                                          <div className="text-lg font-bold text-series-market tabular">
-                                            {tripleQuality.market.composite_score.toFixed(
-                                              0,
-                                            )}
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })()}
-                          </CardContent>
-                        </Card>
-                      );
-                    })()}
-
-                  {/* Monte Carlo Simulation Card - Enhanced */}
-                  {tripleOptimizationResults?.comparison?.monte_carlo &&
-                    (() => {
-                      const monteCarloData =
-                        tripleOptimizationResults?.comparison?.monte_carlo;
-                      if (!monteCarloData) return null;
-
-                      const selected = selectedPortfolio || "current";
-                      const selectedMonteCarlo =
-                        selected === "current"
-                          ? monteCarloData.current
-                          : selected === "weights"
-                            ? monteCarloData.weights
-                            : monteCarloData.market || monteCarloData.weights;
-
-                      const selectedLabel = isTriple
-                        ? selected === "current"
-                          ? "Current Portfolio"
-                          : selected === "weights"
-                            ? "Weights-Optimized"
-                            : "Market-Optimized"
-                        : selected === "current" || !selectedPortfolio
-                          ? "Current Portfolio"
-                          : "Optimized Portfolio";
-                      const selectedColor = isTriple
-                        ? selected === "current"
-                          ? "red"
-                          : selected === "weights"
-                            ? "blue"
-                            : "green"
-                        : selected === "current" || !selectedPortfolio
-                          ? "red"
-                          : "green";
-                      const selectedFill =
-                        selectedColor === "red"
-                          ? "hsl(var(--series-current) / 0.08)"
-                          : selectedColor === "blue"
-                            ? "hsl(var(--series-weights) / 0.08)"
-                            : "hsl(var(--series-market) / 0.08)";
-                      const selectedStroke =
-                        selectedColor === "red"
-                          ? portfolioIdentity.current.color
-                          : selectedColor === "blue"
-                            ? portfolioIdentity.weights.color
-                            : portfolioIdentity.market.color;
-
-                      // Calculate VaR (Value at Risk) at 95% confidence
-                      const var95 = selectedMonteCarlo.percentiles?.p5 || 0;
-                      const expectedReturn =
-                        selectedMonteCarlo.percentiles?.p50 || 0;
-                      const bestCase = selectedMonteCarlo.percentiles?.p95 || 0;
-
-                      return (
-                        <Card className="border-2 border-info/30">
-                          <CardHeader>
-                            <CardTitle className="text-lg flex items-center gap-2">
-                              <Activity className="h-5 w-5 text-info" />
-                              Monte Carlo Risk Analysis
-                            </CardTitle>
-                            <p className="text-sm text-muted-foreground">
-                              {selectedMonteCarlo.parameters?.num_simulations?.toLocaleString() ||
-                                "10,000"}{" "}
-                              simulations projecting{" "}
-                              {(selectedMonteCarlo.parameters
-                                ?.time_horizon_years ?? 1) === 1
-                                ? "1-year"
-                                : `${selectedMonteCarlo.parameters?.time_horizon_years} year`}{" "}
-                              return distribution
-                            </p>
-                            {selectedMonteCarlo.parameters && (
-                              <p className="text-xs text-muted-foreground mt-1">
-                                Assumptions: expected return{" "}
-                                {(
-                                  selectedMonteCarlo.parameters
-                                    .expected_return * 100
-                                ).toFixed(1)}
-                                %, volatility{" "}
-                                {(
-                                  selectedMonteCarlo.parameters.risk * 100
-                                ).toFixed(1)}
-                                %
-                              </p>
-                            )}
-                          </CardHeader>
-                          <CardContent className="space-y-6">
-                            {/* Key Statistics: comparative when triple, single when not */}
-                            {isTriple &&
-                            monteCarloData.current?.percentiles != null &&
-                            monteCarloData.weights?.percentiles != null ? (
-                              <>
-                                <div className="text-sm font-medium text-foreground mb-2">
-                                  Return distribution comparison (5th, 50th,
-                                  95th percentiles)
-                                </div>
-                                <DataTable
-                                  caption="Return distribution comparison by portfolio"
-                                  minWidth={420}
-                                  columns={[
-                                    { key: "pct", header: "Percentile" },
-                                    { key: "current", align: "center", header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.current.shape} color={portfolioIdentity.current.color} size={10} />Current</span> },
-                                    { key: "weights", align: "center", header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.weights.shape} color={portfolioIdentity.weights.color} size={10} />Weights-Opt</span> },
-                                    ...(monteCarloData.market?.percentiles != null
-                                      ? [{ key: "market", align: "center" as const, header: <span className="inline-flex items-center gap-1.5"><SeriesMarker shape={portfolioIdentity.market.shape} color={portfolioIdentity.market.color} size={10} />Market-Opt</span> }]
-                                      : []),
-                                  ]}
-                                  rows={[
-                                  {
-                                    key: "p5",
-                                    cells: {
-                                      pct: (
-                                        <>
-                                        5th (worst 5%)
-
-                                        </>
-                                      ),
-                                      current: (
-                                        <>
-                                        {(
-                                          (monteCarloData.current.percentiles
-                                            ?.p5 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ),
-                                      weights: (
-                                        <>
-                                        {(
-                                          (monteCarloData.weights.percentiles
-                                            ?.p5 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ),
-                                      market: monteCarloData.market?.percentiles != null ? (
-                                        <>
-                                        {(
-                                          (monteCarloData.market.percentiles
-                                            ?.p5 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ) : null,
-                                    },
-                                  },
-                                  {
-                                    key: "p50",
-                                    cells: {
-                                      pct: (
-                                        <>
-                                        50th (median)
-
-                                        </>
-                                      ),
-                                      current: (
-                                        <>
-                                        {(
-                                          (monteCarloData.current.percentiles
-                                            ?.p50 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ),
-                                      weights: (
-                                        <>
-                                        {(
-                                          (monteCarloData.weights.percentiles
-                                            ?.p50 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ),
-                                      market: monteCarloData.market?.percentiles != null ? (
-                                        <>
-                                        {(
-                                          (monteCarloData.market.percentiles
-                                            ?.p50 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ) : null,
-                                    },
-                                  },
-                                  {
-                                    key: "p95",
-                                    cells: {
-                                      pct: (
-                                        <>
-                                        95th (best 5%)
-
-                                        </>
-                                      ),
-                                      current: (
-                                        <>
-                                        {(
-                                          (monteCarloData.current.percentiles
-                                            ?.p95 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ),
-                                      weights: (
-                                        <>
-                                        {(
-                                          (monteCarloData.weights.percentiles
-                                            ?.p95 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ),
-                                      market: monteCarloData.market?.percentiles != null ? (
-                                        <>
-                                        {(
-                                          (monteCarloData.market.percentiles
-                                            ?.p95 ?? 0) * 100
-                                        ).toFixed(1)}
-                                        %
-
-                                        </>
-                                      ) : null,
-                                    },
-                                  },
-                                  ]}
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                  Same definitions as in the Example below: 5th
-                                  = worst 5% of outcomes, 50th = median, 95th =
-                                  best 5%. Expand &quot;How to read this&quot;
-                                  for the 500 000 SEK example for each
-                                  portfolio.
-                                </p>
-                              </>
-                            ) : (
-                              <PercentileStrip
-                                ariaLabel="Simulated return percentiles"
-                                color="hsl(var(--primary))"
-                                points={[
-                                  { key: "p5", label: "5th percentile (worst 5%)", value: var95 * 100, caption: "Worst 5% of simulated outcomes" },
-                                  { key: "p50", label: "Median (50th percentile)", value: expectedReturn * 100, caption: "Center of simulated outcomes" },
-                                  { key: "p95", label: "95th percentile (best 5%)", value: bestCase * 100, caption: "Optimistic scenario" },
-                                ]}
-                              />
-                            )}
-
-                            {/* Return Distribution Area Chart with Multiple Portfolios */}
-                            <div className="space-y-2">
-                              <div className="text-sm font-medium text-foreground">
-                                Return Distribution
-                              </div>
-                              <div className="h-64 w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                  {(() => {
-                                    // Calculate domain from all visible portfolios
-                                    let allData: Array<{ return_pct: number }> = [];
-                                    if (tripleOptimizationResults) {
-                                      const tripleMonteCarlo = monteCarloData as {
-                                        current: MonteCarloResult;
-                                        weights: MonteCarloResult;
-                                        market?: MonteCarloResult | null;
-                                      };
-                                      if (
-                                        returnScenarioVisibility.current &&
-                                        tripleMonteCarlo.current.histogram_data
-                                      ) {
-                                        allData = allData.concat(
-                                          tripleMonteCarlo.current.histogram_data,
-                                        );
-                                      }
-                                      if (
-                                        returnScenarioVisibility.weights &&
-                                        tripleMonteCarlo.weights.histogram_data
-                                      ) {
-                                        allData = allData.concat(
-                                          tripleMonteCarlo.weights.histogram_data,
-                                        );
-                                      }
-                                      if (
-                                        returnScenarioVisibility.market &&
-                                        tripleMonteCarlo.market?.histogram_data
-                                      ) {
-                                        allData = allData.concat(
-                                          tripleMonteCarlo.market.histogram_data,
-                                        );
-                                      }
-                                    } else {
-                                      allData =
-                                        selectedMonteCarlo.histogram_data || [];
-                                    }
-                                    const minReturn =
-                                      allData.length > 0
-                                        ? Math.min(
-                                            ...allData.map((d) => d.return_pct),
-                                          )
-                                        : 0;
-                                    const maxReturn =
-                                      allData.length > 0
-                                        ? Math.max(
-                                            ...allData.map((d) => d.return_pct),
-                                          )
-                                        : 100;
-
-                                    const tripleMc = monteCarloData as {
-                                      current?: MonteCarloResult;
-                                      weights?: MonteCarloResult;
-                                      market?: MonteCarloResult | null;
-                                    };
-                                    const distributionData = tripleOptimizationResults
-                                      ? mergeHistograms({
-                                          current: returnScenarioVisibility.current ? tripleMc.current?.histogram_data : undefined,
-                                          weights: returnScenarioVisibility.weights ? tripleMc.weights?.histogram_data : undefined,
-                                          market: returnScenarioVisibility.market ? tripleMc.market?.histogram_data : undefined,
-                                        })
-                                      : selectedMonteCarlo.histogram_data;
-
-                                    return (
-                                      <AreaChart
-                                        data={distributionData}
-                                        margin={{
-                                          top: 10,
-                                          right: 20,
-                                          bottom: 30,
-                                          left: 10,
-                                        }}
-                                      >
-                                        <defs>
-                                          <linearGradient
-                                            id="colorGradient-red"
-                                            x1="0"
-                                            y1="0"
-                                            x2="0"
-                                            y2="1"
-                                          >
-                                            <stop
-                                              offset="5%"
-                                              stopColor={portfolioIdentity.current.color}
-                                              stopOpacity={0.8}
-                                            />
-                                            <stop
-                                              offset="95%"
-                                              stopColor={portfolioIdentity.current.color}
-                                              stopOpacity={0.1}
-                                            />
-                                          </linearGradient>
-                                          <linearGradient
-                                            id="colorGradient-blue"
-                                            x1="0"
-                                            y1="0"
-                                            x2="0"
-                                            y2="1"
-                                          >
-                                            <stop
-                                              offset="5%"
-                                              stopColor={portfolioIdentity.weights.color}
-                                              stopOpacity={0.8}
-                                            />
-                                            <stop
-                                              offset="95%"
-                                              stopColor={portfolioIdentity.weights.color}
-                                              stopOpacity={0.1}
-                                            />
-                                          </linearGradient>
-                                          <linearGradient
-                                            id="colorGradient-green"
-                                            x1="0"
-                                            y1="0"
-                                            x2="0"
-                                            y2="1"
-                                          >
-                                            <stop
-                                              offset="5%"
-                                              stopColor={portfolioIdentity.market.color}
-                                              stopOpacity={0.8}
-                                            />
-                                            <stop
-                                              offset="95%"
-                                              stopColor={portfolioIdentity.market.color}
-                                              stopOpacity={0.1}
-                                            />
-                                          </linearGradient>
-                                        </defs>
-                                        <CartesianGrid
-                                          strokeDasharray="3 3"
-                                          stroke="hsl(var(--chart-grid))"
-                                        />
-                                        <XAxis
-                                          dataKey="return_pct"
-                                          type="number"
-                                          domain={[minReturn, maxReturn]}
-                                          tickFormatter={(value) =>
-                                            `${value.toFixed(0)}%`
-                                          }
-                                          tick={{ fontSize: 10 }}
-                                          label={{
-                                            value: "Return (%)",
-                                            position: "bottom",
-                                            offset: 15,
-                                            fontSize: 11,
-                                          }}
-                                        />
-                                        <YAxis
-                                          tick={{ fontSize: 10 }}
-                                          tickFormatter={(value) =>
-                                            `${value.toFixed(0)}%`
-                                          }
-                                          label={{
-                                            value: "Probability Density",
-                                            angle: -90,
-                                            position: "insideLeft",
-                                            offset: 5,
-                                            fontSize: 11,
-                                          }}
-                                        />
-                                        <RechartsTooltip
-                                          formatter={(
-                                            value: number,
-                                            name: string,
-                                          ) => [
-                                            `${value.toFixed(1)}%`,
-                                            name,
-                                          ]}
-                                          labelFormatter={(label) =>
-                                            `Return: ${Number(label).toFixed(1)}%`
-                                          }
-                                        />
-                                        <Legend
-                                          verticalAlign="top"
-                                          height={36}
-                                        />
-
-                                        {/* Current Portfolio Distribution */}
-                                        {tripleOptimizationResults &&
-                                          returnScenarioVisibility.current &&
-                                          (() => {
-                                            const tripleMonteCarlo =
-                                              monteCarloData as {
-                                                current: MonteCarloResult;
-                                                weights: MonteCarloResult;
-                                                market?: MonteCarloResult | null;
-                                              };
-                                            return (
-                                              <Area
-                                                type="monotone"
-                                                dataKey="current"
-                                                name="Current Portfolio"
-                                                stroke={portfolioIdentity.current.color}
-                                                strokeWidth={2}
-                                                fill="url(#colorGradient-red)"
-                                                connectNulls
-                                                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
-                                              />
-                                            );
-                                          })()}
-
-                                        {/* Weights-Optimized Portfolio Distribution */}
-                                        {tripleOptimizationResults &&
-                                          returnScenarioVisibility.weights &&
-                                          (() => {
-                                            const tripleMonteCarlo =
-                                              monteCarloData as {
-                                                current: MonteCarloResult;
-                                                weights: MonteCarloResult;
-                                                market?: MonteCarloResult | null;
-                                              };
-                                            return (
-                                              <Area
-                                                type="monotone"
-                                                dataKey="weights"
-                                                name="Weights-Optimized"
-                                                stroke={portfolioIdentity.weights.color}
-                                                strokeWidth={2}
-                                                fill="url(#colorGradient-blue)"
-                                                connectNulls
-                                                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
-                                              />
-                                            );
-                                          })()}
-
-                                        {/* Market-Optimized Portfolio Distribution */}
-                                        {tripleOptimizationResults &&
-                                          returnScenarioVisibility.market &&
-                                          (() => {
-                                            const tripleMonteCarlo =
-                                              monteCarloData as {
-                                                current: MonteCarloResult;
-                                                weights: MonteCarloResult;
-                                                market?: MonteCarloResult | null;
-                                              };
-                                            if (!tripleMonteCarlo.market)
-                                              return null;
-                                            return (
-                                              <Area
-                                                type="monotone"
-                                                dataKey="market"
-                                                name="Market-Optimized"
-                                                stroke={portfolioIdentity.market.color}
-                                                strokeWidth={2}
-                                                fill="url(#colorGradient-green)"
-                                                connectNulls
-                                                activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
-                                              />
-                                            );
-                                          })()}
-
-                                        {/* Fallback: Show selected portfolio if not triple optimization */}
-                                        {!tripleOptimizationResults && (
-                                          <Area
-                                            type="monotone"
-                                            dataKey="frequency"
-                                            name={selectedLabel}
-                                            stroke={selectedStroke}
-                                            strokeWidth={2}
-                                            fill={`url(#colorGradient-${selectedColor})`}
-                                            activeDot={false}
-                                          />
-                                        )}
-
-                                        {/* Highlight selected return scenario for all visible portfolios */}
-                                        {selectedReturnScenario &&
-                                          (() => {
-                                            const scenarioKey =
-                                              selectedReturnScenario as
-                                                | "p5"
-                                                | "p25"
-                                                | "p50"
-                                                | "p75"
-                                                | "p95";
-                                            const highlights: JSX.Element[] = [];
-
-                                            if (tripleOptimizationResults) {
-                                              const tripleMonteCarlo =
-                                                monteCarloData as {
-                                                  current: MonteCarloResult;
-                                                  weights: MonteCarloResult;
-                                                  market?: MonteCarloResult | null;
-                                                };
-
-                                              if (
-                                                returnScenarioVisibility.current &&
-                                                tripleMonteCarlo.current
-                                                  .percentiles?.[
-                                                  scenarioKey
-                                                ] !== undefined
-                                              ) {
-                                                const percentileValue =
-                                                  (tripleMonteCarlo.current
-                                                    .percentiles[scenarioKey] ||
-                                                    0) * 100;
-                                                highlights.push(
-                                                  <ReferenceLine
-                                                    key="current-highlight"
-                                                    x={percentileValue}
-                                                    stroke="hsl(var(--loss))"
-                                                    strokeWidth={3}
-                                                    strokeDasharray="5 5"
-                                                  />,
-                                                );
-                                              }
-
-                                              if (
-                                                returnScenarioVisibility.weights &&
-                                                tripleMonteCarlo.weights
-                                                  .percentiles?.[
-                                                  scenarioKey
-                                                ] !== undefined
-                                              ) {
-                                                const percentileValue =
-                                                  (tripleMonteCarlo.weights
-                                                    .percentiles[scenarioKey] ||
-                                                    0) * 100;
-                                                highlights.push(
-                                                  <ReferenceLine
-                                                    key="weights-highlight"
-                                                    x={percentileValue}
-                                                    stroke="hsl(var(--info))"
-                                                    strokeWidth={3}
-                                                    strokeDasharray="5 5"
-                                                  />,
-                                                );
-                                              }
-
-                                              if (
-                                                returnScenarioVisibility.market &&
-                                                tripleMonteCarlo.market
-                                                  ?.percentiles?.[
-                                                  scenarioKey
-                                                ] !== undefined
-                                              ) {
-                                                const percentileValue =
-                                                  (tripleMonteCarlo.market
-                                                    .percentiles[scenarioKey] ||
-                                                    0) * 100;
-                                                highlights.push(
-                                                  <ReferenceLine
-                                                    key="market-highlight"
-                                                    x={percentileValue}
-                                                    stroke="hsl(var(--gain))"
-                                                    strokeWidth={3}
-                                                    strokeDasharray="5 5"
-                                                  />,
-                                                );
-                                              }
-                                            } else {
-                                              if (
-                                                selectedMonteCarlo.percentiles?.[
-                                                  scenarioKey
-                                                ] !== undefined
-                                              ) {
-                                                const percentileValue =
-                                                  (selectedMonteCarlo
-                                                    .percentiles[scenarioKey] ||
-                                                    0) * 100;
-                                                highlights.push(
-                                                  <ReferenceLine
-                                                    key="single-highlight"
-                                                    x={percentileValue}
-                                                    stroke={selectedStroke}
-                                                    strokeWidth={3}
-                                                    strokeDasharray="5 5"
-                                                  />,
-                                                );
-                                              }
-                                            }
-
-                                            return <>{highlights}</>;
-                                          })()}
-                                      </AreaChart>
-                                    );
-                                  })()}
-                                </ResponsiveContainer>
-                              </div>
-                              <p className="text-xs text-muted-foreground">
-                                Based on a simplified normal-distribution model;
-                                real returns can have fatter tails.
-                              </p>
-                              <Collapsible className="group mt-2 rounded-md border border-border">
-                                <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/50">
-                                  <span className="flex items-center gap-2">
-                                    <BookOpen className="h-3.5 w-3.5" /> How to
-                                    read this
-                                  </span>
-                                  <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-                                </CollapsibleTrigger>
-                                <CollapsibleContent>
-                                  <div className="border-t border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground space-y-2">
-                                    <p>
-                                      <strong className="text-foreground">
-                                        What this simulation shows:
-                                      </strong>{" "}
-                                      The chart shows a range of possible{" "}
-                                      {selectedMonteCarlo.parameters
-                                        ?.time_horizon_years === 1
-                                        ? "1-year"
-                                        : `${selectedMonteCarlo.parameters?.time_horizon_years}-year`}{" "}
-                                      returns based on{" "}
-                                      {(
-                                        selectedMonteCarlo.parameters
-                                          ?.num_simulations ?? 10000
-                                      ).toLocaleString()}{" "}
-                                      simulations. Outcomes are hypothetical,
-                                      not forecasts.
-                                    </p>
-                                    <p>
-                                      <strong className="text-foreground">
-                                        How to interpret:
-                                      </strong>{" "}
-                                      Each area is the share of simulations in
-                                      that return range. The 5th percentile is
-                                      worse than 5% of outcomes. These
-                                      illustrate uncertainty under the model.
-                                    </p>
-                                    <p>
-                                      <strong className="text-foreground">
-                                        What the 5th percentile means for you:
-                                      </strong>{" "}
-                                      It is a plausible bad outcome—in about 1
-                                      in 20 similar years you could see a return
-                                      this low or worse. Use it to check whether
-                                      you could still meet your goals or absorb
-                                      the loss without changing your plans, not
-                                      as a prediction of what will happen.
-                                    </p>
-                                    {tripleOptimizationResults && (
-                                      <>
-                                        <p>
-                                          <strong className="text-foreground">
-                                            Why the distributions differ:
-                                          </strong>{" "}
-                                          Each portfolio has a different mix of
-                                          expected return and risk (volatility).
-                                          Current Portfolio uses your actual
-                                          holdings; Weights-Optimized adjusts
-                                          weights within your chosen assets;
-                                          Market-Optimized uses a different
-                                          asset mix. A curve shifted right means
-                                          higher expected return; a wider curve
-                                          means more volatility and a wider
-                                          range of outcomes.
-                                        </p>
-                                        <p>
-                                          <strong className="text-foreground">
-                                            How to compare them:
-                                          </strong>{" "}
-                                          Compare the 5th percentile (downside)
-                                          and the median to see trade-offs: one
-                                          portfolio may have higher average
-                                          return but worse downside, or the
-                                          opposite. Use this to see whether
-                                          optimization improves expected return,
-                                          reduces risk, or both, relative to
-                                          your current portfolio.
-                                        </p>
-                                      </>
-                                    )}
-                                    <p>
-                                      <strong className="text-foreground">
-                                        Example:
-                                      </strong>{" "}
-                                      Using 500 000 SEK and the 5th percentile
-                                      (worst 5% of outcomes) for each portfolio:
-                                    </p>
-                                    {tripleOptimizationResults &&
-                                    tripleOptimizationResults?.comparison
-                                      ?.monte_carlo
-                                      ? (() => {
-                                          const mc = tripleOptimizationResults
-                                            .comparison.monte_carlo as {
-                                            current?: {
-                                              percentiles?: { p5?: number };
-                                            };
-                                            weights?: {
-                                              percentiles?: { p5?: number };
-                                            };
-                                            market?: {
-                                              percentiles?: { p5?: number };
-                                            } | null;
-                                          };
-                                          const cap = 500000;
-                                          const rows: Array<{
-                                            label: string;
-                                            p5: number;
-                                          }> = [];
-                                          if (
-                                            mc.current?.percentiles?.p5 !==
-                                            undefined
-                                          )
-                                            rows.push({
-                                              label: "Current portfolio",
-                                              p5: mc.current.percentiles.p5,
-                                            });
-                                          if (
-                                            mc.weights?.percentiles?.p5 !==
-                                            undefined
-                                          )
-                                            rows.push({
-                                              label: "Weights-Optimized",
-                                              p5: mc.weights.percentiles.p5,
-                                            });
-                                          if (
-                                            mc.market?.percentiles?.p5 !==
-                                            undefined
-                                          )
-                                            rows.push({
-                                              label: "Market-Optimized",
-                                              p5: mc.market.percentiles.p5,
-                                            });
-                                          if (rows.length === 0) {
-                                            const p5 =
-                                              selectedMonteCarlo.percentiles
-                                                ?.p5 ?? -0.15;
-                                            const isLoss = p5 < 0;
-                                            return (
-                                              <p>
-                                                {isLoss
-                                                  ? `With 5th percentile ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
-                                                  : `With 5th percentile ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
-                                              </p>
-                                            );
-                                          }
-                                          return (
-                                            <ul className="list-disc list-inside space-y-1 mt-1">
-                                              {rows.map(({ label, p5 }) => {
-                                                const isLoss = p5 < 0;
-                                                return (
-                                                  <li key={label}>
-                                                    <strong className="text-foreground">
-                                                      {label}:
-                                                    </strong>{" "}
-                                                    {isLoss
-                                                      ? `5th percentile ${(p5 * 100).toFixed(1)}%. In about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
-                                                      : `5th percentile ${(p5 * 100).toFixed(1)}%. In the worst 5% of outcomes you would still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
-                                                  </li>
-                                                );
-                                              })}
-                                            </ul>
-                                          );
-                                        })()
-                                      : (() => {
-                                          const p5 =
-                                            selectedMonteCarlo.percentiles
-                                              ?.p5 ?? -0.15;
-                                          const isLoss = p5 < 0;
-                                          const cap = 500000;
-                                          return (
-                                            <p>
-                                              {isLoss
-                                                ? `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`
-                                                : `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, the worst 5% of outcomes still have a gain (no loss); the downside is a return of ${(p5 * 100).toFixed(1)}%.`}
-                                            </p>
-                                          );
-                                        })()}
-                                  </div>
-                                </CollapsibleContent>
-                              </Collapsible>
-                            </div>
-
-                            {/* Interactive Legend and Return Scenarios */}
-                            <div className="space-y-3">
-                              {/* Interactive Legend */}
-                              {tripleOptimizationResults &&
-                                (() => {
-                                  const tripleMonteCarlo = monteCarloData as {
-                                    current: MonteCarloResult;
-                                    weights: MonteCarloResult;
-                                    market?: MonteCarloResult | null;
-                                  };
-
-                                  const toggleVisibility = (
-                                    portfolio: "current" | "weights" | "market",
-                                  ) => {
-                                    setReturnScenarioVisibility((prev) => ({
-                                      ...prev,
-                                      [portfolio]: !prev[portfolio],
-                                    }));
-                                  };
-
-                                  return (
-                                    <div className="flex flex-wrap gap-2 justify-center border-b pb-3">
-                                      {/* Current Portfolio Legend */}
-                                      <button
-                                        onClick={() =>
-                                          toggleVisibility("current")
-                                        }
-                                        className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
-                                          returnScenarioVisibility.current
-                                            ? "border-series-current/40 bg-series-current/10 hover:bg-series-current/15"
-                                            : "border-border bg-muted opacity-50"
-                                        }`}
-                                        title={
-                                          returnScenarioVisibility.current
-                                            ? "Hide Current Portfolio"
-                                            : "Show Current Portfolio"
-                                        }
-                                      >
-                                        {returnScenarioVisibility.current ? (
-                                          <Eye className="h-4 w-4 text-series-current" />
-                                        ) : (
-                                          <EyeOff className="h-4 w-4 text-muted-foreground" />
-                                        )}
-                                        <div className="w-3 h-3 rounded-full bg-series-current" />
-                                        <span className="font-medium text-series-current">
-                                          Current
-                                        </span>
-                                      </button>
-
-                                      {/* Weights-Optimized Legend */}
-                                      <button
-                                        onClick={() =>
-                                          toggleVisibility("weights")
-                                        }
-                                        className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
-                                          returnScenarioVisibility.weights
-                                            ? "border-info/40 bg-info/10 hover:bg-info/15"
-                                            : "border-border bg-muted opacity-50"
-                                        }`}
-                                        title={
-                                          returnScenarioVisibility.weights
-                                            ? "Hide Weights-Optimized"
-                                            : "Show Weights-Optimized"
-                                        }
-                                      >
-                                        {returnScenarioVisibility.weights ? (
-                                          <Eye className="h-4 w-4 text-info" />
-                                        ) : (
-                                          <EyeOff className="h-4 w-4 text-muted-foreground" />
-                                        )}
-                                        <div className="w-3 h-3 rounded-full bg-primary" />
-                                        <span className="font-medium text-info">
-                                          Weights-Opt
-                                        </span>
-                                      </button>
-
-                                      {/* Market-Optimized Legend */}
-                                      {tripleMonteCarlo.market && (
-                                        <button
-                                          onClick={() =>
-                                            toggleVisibility("market")
-                                          }
-                                          className={`flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-all ${
-                                            returnScenarioVisibility.market
-                                              ? "border-series-market/40 bg-series-market/10 hover:bg-series-market/15"
-                                              : "border-border bg-muted opacity-50"
-                                          }`}
-                                          title={
-                                            returnScenarioVisibility.market
-                                              ? "Hide Market-Optimized"
-                                              : "Show Market-Optimized"
-                                          }
-                                        >
-                                          {returnScenarioVisibility.market ? (
-                                            <Eye className="h-4 w-4 text-series-market" />
-                                          ) : (
-                                            <EyeOff className="h-4 w-4 text-muted-foreground" />
-                                          )}
-                                          <div className="w-3 h-3 rounded-full bg-series-market" />
-                                          <span className="font-medium text-series-market">
-                                            Market-Opt
-                                          </span>
-                                        </button>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-
-                              {/* Return Scenarios - Compact percentile toggles; click to show that percentile for all portfolio distributions */}
-                              <div className="text-sm font-medium text-foreground">
-                                Return Scenarios
-                              </div>
-                              <div className="text-xs text-muted-foreground mb-2">
-                                Click a percentile to show it for all portfolio
-                                distributions in the chart
-                              </div>
-                              <PercentileStrip
-                                ariaLabel="Return scenarios: show a percentile for all portfolios in the chart"
-                                color="hsl(var(--primary))"
-                                points={(["p5", "p25", "p50", "p75", "p95"] as const).map((key) => ({
-                                  key,
-                                  label: ({ p5: "5th", p25: "25th", p50: "50th", p75: "75th", p95: "95th" })[key],
-                                  value: (selectedMonteCarlo.percentiles?.[key] ?? 0) * 100,
-                                }))}
-                                selectedKey={selectedReturnScenario}
-                                onSelect={(key) =>
-                                  setSelectedReturnScenario(
-                                    selectedReturnScenario === key ? null : (key as "p5" | "p25" | "p50" | "p75" | "p95"),
-                                  )
-                                }
-                              />
-                              {selectedReturnScenario &&
-                                (() => {
-                                  const scenarioKey = selectedReturnScenario as
-                                    | "p5"
-                                    | "p25"
-                                    | "p50"
-                                    | "p75"
-                                    | "p95";
-                                  if (tripleOptimizationResults) {
-                                    const tripleMonteCarlo = monteCarloData as {
-                                      current: MonteCarloResult;
-                                      weights: MonteCarloResult;
-                                      market?: MonteCarloResult | null;
-                                    };
-                                    const parts: Array<{
-                                      label: string;
-                                      value: number;
-                                      color: string;
-                                    }> = [];
-                                    if (returnScenarioVisibility.current) {
-                                      const v =
-                                        tripleMonteCarlo.current.percentiles?.[
-                                          scenarioKey
-                                        ];
-                                      if (v !== undefined)
-                                        parts.push({
-                                          label: "Current",
-                                          value: v,
-                                          color: "hsl(var(--loss))",
-                                        });
-                                    }
-                                    if (returnScenarioVisibility.weights) {
-                                      const v =
-                                        tripleMonteCarlo.weights.percentiles?.[
-                                          scenarioKey
-                                        ];
-                                      if (v !== undefined)
-                                        parts.push({
-                                          label: "Weights-Opt",
-                                          value: v,
-                                          color: "hsl(var(--info))",
-                                        });
-                                    }
-                                    if (
-                                      returnScenarioVisibility.market &&
-                                      tripleMonteCarlo.market
-                                    ) {
-                                      const v =
-                                        tripleMonteCarlo.market.percentiles?.[
-                                          scenarioKey
-                                        ];
-                                      if (v !== undefined)
-                                        parts.push({
-                                          label: "Market-Opt",
-                                          value: v,
-                                          color: "hsl(var(--gain))",
-                                        });
-                                    }
-                                    if (parts.length === 0) return null;
-                                    return (
-                                      <div className="flex flex-wrap gap-3 justify-center text-xs mt-2 py-2 border-t border-border/50">
-                                        {parts.map(
-                                          ({ label, value, color }) => (
-                                            <span
-                                              key={label}
-                                              className="flex items-center gap-1.5"
-                                            >
-                                              <span
-                                                className="w-2 h-2 rounded-full flex-shrink-0"
-                                                style={{
-                                                  backgroundColor: color,
-                                                }}
-                                              />
-                                              <span className="text-muted-foreground">
-                                                {label}:
-                                              </span>
-                                              <span
-                                                className="font-semibold"
-                                                style={{ color }}
-                                              >
-                                                {(value * 100).toFixed(1)}%
-                                              </span>
-                                            </span>
-                                          ),
-                                        )}
-                                      </div>
-                                    );
-                                  }
-                                  const v =
-                                    selectedMonteCarlo.percentiles?.[
-                                      scenarioKey
-                                    ];
-                                  if (v === undefined) return null;
-                                  return (
-                                    <div className="flex justify-center text-xs mt-2 py-2 border-t border-border/50">
-                                      <span className="font-semibold text-foreground">
-                                        {(v * 100).toFixed(1)}%
-                                      </span>
-                                    </div>
-                                  );
-                                })()}
-                            </div>
-
-                            {/* Loss Probability Scenarios */}
-                            <div className="space-y-3">
-                              <div className="text-sm font-medium text-foreground flex items-center gap-1">
-                                Loss Probability Scenarios
-                                <TooltipProvider>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Info className="h-3 w-3 text-muted-foreground cursor-help" />
-                                    </TooltipTrigger>
-                                    <TooltipContent
-                                      side="bottom"
-                                      className="max-w-xs"
-                                    >
-                                      <div className="font-semibold mb-1">
-                                        Loss Probability Scenarios
-                                      </div>
-                                      <div>
-                                        Based on Monte Carlo simulations, these
-                                        show the probability that your portfolio
-                                        will experience losses exceeding the
-                                        specified thresholds over a 1-year
-                                        period. Lower percentages indicate
-                                        better downside protection. For example,
-                                        a 5% probability of 10%+ loss means
-                                        there's a 5% chance your portfolio could
-                                        lose 10% or more in a year.
-                                      </div>
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
-                              </div>
-                              <div className="grid grid-cols-2 gap-3">
-                                <div className="p-3 rounded-lg bg-loss/10 border border-loss/30">
-                                  <div className="text-xs font-medium text-loss mb-2 flex items-center gap-1">
-                                    10% Loss Threshold
-                                    <TooltipProvider>
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <Info className="h-3 w-3 text-loss cursor-help" />
-                                        </TooltipTrigger>
-                                        <TooltipContent
-                                          side="right"
-                                          className="max-w-xs"
-                                        >
-                                          <div className="font-semibold mb-1">
-                                            10% Loss Threshold
-                                          </div>
-                                          <div>
-                                            The probability that your portfolio
-                                            will lose 10% or more in value over
-                                            a 1-year period, based on Monte
-                                            Carlo simulations. This helps assess
-                                            downside risk.
-                                          </div>
-                                        </TooltipContent>
-                                      </Tooltip>
-                                    </TooltipProvider>
-                                  </div>
-                                  <div className="text-2xl font-bold text-loss">
-                                    {selectedMonteCarlo.probability_loss_thresholds?.loss_10pct?.toFixed(
-                                      1,
-                                    ) || 0}
-                                    %
-                                  </div>
-                                  <div className="text-xs text-loss mt-1">
-                                    Probability of 10%+ loss
-                                  </div>
-                                </div>
-                                <div className="p-3 rounded-lg bg-loss/10 border border-loss/30">
-                                  <div className="text-xs font-medium text-loss mb-2 flex items-center gap-1">
-                                    20% Loss Threshold
-                                    <TooltipProvider>
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <Info className="h-3 w-3 text-loss cursor-help" />
-                                        </TooltipTrigger>
-                                        <TooltipContent
-                                          side="right"
-                                          className="max-w-xs"
-                                        >
-                                          <div className="font-semibold mb-1">
-                                            20% Loss Threshold
-                                          </div>
-                                          <div>
-                                            The probability that your portfolio
-                                            will lose 20% or more in value over
-                                            a 1-year period, based on Monte
-                                            Carlo simulations. This represents
-                                            significant downside risk.
-                                          </div>
-                                        </TooltipContent>
-                                      </Tooltip>
-                                    </TooltipProvider>
-                                  </div>
-                                  <div className="text-2xl font-bold text-loss">
-                                    {selectedMonteCarlo.probability_loss_thresholds?.loss_20pct?.toFixed(
-                                      1,
-                                    ) || 0}
-                                    %
-                                  </div>
-                                  <div className="text-xs text-loss mt-1">
-                                    Probability of 20%+ loss
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Risk Assessment Summary */}
-                            <div className="p-4 rounded-lg bg-info/10 border border-info/30">
-                              <div className="flex items-start gap-3">
-                                <Info className="h-5 w-5 text-info mt-0.5 flex-shrink-0" />
-                                <div className="flex-1">
-                                  <div className="font-medium text-foreground mb-2">
-                                    Risk Assessment
-                                  </div>
-                                  <div className="text-sm text-info space-y-1">
-                                    <p>
-                                      • Probability of positive returns:{" "}
-                                      <span className="font-semibold">
-                                        {selectedMonteCarlo.probability_positive?.toFixed(
-                                          1,
-                                        )}
-                                        %
-                                      </span>
-                                    </p>
-                                    <p>
-                                      • Expected return range:{" "}
-                                      <span className="font-semibold">
-                                        {(
-                                          selectedMonteCarlo.percentiles?.p25 *
-                                          100
-                                        )?.toFixed(1)}
-                                        %
-                                      </span>{" "}
-                                      to{" "}
-                                      <span className="font-semibold">
-                                        {(
-                                          selectedMonteCarlo.percentiles?.p75 *
-                                          100
-                                        )?.toFixed(1)}
-                                        %
-                                      </span>
-                                    </p>
-                                    <p>
-                                      • 5th percentile return (worst 5% of
-                                      outcomes):{" "}
-                                      <span className="font-semibold">
-                                        {(var95 * 100).toFixed(1)}%
-                                      </span>
-                                    </p>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })()}
+                  {tripleOptimizationResults.comparison?.quality_scores && (
+                    <QualityScoreCard
+                      qualityData={tripleOptimizationResults.comparison.quality_scores}
+                      selectedPortfolio={selectedPortfolio || "current"}
+                      isTriple
+                    />
+                  )}
+                  {tripleOptimizationResults.comparison?.monte_carlo && (
+                    <MonteCarloCard
+                      monteCarloData={tripleOptimizationResults.comparison.monte_carlo}
+                      capital={capital}
+                      selectedPortfolio={selectedPortfolio || "current"}
+                      isTriple
+                    />
+                  )}
                 </div>
               ) : (
                 /* Pre-optimization recommendations */

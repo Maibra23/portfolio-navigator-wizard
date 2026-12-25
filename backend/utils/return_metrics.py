@@ -62,6 +62,27 @@ def sharpe_ratio(yearly_return: float, risk: float, risk_free_rate: float) -> Op
     return float((yearly_return - risk_free_rate) / risk)
 
 
+# Above these levels the history is unusually good. The figure is still shown as it is.
+UNUSUAL_RETURN = 0.50
+UNUSUAL_SHARPE = 2.5
+HISTORY_WARNING = (
+    "These figures are calculated from past prices and are shown without any limit. "
+    "History says little about the future, and results this high rarely last."
+)
+
+
+def unusual_figures(metrics: Dict[str, Any]) -> List[str]:
+    """Which figures are so high that the user needs a warning beside them."""
+    found = []
+    returns = {"average": metrics["expected_return"], "compound": metrics.get("compound_return")}
+    for name, value in returns.items():
+        if value is not None and value > UNUSUAL_RETURN:
+            found.append(f"The {name} yearly return is {value * 100:.1f} percent")
+    if metrics["sharpe_ratio"] is not None and metrics["sharpe_ratio"] > UNUSUAL_SHARPE:
+        found.append(f"The Sharpe ratio is {metrics['sharpe_ratio']:.2f}")
+    return found
+
+
 def returns_from_prices(prices: Iterable[float]) -> pd.Series:
     """Monthly returns for one asset from a plain list of monthly prices."""
     series = pd.Series(list(prices), dtype=float)

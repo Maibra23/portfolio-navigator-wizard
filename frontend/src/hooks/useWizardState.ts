@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import type { PortfolioMetrics } from "@/lib/portfolioMetrics";
+import type { PortfolioMetrics, SelectedPortfolioData } from "@/lib/portfolioMetrics";
 
-export type { PortfolioMetrics };
+export type { PortfolioMetrics, SelectedPortfolioData };
 
 export type RiskProfile =
   | "very-conservative"
@@ -16,17 +16,6 @@ export interface PortfolioAllocation {
   allocation: number;
   name?: string;
   assetType?: "stock" | "bond" | "etf";
-}
-
-export interface SelectedPortfolioData {
-  source: "current" | "weights" | "market";
-  tickers: string[];
-  weights: Record<string, number>;
-  metrics: {
-    expected_return: number;
-    risk: number;
-    sharpe_ratio: number | null;
-  };
 }
 
 export interface WizardData {

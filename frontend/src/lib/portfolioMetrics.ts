@@ -29,6 +29,35 @@ export interface PortfolioRecommendation {
   strategy?: string;
 }
 
+/** The same figures as the optimization endpoints name them */
+export interface PortfolioFigures {
+  /** Average yearly return */
+  expected_return: number;
+  /** Compound yearly return */
+  compound_return: number;
+  risk: number;
+  /** null when the ratio is unknown */
+  sharpe_ratio: number | null;
+}
+
+// Same levels as utils/return_metrics.py on the server. They only decide when a warning is shown.
+const UNUSUAL_RETURN = 0.5;
+const UNUSUAL_SHARPE = 2.5;
+
+export const isUnusuallyHigh = (figures: Partial<PortfolioFigures>): boolean =>
+  figures.expected_return > UNUSUAL_RETURN ||
+  figures.compound_return > UNUSUAL_RETURN ||
+  figures.sharpe_ratio > UNUSUAL_SHARPE;
+
+/** The portfolio that one step hands to the next */
+export interface SelectedPortfolioData {
+  source: "current" | "weights" | "market";
+  tickers: string[];
+  weights: Record<string, number>;
+  /** null when the figures could not be calculated */
+  metrics: PortfolioFigures | null;
+}
+
 export interface MetricsAnswer {
   metrics: PortfolioMetrics;
   validation: { isValid: boolean; canProceed: boolean; warnings: string[] };

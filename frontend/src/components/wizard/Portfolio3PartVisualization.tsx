@@ -1615,7 +1615,7 @@ export const Portfolio3PartVisualization: React.FC<
                                     riskMax + riskPadding,
                                   ],
                                   y: [
-                                    Math.max(0, returnMin - returnPadding),
+                                    returnMin - returnPadding,
                                     returnMax + returnPadding,
                                   ],
                                 });
@@ -1849,7 +1849,7 @@ export const Portfolio3PartVisualization: React.FC<
                                     riskMax + riskPadding,
                                   ],
                                   y: [
-                                    Math.max(0, returnMin - returnPadding),
+                                    returnMin - returnPadding,
                                     returnMax + returnPadding,
                                   ],
                                 });

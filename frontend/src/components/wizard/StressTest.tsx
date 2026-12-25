@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { HistoryWarning } from "@/components/app/HistoryWarning";
 import { formatPct, formatRatio, formatSEK } from "@/lib/format";
-import { returnTone } from "@/lib/portfolioMetrics";
+import { returnTone, type SelectedPortfolioData } from "@/lib/portfolioMetrics";
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
@@ -74,19 +75,6 @@ import { StatCard } from "@/components/app/StatCard";
 import { ProbabilityList } from "@/components/app/ProbabilityList";
 import { DataSourceAttribution } from "./DataSourceAttribution";
 import { FinanceTooltip } from "@/components/ui/finance-tooltip";
-
-interface SelectedPortfolioData {
-  source: "current" | "weights" | "market";
-  tickers: string[];
-  weights: Record<string, number>;
-  /** null when the figures could not be calculated */
-  metrics: {
-    expected_return: number;
-    compound_return?: number;
-    risk: number;
-    sharpe_ratio: number | null;
-  } | null;
-}
 
 interface StressTestProps {
   onNext: () => void;
@@ -545,6 +533,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                           caption="Risk-adjusted return"
                         />
                       </div>
+                      <HistoryWarning figures={[selectedPortfolio!.metrics]} />
                     </CardContent>
                   </Card>
 

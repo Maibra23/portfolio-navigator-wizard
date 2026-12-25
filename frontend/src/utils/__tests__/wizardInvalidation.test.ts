@@ -21,7 +21,7 @@ const base: WizardData = {
     source: "current",
     tickers: ["AAPL", "MSFT", "GOOGL"],
     weights: { AAPL: 0.25, MSFT: 0.25, GOOGL: 0.5 },
-    metrics: { expected_return: 0.08, risk: 0.12, sharpe_ratio: 0.6 },
+    metrics: { expected_return: 0.08, compound_return: 0.08, risk: 0.12, sharpe_ratio: 0.6 },
   },
 };
 

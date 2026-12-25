@@ -4,7 +4,7 @@
  * Used in FinalizePortfolio Tab 3 (Final Analysis) and aligned with PortfolioOptimization Recommendations tab.
  */
 import { formatPct, formatRatio, formatSEK } from "@/lib/format";
-import { isFigure } from "@/lib/portfolioMetrics";
+import { isFigure, type PortfolioFigures } from "@/lib/portfolioMetrics";
 import React, { useState } from "react";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 import { KeyValueList } from "@/components/app/KeyValueList";
@@ -133,13 +133,6 @@ export interface QualityScoreResult {
     };
   };
   weights_used?: Record<string, number>;
-}
-
-interface PortfolioFigures {
-  expected_return: number;
-  compound_return: number;
-  risk: number;
-  sharpe_ratio: number | null;
 }
 
 /** null when one of the figures is missing */

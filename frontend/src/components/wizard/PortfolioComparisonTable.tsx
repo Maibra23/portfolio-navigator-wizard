@@ -8,26 +8,18 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { formatPct, formatRatio } from "@/lib/format";
-import { isFigure } from "@/lib/portfolioMetrics";
+import { isFigure, type PortfolioFigures } from "@/lib/portfolioMetrics";
 import { useTheme } from "@/hooks/useTheme";
 import { getChartTheme } from "@/utils/chartThemes";
+import { HistoryWarning } from "@/components/app/HistoryWarning";
 import { DataTable } from "@/components/app/DataTable";
 import { SeriesMarker } from "@/components/app/SeriesMarker";
 import { portfolio as portfolioIdentity } from "@/lib/seriesColors";
 
-interface ComparedMetrics {
-  /** Average yearly return as a fraction */
-  expected_return: number;
-  compound_return: number;
-  risk: number;
-  /** null when the ratio is unknown */
-  sharpe_ratio: number | null;
-}
-
 interface ComparedPortfolio {
   tickers: string[];
   weights: Record<string, number>;
-  metrics: ComparedMetrics;
+  metrics: PortfolioFigures;
 }
 
 interface TripleOptimizationResults {
@@ -40,7 +32,7 @@ interface TripleOptimizationResults {
 }
 
 const METRIC_ROWS: {
-  key: keyof ComparedMetrics;
+  key: keyof PortfolioFigures;
   label: string;
   format: (value: number) => string;
   /** Colour of the difference. Risk has none, because more or less is a choice. */
@@ -87,13 +79,13 @@ export const PortfolioComparisonTable: React.FC<
       .metrics;
 
   /** The difference from the current portfolio, or null when a figure is missing */
-  const difference = (metrics: ComparedMetrics | undefined, key: keyof ComparedMetrics) =>
+  const difference = (metrics: PortfolioFigures | undefined, key: keyof PortfolioFigures) =>
     isFigure(metrics?.[key]) && isFigure(current[key])
       ? (metrics[key] as number) - (current[key] as number)
       : null;
 
   const figure = (
-    metrics: ComparedMetrics,
+    metrics: PortfolioFigures,
     { key, format, coloured }: (typeof METRIC_ROWS)[number],
   ) => {
     const diff = metrics === current ? null : difference(metrics, key);
@@ -113,7 +105,7 @@ export const PortfolioComparisonTable: React.FC<
     );
   };
 
-  const bestSharpe = (metrics: ComparedMetrics | undefined) =>
+  const bestSharpe = (metrics: PortfolioFigures | undefined) =>
     isFigure(metrics?.sharpe_ratio) &&
     [current, weights, market].every(
       (m) => !isFigure(m?.sharpe_ratio) || m.sharpe_ratio <= (metrics.sharpe_ratio as number),
@@ -130,6 +122,7 @@ export const PortfolioComparisonTable: React.FC<
       >
         Portfolio Comparison
       </h5>
+      <HistoryWarning figures={[current, weights, market]} />
 
       <DataTable
         caption="Portfolio comparison: Current, Weights-Optimized and Market-Optimized"

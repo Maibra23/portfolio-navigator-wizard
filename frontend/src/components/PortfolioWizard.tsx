@@ -271,7 +271,6 @@ export const PortfolioWizard = () => {
               selectedStocks={wizardData.selectedStocks}
               riskProfile={wizardData.riskProfile || "moderate"}
               capital={wizardData.capital}
-              portfolioMetrics={wizardData.portfolioMetrics}
               initialSelectedPortfolio={wizardData.selectedPortfolio}
               onPortfolioSelection={(portfolio) => {
                 pendingDataRef.current = { selectedPortfolio: portfolio };

@@ -16,7 +16,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as
 from utils.redis_first_data_service import redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
 from utils import portfolio_cache_keys as cache_keys
-from utils.return_metrics import aligned_monthly_returns, cached_average_return, sharpe_ratio, summarize_returns
+from utils.return_metrics import (
+    HISTORY_WARNING, aligned_monthly_returns, cached_average_return, sharpe_ratio, summarize_returns, unusual_figures
+)
 from utils.redis_portfolio_manager import RedisPortfolioManager
 from utils.portfolio_bucket_policy import RECOMMENDATIONS_COUNT, should_regenerate_bucket
 from utils.portfolio_stock_selector import PortfolioStockSelector
@@ -2194,15 +2196,11 @@ def optimize_portfolio_mvo(request: MVOOptimizationRequest):
         # Calculate current portfolio metrics if provided
         current_portfolio = None
         if request.current_portfolio:
-            try:
-                current_weights = request.current_portfolio.get('weights', {})
-                current_metrics = _portfolio_metrics_for_weights(_scenario_weights(tickers, current_weights))
-                current_portfolio = {
-                    "weights": current_weights,
-                    "metrics": current_metrics
-                }
-            except Exception as e:
-                logger.warning(f"⚠️ Could not calculate current portfolio metrics: {e}")
+            current_weights = request.current_portfolio.get('weights', {})
+            current_portfolio = {
+                "weights": current_weights,
+                "metrics": _portfolio_metrics_for_weights(_scenario_weights(tickers, current_weights))
+            }
         
         # Perform optimization
         logger.info(f"🔧 Optimizing portfolio with {len(tickers)} tickers using {request.optimization_type}...")
@@ -2267,19 +2265,14 @@ def optimize_portfolio_mvo(request: MVOOptimizationRequest):
                 logger.warning(f"⚠️ Could not calculate CML: {e}")
         
         # Calculate improvements if current portfolio provided
+        optimized_metrics = _portfolio_metrics_for_weights(optimized_result['weights'])
         improvements = None
         if current_portfolio:
-            current_metrics = current_portfolio.get('metrics', {})
-            optimized_metrics = {
-                'expected_return': optimized_result.get('expected_return', 0),
-                'risk': optimized_result.get('risk', 0),
-                'sharpe_ratio': optimized_result.get('sharpe_ratio', 0)
-            }
-            
+            current_metrics = current_portfolio['metrics']
             improvements = {
-                'return_improvement': optimized_metrics['expected_return'] - current_metrics.get('expected_return', 0),
-                'risk_improvement': current_metrics.get('risk', 0) - optimized_metrics['risk'],
-                'sharpe_improvement': optimized_metrics['sharpe_ratio'] - current_metrics.get('sharpe_ratio', 0)
+                'return_improvement': optimized_metrics['expected_return'] - current_metrics['expected_return'],
+                'risk_improvement': current_metrics['risk'] - optimized_metrics['risk'],
+                'sharpe_improvement': _difference(optimized_metrics['sharpe_ratio'], current_metrics['sharpe_ratio'])
             }
         
         # Prepare response
@@ -2292,7 +2285,7 @@ def optimize_portfolio_mvo(request: MVOOptimizationRequest):
                 "tickers": optimized_result.get('tickers', tickers),
                 "weights": optimized_result.get('weights', {}),
                 "weights_list": optimized_result.get('weights_list', []),
-                "metrics": _portfolio_metrics_for_weights(optimized_result['weights'])
+                "metrics": optimized_metrics
             },
             current_portfolio=current_portfolio,
             efficient_frontier=efficient_frontier,
@@ -2462,6 +2455,10 @@ def optimize_weights_only(tickers: List[str], risk_profile: str, optimizer,
         logger.error(f"❌ Error in weights-only optimization: {e}")
         raise
 
+def _difference(a: Optional[float], b: Optional[float]) -> Optional[float]:
+    """a minus b, or None when one of them is unknown."""
+    return None if a is None or b is None else a - b
+
 def decide_best_portfolio_v2(current: Dict[str, Any], weights_opt: Dict[str, Any], 
                              market_opt: Optional[Dict[str, Any]], risk_profile: str) -> str:
     """
@@ -2481,28 +2478,24 @@ def decide_best_portfolio_v2(current: Dict[str, Any], weights_opt: Dict[str, Any
     # Get maximum risk limit with 10% buffer
     max_risk_limit = RISK_PROFILE_MAX_RISK_WITH_BUFFER.get(risk_profile, 0.32 * 1.10)
     
-    # Extract metrics
-    current_sharpe = current.get("sharpe_ratio", 0.0)
-    current_risk = current.get("risk", 0.0)
-    
-    weights_sharpe = weights_opt.get("metrics", {}).get("sharpe_ratio", 0.0)
-    weights_risk = weights_opt.get("metrics", {}).get("risk", 0.0)
-    
-    # Calculate Sharpe improvements
-    weights_vs_current_sharpe = weights_sharpe - current_sharpe
+    weights_metrics = weights_opt["metrics"]
+    market_metrics = market_opt["metrics"] if market_opt else None
+    current_sharpe, current_risk = current["sharpe_ratio"], current["risk"]
+    weights_sharpe, weights_risk = weights_metrics["sharpe_ratio"], weights_metrics["risk"]
+
+    # A portfolio with an unknown Sharpe ratio can not be compared, so it is never recommended instead
+    if current_sharpe is None:
+        return "current"
+
+    weights_vs_current_sharpe = _difference(weights_sharpe, current_sharpe)
     weights_risk_increase = weights_risk - current_risk
-    
-    market_sharpe = 0.0
-    market_risk = 0.0
-    market_vs_current_sharpe = 0.0
-    market_vs_weights_sharpe = 0.0
-    market_risk_increase = 0.0
-    
+
+    if market_metrics and market_metrics["sharpe_ratio"] is None:
+        market_opt = None
     if market_opt:
-        market_sharpe = market_opt.get("metrics", {}).get("sharpe_ratio", 0.0)
-        market_risk = market_opt.get("metrics", {}).get("risk", 0.0)
-        market_vs_current_sharpe = market_sharpe - current_sharpe
-        market_vs_weights_sharpe = market_sharpe - weights_sharpe
+        market_risk = market_metrics["risk"]
+        market_vs_current_sharpe = market_metrics["sharpe_ratio"] - current_sharpe
+        market_vs_weights_sharpe = _difference(market_metrics["sharpe_ratio"], weights_sharpe)
         market_risk_increase = market_risk - current_risk
     
     # Check risk compliance (with buffer)
@@ -2520,11 +2513,12 @@ def decide_best_portfolio_v2(current: Dict[str, Any], weights_opt: Dict[str, Any
         # - Significantly better Sharpe than weights (>0.10) AND risk is acceptable
         if (market_vs_current_sharpe >= SIGNIFICANT_SHARPE_IMPROVEMENT and 
             market_risk_increase <= MODERATE_RISK_INCREASE) or \
-           (market_vs_weights_sharpe >= SIGNIFICANT_SHARPE_IMPROVEMENT):
+           (market_vs_weights_sharpe is not None and
+            market_vs_weights_sharpe >= SIGNIFICANT_SHARPE_IMPROVEMENT):
             return "market"
     
     # 2. Check Weights portfolio
-    if weights_risk_compliant:
+    if weights_risk_compliant and weights_vs_current_sharpe is not None:
         # Weights is acceptable if:
         # - Significantly better Sharpe than current (>0.10) AND risk increase is moderate (≤5%)
         # OR
@@ -2544,67 +2538,29 @@ def decide_best_portfolio_v2(current: Dict[str, Any], weights_opt: Dict[str, Any
 def build_triple_comparison(current: Dict[str, Any], weights_opt: Dict[str, Any], 
                            market_opt: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Build comparison between all three portfolios."""
-    current_ret = current.get("expected_return", 0.0)
-    current_risk = current.get("risk", 0.0)
-    current_sharpe = current.get("sharpe_ratio", 0.0)
-    
-    weights_ret = weights_opt.get("metrics", {}).get("expected_return", 0.0)
-    weights_risk = weights_opt.get("metrics", {}).get("risk", 0.0)
-    weights_sharpe = weights_opt.get("metrics", {}).get("sharpe_ratio", 0.0)
-    
-    # Weights vs Current
-    weights_vs_current = {
-        "return_difference": weights_ret - current_ret,
-        "risk_difference": weights_risk - current_risk,
-        "sharpe_difference": weights_sharpe - current_sharpe
-    }
-    
-    # Market vs Current and Market vs Weights
-    market_vs_current = None
-    market_vs_weights = None
-    
+    portfolios = {"current": current, "weights": weights_opt["metrics"]}
     if market_opt:
-        market_ret = market_opt.get("metrics", {}).get("expected_return", 0.0)
-        market_risk = market_opt.get("metrics", {}).get("risk", 0.0)
-        market_sharpe = market_opt.get("metrics", {}).get("sharpe_ratio", 0.0)
-        
-        market_vs_current = {
-            "return_difference": market_ret - current_ret,
-            "risk_difference": market_risk - current_risk,
-            "sharpe_difference": market_sharpe - current_sharpe
+        portfolios["market"] = market_opt["metrics"]
+
+    def versus(name: str, other: str) -> Optional[Dict[str, Any]]:
+        if name not in portfolios:
+            return None
+        a, b = portfolios[name], portfolios[other]
+        return {
+            "return_difference": a["expected_return"] - b["expected_return"],
+            "risk_difference": a["risk"] - b["risk"],
+            "sharpe_difference": _difference(a["sharpe_ratio"], b["sharpe_ratio"]),
         }
-        
-        market_vs_weights = {
-            "return_difference": market_ret - weights_ret,
-            "risk_difference": market_risk - weights_risk,
-            "sharpe_difference": market_sharpe - weights_sharpe
-        }
-    
-    # Find best metrics
-    returns = [current_ret, weights_ret]
-    risks = [current_risk, weights_risk]
-    sharpes = [current_sharpe, weights_sharpe]
-    
-    if market_opt:
-        returns.append(market_opt.get("metrics", {}).get("expected_return", 0.0))
-        risks.append(market_opt.get("metrics", {}).get("risk", 0.0))
-        sharpes.append(market_opt.get("metrics", {}).get("sharpe_ratio", 0.0))
-    
-    best_return_idx = returns.index(max(returns))
-    best_risk_idx = risks.index(min(risks))
-    best_sharpe_idx = sharpes.index(max(sharpes))
-    
-    best_return = ["current", "weights", "market"][best_return_idx] if best_return_idx < 3 else "current"
-    best_risk = ["current", "weights", "market"][best_risk_idx] if best_risk_idx < 3 else "current"
-    best_sharpe = ["current", "weights", "market"][best_sharpe_idx] if best_sharpe_idx < 3 else "current"
-    
+
+    # There is no best Sharpe ratio while one of them is unknown
+    sharpes_known = all(p["sharpe_ratio"] is not None for p in portfolios.values())
     return {
-        "weights_vs_current": weights_vs_current,
-        "market_vs_current": market_vs_current,
-        "market_vs_weights": market_vs_weights,
-        "best_return": best_return,
-        "best_risk": best_risk,
-        "best_sharpe": best_sharpe
+        "weights_vs_current": versus("weights", "current"),
+        "market_vs_current": versus("market", "current"),
+        "market_vs_weights": versus("market", "weights"),
+        "best_return": max(portfolios, key=lambda n: portfolios[n]["expected_return"]),
+        "best_risk": min(portfolios, key=lambda n: portfolios[n]["risk"]),
+        "best_sharpe": max(portfolios, key=lambda n: portfolios[n]["sharpe_ratio"]) if sharpes_known else None,
     }
 
 @optimization_router.post("/optimization/dual", response_model=DualOptimizationResponse)
@@ -3061,7 +3017,7 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
                     logger.warning(f"⚠️ Only {len(final_tickers)} tickers have weights. Using all weight keys.")
                     final_tickers = list(optimized_weights.keys())
             
-            logger.info(f"✅ Optimized portfolio: {len(final_tickers)} tickers, Sharpe: {optimized_result.get('sharpe_ratio', 0):.3f}")
+            logger.info(f"✅ Optimized portfolio: {len(final_tickers)} tickers, Sharpe: {optimized_result['sharpe_ratio']}")
             
             optimized_portfolio_response = MVOOptimizationResponse(
                 optimization_type=request.optimization_type,
@@ -3096,51 +3052,21 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
             raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to optimize portfolio"))
         
         # Step 4: Compare results
-        optimized_metrics = optimized_portfolio_response.optimized_portfolio.get('metrics', {})
+        optimized_metrics = optimized_portfolio_response.optimized_portfolio['metrics']
         
         # Prepare comparison data with data quality assessment
         optimized_tickers_for_comparison = final_tickers if 'final_tickers' in locals() else best_tickers
         
-        # Assess data quality of current portfolio
-        current_return = current_metrics.get('expected_return', 0)
-        current_risk = current_metrics.get('risk', 0)
-        current_sharpe = current_metrics.get('sharpe_ratio', 0)
-        
-        # Flag if current portfolio metrics seem unreliable
-        current_metrics_unreliable = False
-        reliability_reasons = []
-        
-        if current_return > 0.50:  # >50% annual return is suspicious
-            current_metrics_unreliable = True
-            reliability_reasons.append(f"Unusually high return ({current_return*100:.1f}%) may indicate limited historical data")
-        
-        if current_risk > 0.60:  # >60% volatility is extremely high
-            current_metrics_unreliable = True
-            reliability_reasons.append(f"Extremely high volatility ({current_risk*100:.1f}%) suggests data quality issues")
-        
-        if current_sharpe > 3.0:  # Sharpe >3 is very rare, >5 is almost certainly wrong
-            current_metrics_unreliable = True
-            reliability_reasons.append(f"Sharpe ratio of {current_sharpe:.2f} is unusually high and may be unreliable")
-        
-        # Check if optimized portfolio is more realistic
-        optimized_return = optimized_metrics.get('expected_return', 0)
-        optimized_risk = optimized_metrics.get('risk', 0)
-        optimized_sharpe = optimized_metrics.get('sharpe_ratio', 0)
-        
-        # If current metrics are unreliable, adjust comparison interpretation
-        comparison_notes = []
-        if current_metrics_unreliable:
-            comparison_notes.append("Current portfolio metrics may be unreliable due to limited historical data or data quality issues")
-            comparison_notes.append("Optimized portfolio uses validated tickers with sufficient historical data (36+ months)")
-            comparison_notes.append("Consider the optimized portfolio's more realistic risk-return profile")
-        
+        reliability_reasons = unusual_figures(current_metrics)
+        comparison_notes = [HISTORY_WARNING] if reliability_reasons else []
+
         comparison = {
-            'return_difference': optimized_return - current_return,
-            'risk_difference': optimized_risk - current_risk,
-            'sharpe_difference': optimized_sharpe - current_sharpe,
+            'return_difference': optimized_metrics['expected_return'] - current_metrics['expected_return'],
+            'risk_difference': optimized_metrics['risk'] - current_metrics['risk'],
+            'sharpe_difference': _difference(optimized_metrics['sharpe_ratio'], current_metrics['sharpe_ratio']),
             'optimized_tickers': optimized_tickers_for_comparison,
             'current_tickers': user_tickers,
-            'current_metrics_unreliable': current_metrics_unreliable,
+            'current_metrics_unreliable': bool(reliability_reasons),
             'reliability_reasons': reliability_reasons,
             'comparison_notes': comparison_notes
         }
@@ -3526,11 +3452,8 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                             try:
                                 logger.info("📈 Calculating Capital Market Line from market-optimized portfolio...")
                                 # Use market-optimized portfolio metrics to ensure CML connects to it
-                                market_portfolio_metrics = {
-                                    'return': optimized_result.get('expected_return', 0),
-                                    'risk': optimized_result.get('risk', 0),
-                                    'sharpe_ratio': optimized_result.get('sharpe_ratio', 0)
-                                }
+                                shown = _portfolio_metrics_for_weights(optimized_weights)
+                                market_portfolio_metrics = {'return': shown['expected_return'], 'risk': shown['risk']}
                                 capital_market_line = optimizer.calculate_capital_market_line(
                                     efficient_frontier=efficient_frontier,
                                     risk_free_rate=optimizer.risk_free_rate,
