@@ -64,3 +64,19 @@ it("shows a missing Sharpe ratio as missing", async () => {
   expect(screen.getByText("Risk-adjusted return").parentElement).toHaveTextContent("—");
   expect(screen.queryByText("Beta")).not.toBeInTheDocument();
 });
+
+it("says that a hypothetical scenario is built on assumptions and how the loss is made up", async () => {
+  await run({ metrics, missing_tickers: [], covered_weight: 1 }, 40);
+  const scenario = { scenario_type: "tech_crash", parameters: { market_decline: -0.3, duration_months: 6, recovery_rate: "moderate" },
+    estimated_loss: -0.46, capital_at_risk: 46000, estimated_recovery_months: 15, sector_impact: { Technology: -0.5 },
+    monte_carlo: { histogram_data: [{ return_pct: -46, frequency: 1 }], percentiles: { p5: -0.6, p50: -0.46, p95: -0.2 },
+      parameters: { expected_return: -0.708, risk: 0.36, time_horizon_years: 0.5, num_simulations: 5000 } } };
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => scenario })));
+  fireEvent.click(screen.getByRole("button", { name: /show detailed/i }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Scenarios" }), { button: 0 });
+  expect(document.body.textContent).not.toContain("40% tech sector crash");
+  fireEvent.click(screen.getByRole("button", { name: /run hypothetical scenario/i }));
+
+  expect(await screen.findByText(/assumptions, not measured figures/)).toHaveTextContent(/market decline you chose plus half of the assumed sector falls/);
+  expect(document.body.textContent).toMatch(/the yearly rate that gives the estimated loss/);
+});

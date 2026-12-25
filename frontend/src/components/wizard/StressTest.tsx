@@ -4163,8 +4163,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                               </span>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              40% tech sector crash with spillover to broader
-                              market
+                              Technology shares fall 50% and the fall spreads to the
+                              broader market
                             </p>
                           </div>
 
@@ -4492,6 +4492,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                             </div>
                           </div>
 
+                          <p className="text-sm text-muted-foreground">
+                            This is a thought experiment built on assumptions, not measured figures. The loss is the
+                            market decline you chose plus half of the assumed sector falls below, weighted by your
+                            holdings. The recovery estimate is a rule of thumb: half a month per percent of market decline,
+                            doubled for a slow and halved for a fast recovery.
+                          </p>
+
                           {/* Monte Carlo Distribution */}
                           {hypotheticalResults.monte_carlo &&
                             hypotheticalResults.monte_carlo.histogram_data && (
@@ -4606,7 +4613,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       hypotheticalResults.monte_carlo.parameters
                                         .expected_return * 100
                                     ).toFixed(1)}
-                                    %, volatility{" "}
+                                    % (the yearly rate that gives the estimated loss), volatility{" "}
                                     {(
                                       hypotheticalResults.monte_carlo.parameters
                                         .risk * 100
@@ -4680,7 +4687,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               .length > 0 && (
                               <div className="space-y-2 w-full">
                                 <div className="text-sm font-medium">
-                                  Sector Impact Analysis
+                                  Assumed sector falls
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
                                   {Object.entries(
