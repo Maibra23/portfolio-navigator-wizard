@@ -614,6 +614,7 @@ def _build_optimization(opt: Dict[str, Any], selected: str) -> Optional[Dict[str
             "key": key, "label": PORTFOLIO_LABELS[key],
             "average_return": _num(mm.get("expected_return")), "compound_return": _num(mm.get("compound_return")), "volatility": _num(mm.get("risk")),
             "sharpe": _num(mm.get("sharpe_ratio")),
+            "years": mm["data_points"] / 12 if mm.get("data_points") else None,
             "tickers": list(p.get("tickers") or w.keys()),
             "weights": {k: _frac(v) for k, v in w.items()},
             "selected": key == selected,
@@ -622,9 +623,13 @@ def _build_optimization(opt: Dict[str, Any], selected: str) -> Optional[Dict[str
     frontier = node.get("efficient_frontier") or (opt.get("weights_optimized_portfolio") or {}).get("efficient_frontier") or []
     random_pf = node.get("random_portfolios") or (opt.get("weights_optimized_portfolio") or {}).get("random_portfolios") or []
     rec = ((opt.get("optimization_metadata") or {}).get("recommendation"))
+    periods = {row["years"] for row in rows if row["years"]}
     return {
         "rows": rows,
         "recommendation": rec,
+        "period_note": ("The portfolios are measured over different periods, because some shares have a shorter history. "
+                        "A short period can leave out a whole crisis, so the differences are not a real improvement. "
+                        if len(periods) > 1 else ""),
         "frontier": [(p.get("risk"), p.get("return")) for p in frontier if p.get("risk") is not None and p.get("return") is not None],
         "random": [(p.get("risk"), p.get("return")) for p in random_pf if p.get("risk") is not None and p.get("return") is not None],
     }

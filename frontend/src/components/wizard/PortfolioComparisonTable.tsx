@@ -1,5 +1,7 @@
  
 import React from "react";
+import { AlertTriangle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -111,6 +113,11 @@ export const PortfolioComparisonTable: React.FC<
       (m) => !isFigure(m?.sharpe_ratio) || m.sharpe_ratio <= (metrics.sharpe_ratio as number),
     );
 
+  const periods = [current, weights, market].map((m) => m?.data_points).filter(isFigure);
+  const differentPeriods = new Set(periods).size > 1;
+  const years = (metrics: PortfolioFigures | undefined) =>
+    isFigure(metrics?.data_points) ? `${(metrics.data_points / 12).toFixed(1)} years` : "missing";
+
   return (
     <div
       className={`mt-6 pt-6 ${className}`}
@@ -123,6 +130,15 @@ export const PortfolioComparisonTable: React.FC<
         Portfolio Comparison
       </h5>
       <HistoryWarning figures={[current, weights, market]} />
+      {differentPeriods && (
+        <Alert className="mb-4 border-warning/40">
+          <AlertTriangle className="h-4 w-4 text-warning" />
+          <AlertDescription>
+            These portfolios are measured over different periods, because some shares have a shorter history. A short
+            period can leave out a whole crisis, so do not read the differences as a real improvement.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <DataTable
         caption="Portfolio comparison: Current, Weights-Optimized and Market-Optimized"
@@ -178,6 +194,15 @@ export const PortfolioComparisonTable: React.FC<
               market: market ? figure(market, row) : null,
             },
           })),
+          {
+            key: "period",
+            cells: {
+              metric: "Measured over",
+              current: years(current),
+              weights: years(weights),
+              market: market ? years(market) : null,
+            },
+          },
           {
             key: "tickers",
             cells: {

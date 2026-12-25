@@ -496,13 +496,14 @@ class PDFReportGenerator:
         rows, hl = [], []
         for i, r in enumerate(opt["rows"]):
             rows.append([r["label"] + (" (in this report)" if r["selected"] else ""), fmt_pct(r["compound_return"]), fmt_pct(r["average_return"]),
-                         fmt_pct(r["volatility"]), fmt_num(r["sharpe"], 2), ", ".join(r["tickers"][:6]) + ("…" if len(r["tickers"]) > 6 else "")])
+                         fmt_pct(r["volatility"]), fmt_num(r["sharpe"], 2), fmt_num(r["years"], 1), ", ".join(r["tickers"][:6]) + ("…" if len(r["tickers"]) > 6 else "")])
             if r["selected"]:
                 hl.append(i)
         rec = opt.get("recommendation")
-        self._table(s, "Portfolio comparison", ["Portfolio", "Compound return", "Average return", "Volatility", "Sharpe", "Holdings"], rows,
-                    [0.23, 0.13, 0.12, 0.13, 0.1, 0.29], right={1, 2, 3, 4}, highlight_rows=hl,
-                    note=(f"The optimizer's recommendation: {dict(current='Current', weights='Weights-optimized', market='Market-optimized').get(rec, rec)}. " if rec else "")
+        self._table(s, "Portfolio comparison", ["Portfolio", "Compound return", "Average return", "Volatility", "Sharpe", "Years measured", "Holdings"], rows,
+                    [0.21, 0.12, 0.11, 0.12, 0.09, 0.11, 0.24], right={1, 2, 3, 4, 5}, highlight_rows=hl,
+                    note=opt["period_note"]
+                         + (f"The optimizer's recommendation: {dict(current='Current', weights='Weights-optimized', market='Market-optimized').get(rec, rec)}. " if rec else "")
                          + "A higher Sharpe ratio means a higher average return per unit of risk, based on historical data.")
         self._figure(s, charts.get("efficient_frontier"), "Efficient frontier and the three portfolios")
 

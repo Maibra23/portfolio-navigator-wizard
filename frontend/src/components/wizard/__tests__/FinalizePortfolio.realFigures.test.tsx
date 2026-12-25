@@ -100,3 +100,19 @@ it("compares losing and very profitable portfolios without guessing the unit", (
   // An unknown ratio is a dash and gives no difference
   expect(row(/Sharpe/)).toHaveTextContent(/—.*0\.80$/);
 });
+
+it("says when the compared portfolios are measured over different periods", () => {
+  const figures = (data_points: number) => ({ expected_return: 0.1, compound_return: 0.08, risk: 0.2, sharpe_ratio: 0.3, data_points });
+  const optimized = (months: number) => ({ optimized_portfolio: { tickers: ["A"], weights: { A: 1 }, metrics: figures(months) } });
+  const table = (market: number) => <ThemeProvider><TooltipProvider><PortfolioComparisonTable tripleOptimizationResults={{
+    current_portfolio: { tickers: ["A"], weights: { A: 1 }, metrics: figures(238) },
+    weights_optimized_portfolio: optimized(238), market_optimized_portfolio: optimized(market) }} /></TooltipProvider></ThemeProvider>;
+
+  const { rerender, container } = render(table(59));
+  expect(container).toHaveTextContent("19.8 years");
+  expect(container).toHaveTextContent("4.9 years");
+  expect(container).toHaveTextContent(/measured over different periods/);
+
+  rerender(table(238));
+  expect(container).not.toHaveTextContent(/measured over different periods/);
+});

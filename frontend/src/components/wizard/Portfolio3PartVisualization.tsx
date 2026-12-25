@@ -22,7 +22,7 @@ import {
   Brush,
 } from "recharts";
 import { Pie, PieChart, Cell, Tooltip as PieTooltip } from "recharts";
-import type { TooltipProps } from "recharts";
+import type { TooltipProps, YAxisProps } from "recharts";
 import type { ValueType, NameType } from "recharts/types/component/DefaultTooltipContent";
 import { Loader2, RefreshCw, ZoomOut } from "lucide-react";
 import clsx from "clsx";
@@ -353,6 +353,9 @@ interface Portfolio3PartVisualizationProps {
 }
 
 type FetchState = "idle" | "loading" | "success" | "error";
+
+/** The axis starts at zero, or below it when a portfolio lost money */
+const RETURN_DOMAIN: YAxisProps["domain"] = [(lowest: number) => Math.min(0, lowest), "auto"];
 
 const CORRELATION_MIN = -1;
 const CORRELATION_MAX = 1;
@@ -1453,7 +1456,6 @@ export const Portfolio3PartVisualization: React.FC<
                       type="number"
                       dataKey="annualReturn"
                       name="Return"
-                      scale="log"
                       tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
                       axisLine={{ stroke: chartTheme.axes.line }}
                       tickLine={{ stroke: "transparent" }}
@@ -1462,7 +1464,7 @@ export const Portfolio3PartVisualization: React.FC<
                         fontSize: 12,
                         fontWeight: 500,
                       }}
-                      domain={zoomDomain?.y || [0.01, "auto"]}
+                      domain={zoomDomain?.y || RETURN_DOMAIN}
                       label={{
                         value: "Return",
                         angle: -90,
@@ -1684,7 +1686,6 @@ export const Portfolio3PartVisualization: React.FC<
                       type="number"
                       dataKey="annualReturn"
                       name="Return"
-                      scale="log"
                       tickFormatter={(value) => `${(value * 100).toFixed(1)}%`}
                       axisLine={{ stroke: chartTheme.axes.line }}
                       tickLine={{ stroke: "transparent" }}
@@ -1693,7 +1694,7 @@ export const Portfolio3PartVisualization: React.FC<
                         fontSize: 12,
                         fontWeight: 500,
                       }}
-                      domain={zoomDomain?.y || [0.01, "auto"]}
+                      domain={zoomDomain?.y || RETURN_DOMAIN}
                       label={{
                         value: "Return",
                         angle: -90,

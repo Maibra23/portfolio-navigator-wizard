@@ -2,6 +2,7 @@
 Report export quality: one model for PDF and CSV, reproducible projection, exact probabilities,
 AF taxed on sale, currency-exchange fee, Swedish-Excel CSV format, PDF metadata and contents.
 """
+import pytest
 import base64
 import csv
 import io
@@ -114,3 +115,20 @@ def test_pdf_has_metadata_outline_and_generated_contents():
     assert pdf.startswith(b"%PDF")
     assert b"Portfolio Navigator Wizard" in pdf  # author/creator metadata
     assert b"/Outlines" in pdf  # bookmarks
+
+
+def test_the_comparison_says_when_the_periods_differ():
+    from utils.report_model import _build_optimization
+
+    def portfolio(months):
+        return {"tickers": ["A"], "weights": {"A": 1}, "metrics": {
+            "expected_return": 0.1, "compound_return": 0.08, "risk": 0.2, "sharpe_ratio": 0.3, "data_points": months}}
+
+    def built(market_months):
+        return _build_optimization({
+            "current_portfolio": portfolio(238), "weights_optimized_portfolio": {"optimized_portfolio": portfolio(238)},
+            "market_optimized_portfolio": {"optimized_portfolio": portfolio(market_months)}}, "current")
+
+    assert [row["years"] for row in built(59)["rows"]] == pytest.approx([238 / 12, 238 / 12, 59 / 12])
+    assert "different periods" in built(59)["period_note"]
+    assert built(238)["period_note"] == ""

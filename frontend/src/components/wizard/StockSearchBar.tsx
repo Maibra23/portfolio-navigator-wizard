@@ -10,13 +10,6 @@ export interface StockSearchResult {
   exchange?: string;
   quoteType?: string;
   assetType?: 'stock' | 'bond' | 'etf';
-  dataQuality?: {
-    is_sufficient: boolean;
-    years_covered: number;
-    data_points: number;
-    data_source: string;
-    issues?: string[];
-  };
 }
 
 interface StockSearchBarProps {

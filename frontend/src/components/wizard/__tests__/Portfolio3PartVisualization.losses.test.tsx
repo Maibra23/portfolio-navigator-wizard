@@ -1,8 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { cloneElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Portfolio3PartVisualization } from "../Portfolio3PartVisualization";
+
+// The chart needs a size, which the test browser does not have
+vi.mock("recharts", async (original) => ({
+  ...(await original<typeof import("recharts")>()),
+  ResponsiveContainer: ({ children }: any) => cloneElement(children, { width: 600, height: 400 }),
+}));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,4 +46,11 @@ it("shows which share has no prices, and sends the compound return to the chart"
 
   await screen.findByText(/Price data is missing for GONE/, undefined, { timeout: 3000 });
   await waitFor(() => expect(requests.at(-1).allRecommendations[0].compoundReturn).toBe(-0.1));
+
+  // A loss of 10 % is as far below zero as a gain of 10 % is above it
+  const position = (text: string) => {
+    const tick = [...document.querySelectorAll(".recharts-yAxis .recharts-cartesian-axis-tick text")].find((t) => t.textContent === text);
+    return Number(tick?.getAttribute("y"));
+  };
+  expect(position("-10.0%") - position("0.0%")).toBeCloseTo(position("0.0%") - position("10.0%"), 1);
 });

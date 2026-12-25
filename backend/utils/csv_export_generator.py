@@ -184,8 +184,8 @@ class CSVExportGenerator:
         if not opt or not opt.get("rows"):
             return None
         rows = [[r["label"], "Yes" if r["selected"] else "No", _pct(r["compound_return"]), _pct(r["average_return"]), _pct(r["volatility"]),
-                 _n(r["sharpe"], 3), ", ".join(r["tickers"])] for r in opt["rows"]]
-        return _csv(["Portfolio", "In this report", "Compound yearly return (%)", "Average yearly return (%)", "Volatility (%)", "Sharpe ratio", "Holdings"], rows)
+                 _n(r["sharpe"], 3), _n(r["years"], 1), ", ".join(r["tickers"])] for r in opt["rows"]]
+        return _csv(["Portfolio", "In this report", "Compound yearly return (%)", "Average yearly return (%)", "Volatility (%)", "Sharpe ratio", "Years measured", "Holdings"], rows)
 
     def _monte_carlo(self, m: Dict[str, Any]) -> Optional[bytes]:
         mc = m.get("monte_carlo") or []

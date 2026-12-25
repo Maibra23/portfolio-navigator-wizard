@@ -99,13 +99,6 @@ interface StockResult {
   exchange?: string;
   quoteType?: string;
   assetType?: "stock" | "bond" | "etf";
-  dataQuality?: {
-    is_sufficient: boolean;
-    years_covered: number;
-    data_points: number;
-    data_source: string;
-    issues?: string[];
-  };
 }
 
 // NEW: Portfolio Validation Interface
@@ -1140,12 +1133,6 @@ export const StockSelection = ({
             exchange: ticker.exchange,
             quoteType: ticker.quoteType,
             assetType: ticker.assetType || "stock",
-            dataQuality: {
-              is_sufficient: true,
-              years_covered: 5,
-              data_points: 60,
-              data_source: "Yahoo Finance",
-            },
           }),
         ),
       );

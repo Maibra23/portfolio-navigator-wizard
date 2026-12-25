@@ -38,6 +38,8 @@ export interface PortfolioFigures {
   risk: number;
   /** null when the ratio is unknown */
   sharpe_ratio: number | null;
+  /** The number of months the figures are measured over */
+  data_points?: number;
 }
 
 // Same levels as utils/return_metrics.py on the server. They only decide when a warning is shown.
