@@ -139,23 +139,20 @@ class PortfolioAnalytics:
                 asset2_metrics['risk'] * correlation
             )
             
-            # Sharpe ratio
-            sharpe_ratio = (portfolio_return - self.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
-            
             portfolios.append({
                 "weights": [w1, w2],
                 "return": portfolio_return,
                 "risk": portfolio_risk,
-                "sharpe_ratio": sharpe_ratio,
+                "sharpe_ratio": sharpe_ratio(portfolio_return, portfolio_risk, self.risk_free_rate),
                 "weight_asset1_pct": w1 * 100,
                 "weight_asset2_pct": w2 * 100,
                 "is_optimal": False  # Will be set later
             })
         
-        # Find optimal portfolio (highest Sharpe ratio)
-        if portfolios:
-            optimal_idx = max(range(len(portfolios)), key=lambda i: portfolios[i]['sharpe_ratio'])
-            portfolios[optimal_idx]['is_optimal'] = True
+        # Highest Sharpe ratio among the mixes that have one
+        known = [p for p in portfolios if p['sharpe_ratio'] is not None]
+        if known:
+            max(known, key=lambda p: p['sharpe_ratio'])['is_optimal'] = True
         
         return portfolios
     

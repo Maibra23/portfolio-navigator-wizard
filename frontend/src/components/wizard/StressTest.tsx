@@ -872,7 +872,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           (m: any) => ({
                                             date: m.month,
                                             value:
-                                              (m.value || 0) *
+                                              m.value *
                                               normalizationFactor *
                                               100,
                                             return: m.return == null ? null : m.return * 100,
@@ -965,8 +965,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         ) {
                                           // Peak date not in data - find closest month or insert
                                           const peakValue =
-                                            (stressTestResults.scenarios.covid19
-                                              .peaks_troughs.peak.value || 0) *
+                                            stressTestResults.scenarios.covid19
+                                              .peaks_troughs.peak.value *
                                             normalizationFactor *
                                             100;
                                           baseData.push({
@@ -1032,9 +1032,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             ? recoveryDateFull.substring(0, 7)
                                             : recoveryDateFull;
                                         const recoveryValue =
-                                          (stressTestResults.scenarios.covid19
+                                          stressTestResults.scenarios.covid19
                                             .peaks_troughs.recovery_peak
-                                            .value || 0) *
+                                            .value *
                                           normalizationFactor *
                                           100;
 
@@ -1147,15 +1147,15 @@ export const StressTest: React.FC<StressTestProps> = ({
                                               // Backend values are cumulative from its current_value in decimal form
                                               // Normalize them the same way as the actual data, then adjust by offset
                                               const backendAggressive =
-                                                (point.aggressive || 0) *
+                                                point.aggressive *
                                                 normalizationFactor *
                                                 100;
                                               const backendModerate =
-                                                (point.moderate || 0) *
+                                                point.moderate *
                                                 normalizationFactor *
                                                 100;
                                               const backendConservative =
-                                                (point.conservative || 0) *
+                                                point.conservative *
                                                 normalizationFactor *
                                                 100;
 
@@ -1196,9 +1196,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             ? recoveryDateFull.substring(0, 7)
                                             : recoveryDateFull;
                                         const recoveryValue =
-                                          (stressTestResults.scenarios.covid19
+                                          stressTestResults.scenarios.covid19
                                             .peaks_troughs.recovery_peak
-                                            .value || 0) *
+                                            .value *
                                           normalizationFactor *
                                           100;
 
@@ -1527,7 +1527,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                     )
                                                   : troughDateFull;
                                               troughValue =
-                                                (trough.value || 0) *
+                                                trough.value *
                                                 normalizationFactor *
                                                 100;
                                             }
@@ -2175,7 +2175,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         ].monthly_performance.map((m: any) => ({
                                           date: m.month,
                                           value:
-                                            (m.value || 0) *
+                                            m.value *
                                             normalizationFactor *
                                             100,
                                           return: m.return == null ? null : m.return * 100,
@@ -2326,9 +2326,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           )
                                         ) {
                                           const troughValue =
-                                            (stressTestResults.scenarios[
+                                            stressTestResults.scenarios[
                                               "2008_crisis"
-                                            ].peaks_troughs.trough.value || 0) *
+                                            ].peaks_troughs.trough.value *
                                             normalizationFactor *
                                             100;
                                           baseData.push({
@@ -2481,15 +2481,15 @@ export const StressTest: React.FC<StressTestProps> = ({
                                               // Backend values are cumulative from its current_value in decimal form
                                               // Normalize them the same way as the actual data, then adjust by offset
                                               const backendAggressive =
-                                                (point.aggressive || 0) *
+                                                point.aggressive *
                                                 normalizationFactor *
                                                 100;
                                               const backendModerate =
-                                                (point.moderate || 0) *
+                                                point.moderate *
                                                 normalizationFactor *
                                                 100;
                                               const backendConservative =
-                                                (point.conservative || 0) *
+                                                point.conservative *
                                                 normalizationFactor *
                                                 100;
 
@@ -2870,7 +2870,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                     )
                                                   : troughDateFull;
                                               troughValue =
-                                                (trough.value || 0) *
+                                                trough.value *
                                                 normalizationFactor *
                                                 100;
                                             }
@@ -3781,7 +3781,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   ].monthly_performance.map((m: any) => ({
                                     date: m.month,
                                     value:
-                                      (m.value || 0) *
+                                      m.value *
                                       normalizationFactor *
                                       100,
                                     return: m.return == null ? null : m.return * 100,
@@ -4495,9 +4495,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                 Recovery Estimate
                               </div>
                               <div className="tabular text-2xl font-bold text-foreground">
-                                {hypotheticalResults.estimated_recovery_months ||
-                                  "N/A"}{" "}
-                                months
+                                {hypotheticalResults.estimated_recovery_months
+                                  ? `${hypotheticalResults.estimated_recovery_months} months`
+                                  : "missing"}
                               </div>
                             </div>
                           </div>

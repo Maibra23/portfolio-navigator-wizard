@@ -127,12 +127,12 @@ def test_portfolio_stock_selector_uses_compound():
     )
 
 
-def test_calculate_annualized_metrics_uses_compound():
-    """routers/portfolio.py helper must use compound annualization."""
-    import inspect
+def test_calculate_annualized_metrics_uses_the_average_month():
+    """The helper for the sector figures uses the same formula, and refuses a too short history."""
+    import pandas as pd
     func = _try_import("routers.portfolio", "calculate_annualized_metrics")
     if func is None:
         pytest.skip("Cannot import calculate_annualized_metrics (Redis unavailable)")
-    src = inspect.getsource(func)
-    assert "** 12 - 1" in src
-    assert "returns.mean()) * 12" not in src
+    assert func(pd.Series([0.03, -0.01] * 12))["return"] == pytest.approx(1.01 ** 12 - 1)
+    with pytest.raises(ValueError):
+        func(pd.Series([0.03, -0.01]))

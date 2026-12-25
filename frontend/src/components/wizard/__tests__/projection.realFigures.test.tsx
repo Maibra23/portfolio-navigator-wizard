@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { FiveYearProjectionChart } from "../FiveYearProjectionChart";
-import { MonteCarloCard } from "../FinalAnalysisComponents";
+import { MonteCarloCard, QualityScoreCard } from "../FinalAnalysisComponents";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -115,4 +115,16 @@ it("says beside the figures that returns are measured in US dollars", async () =
   render(chart(0.2));
   await screen.findByText(/Median \(50th\)/);
   expect(text()).toMatch(/measured in US dollars/);
+});
+
+it("shows a missing part of the quality score as missing, not as zero", () => {
+  const part = (score: number) => ({ score });
+  const quality = { composite_score: 55, rating: "Fair", factor_breakdown: {
+    risk_profile_compliance: part(80), diversification: part(60), consistency: part(0) } } as any;
+  render(<ThemeProvider><TooltipProvider>
+    <QualityScoreCard qualityData={{ current: quality }} selectedPortfolio="current" isTriple={false} />
+  </TooltipProvider></ThemeProvider>);
+  expect(text()).toContain("80/100");
+  expect(text().match(/(?<!\d)0\/100/g)).toHaveLength(1); // consistency really is zero
+  expect(text()).toContain("missing");
 });

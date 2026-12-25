@@ -1155,13 +1155,7 @@ class RedisFirstDataService:
                         metrics = json.loads(metrics_raw) if isinstance(metrics_raw, (str, bytes)) else metrics_raw
                         r['data_quality'] = metrics.get('data_quality', 'good')
                         # Calculate risk level from volatility
-                        risk = metrics.get('risk', 0) or 0
-                        if risk < 0.15:
-                            r['risk_level'] = 'Low Risk'
-                        elif risk < 0.25:
-                            r['risk_level'] = 'Medium Risk'
-                        else:
-                            r['risk_level'] = 'High Risk'
+                        r['risk_level'] = self._calculate_risk_level({'annualized_volatility': metrics.get('risk')})
                     except:
                         pass
         except Exception as e:
@@ -1256,8 +1250,10 @@ class RedisFirstDataService:
     def _calculate_risk_level(self, ticker_info: Dict) -> str:
         """Calculate risk level based on volatility"""
         try:
-            volatility = ticker_info.get('annualized_volatility', 0)
-            
+            volatility = ticker_info.get('annualized_volatility')
+            if volatility is None:
+                return 'Unknown'
+
             if volatility <= 0.15:
                 return 'Low Risk'
             elif volatility <= 0.25:

@@ -369,7 +369,7 @@ export const QualityScoreCard = ({
       name:
         selectedData.factor_breakdown?.risk_profile_compliance?.label ||
         "Risk Profile Compliance",
-      score: selectedData.factor_breakdown?.risk_profile_compliance?.score ?? 0,
+      score: selectedData.factor_breakdown?.risk_profile_compliance?.score,
       description:
         selectedData.factor_breakdown?.risk_profile_compliance?.description ||
         "How well the portfolio matches your risk profile",
@@ -379,7 +379,7 @@ export const QualityScoreCard = ({
       name:
         selectedData.factor_breakdown?.sortino_ratio?.label ||
         "Downside Protection",
-      score: selectedData.factor_breakdown?.sortino_ratio?.score ?? 0,
+      score: selectedData.factor_breakdown?.sortino_ratio?.score,
       description:
         selectedData.factor_breakdown?.sortino_ratio?.description ||
         "Resilience during market downturns",
@@ -389,7 +389,7 @@ export const QualityScoreCard = ({
       name:
         selectedData.factor_breakdown?.diversification?.label ||
         "Diversification",
-      score: selectedData.factor_breakdown?.diversification?.score ?? 0,
+      score: selectedData.factor_breakdown?.diversification?.score,
       description:
         selectedData.factor_breakdown?.diversification?.description ||
         "Spread of risk across different assets",
@@ -397,7 +397,7 @@ export const QualityScoreCard = ({
     },
     {
       name: selectedData.factor_breakdown?.consistency?.label || "Consistency",
-      score: selectedData.factor_breakdown?.consistency?.score ?? 0,
+      score: selectedData.factor_breakdown?.consistency?.score,
       description:
         selectedData.factor_breakdown?.consistency?.description ||
         "Stability and predictability of returns",
@@ -494,13 +494,17 @@ export const QualityScoreCard = ({
                     <span className="mt-1.5 block h-1.5 w-full min-w-[8rem] overflow-hidden rounded-full bg-muted" aria-hidden>
                       <span
                         className="block h-full rounded-full transition-all duration-500"
-                        style={{ width: `${factor.score}%`, backgroundColor: getScoreBarColor(factor.score) }}
+                        style={isFigure(factor.score)
+                          ? { width: `${factor.score}%`, backgroundColor: getScoreBarColor(factor.score) }
+                          : { width: 0 }}
                       />
                     </span>
                     <span className="mt-1 block italic">{factor.description}</span>
                   </>
                 ),
-                value: <span className={getScoreColor(factor.score)}>{factor.score.toFixed(0)}/100</span>,
+                value: isFigure(factor.score)
+                  ? <span className={getScoreColor(factor.score)}>{factor.score.toFixed(0)}/100</span>
+                  : <span className="text-muted-foreground">missing</span>,
               };
             })}
           />

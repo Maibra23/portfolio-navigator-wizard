@@ -17,7 +17,8 @@ from utils.redis_first_data_service import redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
 from utils import portfolio_cache_keys as cache_keys
 from utils.return_metrics import (
-    HISTORY_WARNING, aligned_monthly_returns, cached_average_return, sharpe_ratio, summarize_returns, unusual_figures
+    HISTORY_WARNING, MIN_MONTHS, aligned_monthly_returns, cached_average_return, returns_from_prices, sharpe_ratio,
+    summarize_returns, unusual_figures
 )
 from utils.redis_portfolio_manager import RedisPortfolioManager
 from utils.portfolio_bucket_policy import RECOMMENDATIONS_COUNT, should_regenerate_bucket
@@ -4837,25 +4838,13 @@ def get_price_data_from_redis(tickers: List[str]) -> Dict[str, pd.Series]:
             continue
     return price_data
 
-# Helper function to calculate annualized metrics
-def calculate_annualized_metrics(returns: pd.Series) -> Dict[str, float]:
-    if len(returns) < 2:
-        return {"return": 0.0, "risk": 0.0, "sharpe_ratio": 0.0}
-    
-    # Calculate annualized return (assuming monthly data)
-    annualized_return = (1 + returns.mean()) ** 12 - 1
-    
-    # Calculate annualized volatility
-    annualized_volatility = returns.std() * np.sqrt(12)
-    
-    # Calculate Sharpe ratio (assuming risk-free rate of 2%)
-    risk_free_rate = 0.038
-    sharpe_ratio = (annualized_return - risk_free_rate) / annualized_volatility if annualized_volatility > 0 else 0
-    
+def calculate_annualized_metrics(returns: pd.Series) -> Dict[str, Optional[float]]:
+    """Average yearly return, risk and Sharpe ratio. ValueError when there are fewer than 12 months."""
+    figures = summarize_returns(returns)
     return {
-        "return": annualized_return,
-        "risk": annualized_volatility,
-        "sharpe_ratio": sharpe_ratio
+        "return": figures["expected_return"],
+        "risk": figures["risk"],
+        "sharpe_ratio": sharpe_ratio(figures["expected_return"], figures["risk"], portfolio_analytics.risk_free_rate),
     }
 
 @analytics_router.post("/analytics/risk-return-analysis")
@@ -4958,7 +4947,8 @@ async def enhanced_sector_distribution():
                     metrics = calculate_annualized_metrics(returns)
                     sectors[sector]["returns"].append(metrics["return"])
                     sectors[sector]["risks"].append(metrics["risk"])
-                    sectors[sector]["sharpe_ratios"].append(metrics["sharpe_ratio"])
+                    if metrics["sharpe_ratio"] is not None:
+                        sectors[sector]["sharpe_ratios"].append(metrics["sharpe_ratio"])
             except Exception as e:
                 print(f"Error calculating metrics for {ticker}: {e}")
         
@@ -4995,7 +4985,8 @@ async def enhanced_sector_distribution():
         
         market_overview = {
             "best_performing_sector": sector_analysis[0]["sector"] if sector_analysis else None,
-            "highest_risk_sector": max(sector_analysis, key=lambda x: x["average_risk"] or 0)["sector"] if sector_analysis else None,
+            "highest_risk_sector": max((s for s in sector_analysis if s["average_risk"] is not None),
+                                       key=lambda x: x["average_risk"], default={"sector": None})["sector"],
             "most_diversified_sector": max(sector_analysis, key=lambda x: len(x["industries"]))["sector"] if sector_analysis else None,
             "total_sectors": len(sector_analysis),
             "total_tickers": sum(s["ticker_count"] for s in sector_analysis),
@@ -5373,34 +5364,12 @@ async def get_ticker_table_data():
                     
                     first_date = extract_date_str(first_date_raw)
                     last_date = extract_date_str(last_date_raw)
-                    last_price = prices[-1] if prices else 0
-                    
-                    # Calculate return and risk metrics
-                    annualized_return = 0
-                    annualized_risk = 0
-                    
-                    if len(prices) > 1:
-                        try:
-                            # Calculate returns
-                            returns = []
-                            for i in range(1, len(prices)):
-                                if prices[i-1] > 0:
-                                    ret = (prices[i] - prices[i-1]) / prices[i-1]
-                                    returns.append(ret)
-                            
-                            if returns:
-                                # Annualized return (assuming monthly data)
-                                avg_monthly_return = sum(returns) / len(returns)
-                                annualized_return = avg_monthly_return * 12 * 100  # Convert to percentage
-                                
-                                # Annualized volatility (risk)
-                                if len(returns) > 1:
-                                    import pandas as pd
-                                    monthly_volatility = pd.Series(returns).std()
-                                    annualized_risk = monthly_volatility * (12 ** 0.5) * 100  # Convert to percentage
-                        except Exception as e:
-                            logger.warning(f"Error calculating metrics for {ticker}: {e}")
-                    
+                    last_price = prices[-1] if prices else None
+
+                    # Average yearly return and risk in percent. Missing with fewer than 12 months.
+                    returns = returns_from_prices(prices)
+                    figures = summarize_returns(returns) if len(returns) >= MIN_MONTHS else None
+
                     # Check data freshness - properly handle all cases
                     data_freshness = "unknown"
                     if last_date and last_date != "N/A":
@@ -5458,9 +5427,9 @@ async def get_ticker_table_data():
                         "dataPoints": data_points,
                         "firstDate": first_date,
                         "lastDate": last_date,
-                        "lastPrice": round(last_price, 2) if last_price else 0,
-                        "annualizedReturn": round(annualized_return, 2),
-                        "annualizedRisk": round(annualized_risk, 2),
+                        "lastPrice": round(last_price, 2) if last_price else None,
+                        "annualizedReturn": round(figures["expected_return"] * 100, 2) if figures else None,
+                        "annualizedRisk": round(figures["risk"] * 100, 2) if figures else None,
                         "dataFreshness": data_freshness,  # NEW: Freshness indicator
                         "status": "active",
                         "lastUpdated": datetime.now().isoformat()
@@ -5480,9 +5449,9 @@ async def get_ticker_table_data():
                         "dataPoints": 0,
                         "firstDate": "N/A",
                         "lastDate": "N/A",
-                        "lastPrice": 0,
-                        "annualizedReturn": 0,
-                        "annualizedRisk": 0,
+                        "lastPrice": None,
+                        "annualizedReturn": None,
+                        "annualizedRisk": None,
                         "dataFreshness": "missing",  # NEW: Freshness indicator
                         "status": "missing_data",
                         "lastUpdated": datetime.now().isoformat()
@@ -5504,9 +5473,9 @@ async def get_ticker_table_data():
                     "dataPoints": 0,
                     "firstDate": "N/A",
                     "lastDate": "N/A",
-                    "lastPrice": 0,
-                    "annualizedReturn": 0,
-                    "annualizedRisk": 0,
+                    "lastPrice": None,
+                    "annualizedReturn": None,
+                    "annualizedRisk": None,
                     "dataFreshness": "error",  # NEW: Freshness indicator
                     "status": "error",
                     "lastUpdated": datetime.now().isoformat()
@@ -6062,7 +6031,7 @@ async def optimize_risk_parity(request: Request, body: dict = Body()):
             'portfolio_metrics': {
                 'expected_return': portfolio_return,
                 'risk': portfolio_risk,
-                'sharpe_ratio': (portfolio_return - portfolio_analytics.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
+                'sharpe_ratio': sharpe_ratio(portfolio_return, portfolio_risk, portfolio_analytics.risk_free_rate)
             },
             'allocations': [
                 {
@@ -6176,7 +6145,7 @@ async def optimize_mean_variance(request: Request, body: dict = Body()):
             'portfolio_metrics': {
                 'expected_return': portfolio_return,
                 'risk': portfolio_risk,
-                'sharpe_ratio': (portfolio_return - portfolio_analytics.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
+                'sharpe_ratio': sharpe_ratio(portfolio_return, portfolio_risk, portfolio_analytics.risk_free_rate)
             },
             'allocations': [
                 {
@@ -6260,15 +6229,15 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
                 
                 # Return contribution
                 return_contribution = weight * asset_return
-                return_contribution_pct = (return_contribution / portfolio_return) * 100 if portfolio_return != 0 else 0
+                return_contribution_pct = (return_contribution / portfolio_return) * 100 if portfolio_return != 0 else None
                 
                 # Risk contribution
                 risk_contribution = weight * asset_performance[ticker]['annual_risk']
-                risk_contribution_pct = (risk_contribution / portfolio_risk) * 100 if portfolio_risk != 0 else 0
+                risk_contribution_pct = (risk_contribution / portfolio_risk) * 100 if portfolio_risk != 0 else None
                 
                 # Information ratio (excess return per unit of risk)
                 excess_return = asset_return - portfolio_analytics.risk_free_rate
-                information_ratio = excess_return / asset_performance[ticker]['annual_risk'] if asset_performance[ticker]['annual_risk'] > 0 else 0
+                information_ratio = excess_return / asset_performance[ticker]['annual_risk'] if asset_performance[ticker]['annual_risk'] > 0 else None
                 
                 attribution_analysis.append({
                     'ticker': ticker,
@@ -6292,7 +6261,7 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
             'portfolio_metrics': {
                 'total_return': portfolio_return,
                 'total_risk': portfolio_risk,
-                'sharpe_ratio': (portfolio_return - portfolio_analytics.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
+                'sharpe_ratio': sharpe_ratio(portfolio_return, portfolio_risk, portfolio_analytics.risk_free_rate)
             },
             'attribution_analysis': attribution_analysis,
             'summary': {
@@ -6347,7 +6316,7 @@ async def risk_decomposition(allocations: str):
             risk_contribution = weights_array[i] * marginal_risk
             
             # Percentage contribution
-            risk_contribution_pct = (risk_contribution / portfolio_risk) * 100 if portfolio_risk > 0 else 0
+            risk_contribution_pct = (risk_contribution / portfolio_risk) * 100 if portfolio_risk > 0 else None
             
             risk_decomposition.append({
                 'ticker': ticker,
@@ -6616,9 +6585,9 @@ def get_enhanced_ticker_table():
                         'dataPoints': ticker_info.get('data_points', 0),
                         'firstDate': ticker_info.get('first_date', 'N/A'),
                         'lastDate': ticker_info.get('last_date', 'N/A'),
-                        'lastPrice': ticker_info.get('current_price', 0),
-                        'annualizedReturn': ticker_info.get('annualized_return', 0),
-                        'annualizedRisk': ticker_info.get('annualized_volatility', 0),
+                        'lastPrice': ticker_info.get('current_price'),
+                        'annualizedReturn': ticker_info.get('annualized_return'),
+                        'annualizedRisk': ticker_info.get('annualized_volatility'),
                         'quality': get_ticker_quality_status(ticker_info),
                         'daysLeft': get_ticker_days_left(ticker)
                     }
@@ -6638,9 +6607,9 @@ def get_enhanced_ticker_table():
                     'dataPoints': 0,
                     'firstDate': 'N/A',
                     'lastDate': 'N/A',
-                    'lastPrice': 0,
-                    'annualizedReturn': 0,
-                    'annualizedRisk': 0,
+                    'lastPrice': None,
+                    'annualizedReturn': None,
+                    'annualizedRisk': None,
                     'quality': 'critical',
                     'daysLeft': 'N/A'
                 })
@@ -6810,6 +6779,10 @@ async def get_data_quality_report(_: None = Depends(require_admin_key)):
         logger.error(f"Error getting data quality report: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to get quality report"))
 
+def table_figure(value: Optional[float], template: str) -> str:
+    """A figure for the HTML tables, or the word missing."""
+    return "missing" if value is None else template.format(value)
+
 @analytics_router.get("/ticker-table/enhanced-html")
 async def get_enhanced_ticker_table_html():
     """Serve the enhanced ticker table HTML page"""
@@ -6875,9 +6848,9 @@ async def get_enhanced_ticker_table_html():
                             <td>{ticker.get('ticker', '-')}</td>
                             <td>{ticker.get('companyName', '-')}</td>
                             <td>{ticker.get('sector', '-')}</td>
-                            <td>${ticker.get('lastPrice', 0):.2f}</td>
-                            <td>{ticker.get('annualizedReturn', 0):.2%}</td>
-                            <td>{ticker.get('annualizedRisk', 0):.2%}</td>
+                            <td>{table_figure(ticker.get('lastPrice'), '${:.2f}')}</td>
+                            <td>{table_figure(ticker.get('annualizedReturn'), '{:.2%}')}</td>
+                            <td>{table_figure(ticker.get('annualizedRisk'), '{:.2%}')}</td>
                         </tr>
                 """
             
@@ -6924,21 +6897,11 @@ def get_all_portfolios_table_data():
         from datetime import datetime
         import math
 
-        def _safe_num(value, *, mult: float = 1.0, digits: int | None = None, default: float = 0.0) -> float:
-            """
-            Ensure returned numbers are JSON-compliant (no NaN/Infinity).
-            FastAPI's JSON rendering will raise if floats are out of range.
-            """
-            try:
-                v = float(value)
-            except Exception:
-                v = default
-            if math.isnan(v) or math.isinf(v):
-                v = default
-            v = v * mult
-            if digits is not None:
-                v = round(v, digits)
-            return v
+        def _safe_num(value, *, mult: float = 1.0, digits: int) -> Optional[float]:
+            """A rounded number, or None when it is missing or not a finite number."""
+            if value is None or not math.isfinite(float(value)):
+                return None
+            return round(float(value) * mult, digits)
 
         if not redis_manager:
             return {
@@ -6989,9 +6952,9 @@ def get_all_portfolios_table_data():
                     "strategy": None,
                     "variation_id": p.get('variation_id', idx),
                     "stock_count": len(allocations),
-                    "expected_return": _safe_num(p.get('expectedReturn', 0), mult=100.0, digits=2),
-                    "risk": _safe_num(p.get('risk', 0), mult=100.0, digits=2),
-                    "diversification_score": _safe_num(p.get('diversificationScore', 0) or 0, digits=1),
+                    "expected_return": _safe_num(p.get('expectedReturn'), mult=100.0, digits=2),
+                    "risk": _safe_num(p.get('risk'), mult=100.0, digits=2),
+                    "diversification_score": _safe_num(p.get('diversificationScore'), digits=1),
                     "top_stocks": top_preview,
                 }
                 all_rows.append(row)
@@ -7023,9 +6986,9 @@ def get_all_portfolios_table_data():
                         "strategy": strategy.title(),
                         "variation_id": None,
                         "stock_count": len(allocations),
-                        "expected_return": _safe_num(metrics.get('expected_return', 0), mult=100.0, digits=2),
-                        "risk": _safe_num(metrics.get('risk', 0), mult=100.0, digits=2),
-                        "diversification_score": _safe_num(metrics.get('diversification_score', 0) or 0, digits=1),
+                        "expected_return": _safe_num(metrics.get('expected_return'), mult=100.0, digits=2),
+                        "risk": _safe_num(metrics.get('risk'), mult=100.0, digits=2),
+                        "diversification_score": _safe_num(metrics.get('diversification_score'), digits=1),
                         "top_stocks": top_preview,
                     }
                     all_rows.append(row)
@@ -7050,9 +7013,9 @@ def get_all_portfolios_table_data():
                             "strategy": strategy.title(),
                             "variation_id": None,
                             "stock_count": len(allocations),
-                            "expected_return": _safe_num(metrics.get('expected_return', 0), mult=100.0, digits=2),
-                            "risk": _safe_num(metrics.get('risk', 0), mult=100.0, digits=2),
-                            "diversification_score": _safe_num(metrics.get('diversification_score', 0) or 0, digits=1),
+                            "expected_return": _safe_num(metrics.get('expected_return'), mult=100.0, digits=2),
+                            "risk": _safe_num(metrics.get('risk'), mult=100.0, digits=2),
+                            "diversification_score": _safe_num(metrics.get('diversification_score'), digits=1),
                             "top_stocks": top_preview,
                         }
                         all_rows.append(row)
@@ -8128,7 +8091,7 @@ class TaxAdjustedMetricsRequest(BaseModel):
     taxYear: int
     courtageClass: Literal["start", "mini", "small", "medium", "fastPris"]
     portfolioValue: float
-    expectedReturn: float  # Average yearly return in percent
+    expectedReturn: float  # Compound yearly return in percent
 
 class TaxAdjustedMetricsResponse(BaseModel):
     grossExpectedReturn: float
@@ -8150,7 +8113,7 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
         "taxYear": int,
         "courtageClass": "medium",
         "portfolioValue": float,
-        "expectedReturn": float (average yearly return in percent)
+        "expectedReturn": float (compound yearly return in percent)
     }
     
     Response:
@@ -8171,6 +8134,8 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
     try:
         portfolio_value = request.portfolioValue
         expected_return = request.expectedReturn
+        if portfolio_value <= 0:
+            raise ValueError("The portfolio value must be above zero")
 
         # Calculate tax
         if request.accountType in ["ISK", "KF"]:
@@ -8216,10 +8181,10 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
         # Calculate returns
         gross_return_amount = portfolio_value * (expected_return / 100)
         after_tax_return_amount = gross_return_amount - annual_tax
-        after_tax_return_pct = (after_tax_return_amount / portfolio_value * 100) if portfolio_value > 0 else 0.0
+        after_tax_return_pct = after_tax_return_amount / portfolio_value * 100
         
         net_return_amount = after_tax_return_amount - rebalancing_data["annual_cost"]
-        net_return_pct = (net_return_amount / portfolio_value * 100) if portfolio_value > 0 else 0.0
+        net_return_pct = net_return_amount / portfolio_value * 100
         
         # Generate 5-year projection
         five_year_projection = []
@@ -8916,9 +8881,9 @@ async def get_consolidated_table_html():
               <td>{t.get('companyName','-')}</td>
               <td>{t.get('sector','-')}</td>
               <td>{t.get('industry','-')}</td>
-              <td class=\"number\">{t.get('lastPrice',0):.2f}</td>
-              <td class=\"number\">{t.get('annualizedReturn',0):.2f}%</td>
-              <td class=\"number\">{t.get('annualizedRisk',0):.2f}%</td>
+              <td class=\"number\">{table_figure(t.get('lastPrice'), '{:.2f}')}</td>
+              <td class=\"number\">{table_figure(t.get('annualizedReturn'), '{:.2f}%')}</td>
+              <td class=\"number\">{table_figure(t.get('annualizedRisk'), '{:.2f}%')}</td>
               <td>{t.get('dataFreshness','unknown').replace('_', ' ').title() if t.get('dataFreshness') != 'error' else 'Unknown'}</td>
             </tr>
 """
@@ -8957,9 +8922,9 @@ async def get_consolidated_table_html():
               <td>{p.get('risk_profile_display','-')}</td>
               <td><strong>{p.get('portfolio_name','-')}</strong></td>
               <td class=\"number\">{p.get('stock_count',0)}</td>
-              <td class=\"number\">{p.get('expected_return',0):.2f}%</td>
-              <td class=\"number\">{p.get('risk',0):.2f}%</td>
-              <td class=\"number\">{p.get('diversification_score',0):.1f}</td>
+              <td class=\"number\">{table_figure(p.get('expected_return'), '{:.2f}%')}</td>
+              <td class=\"number\">{table_figure(p.get('risk'), '{:.2f}%')}</td>
+              <td class=\"number\">{table_figure(p.get('diversification_score'), '{:.1f}')}</td>
               <td>{p.get('top_stocks','-')}</td>
             </tr>
 """
