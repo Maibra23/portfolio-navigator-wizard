@@ -16,6 +16,8 @@ import numpy as np
 from typing import Dict, List, Any, Optional, Tuple
 import logging
 
+from .swedish_tax_rates import rate_year
+
 logger = logging.getLogger(__name__)
 
 
@@ -201,7 +203,7 @@ class MonteCarloProjector:
             annual_expected_return: Expected annual return (decimal)
             annual_volatility: Annual volatility (decimal)
             account_type: "ISK", "KF", or "AF"
-            tax_year: 2025 or 2026
+            tax_year: The first year. Later years use their own rates, or the latest confirmed ones
             courtage_class: Avanza courtage class
             weights: Ticker -> weight mapping
             rebalancing_frequency: "monthly", "quarterly", "semi-annual", "annual"
@@ -463,7 +465,7 @@ class MonteCarloProjector:
                 value_at_year_end,
                 value_at_year_start,
                 account_type,
-                tax_year,
+                rate_year(tax_year + year - 1),
                 annual_expected_return
             )
 

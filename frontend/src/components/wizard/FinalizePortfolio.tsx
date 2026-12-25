@@ -64,7 +64,15 @@ import { TaxEducationPanel } from "./TaxEducationPanel";
 import { TaxComparisonChart } from "./TaxComparisonChart";
 import { TaxFreeVisualization } from "./TaxFreeVisualization";
 import { WhatIfCalculator } from "./WhatIfCalculator";
+import { TaxSource } from "./TaxSource";
 import { TaxSummaryCard } from "./TaxSummaryCard";
+import {
+  CAPITAL_TAX_RATE,
+  TAX_YEARS,
+  fetchTaxComparison,
+  ratesForYear,
+  type TaxResult,
+} from "@/lib/swedishTax";
 import { TotalCostsCard } from "./TotalCostsCard";
 import {
   Select,
@@ -117,9 +125,12 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   const [optimizationError, setOptimizationError] = useState<string | null>(
     null,
   );
-  const [taxCalculation, setTaxCalculation] = useState<any>(null);
+  const [taxComparison, setTaxComparison] = useState<TaxResult[] | null>(null);
+  const [taxError, setTaxError] = useState<string | null>(null);
+  const [taxAttempt, setTaxAttempt] = useState(0);
+  const taxCalculation =
+    taxComparison?.find((t) => t.accountType === state.taxSettings.accountType) ?? null;
   const [transactionCosts, setTransactionCosts] = useState<any>(null);
-  const [isLoadingTax, setIsLoadingTax] = useState(false);
   const [isLoadingCosts, setIsLoadingCosts] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<"pdf" | "csv" | null>(
@@ -134,7 +145,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   const [selectedPortfolioType, setSelectedPortfolioType] = useState<
     "current" | "weights" | "market"
   >("current");
-  const [taxComparisonData, setTaxComparisonData] = useState<any>(null);
 
   // Builder "Done" pressed: user must press Done in Portfolio Builder before Continue to Optimize
   const [builderDone, setBuilderDone] = useState(false);
@@ -189,23 +199,20 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
 
   // Actionable insight line for tax tab (derived from comparison data)
   const taxInsightLine = useMemo(() => {
-    const data = taxComparisonData;
-    if (!data?.length || !state.taxSettings.accountType) return null;
-    const low = Math.min(
-      ...data.map((d: { annualTax: number }) => d.annualTax),
-    );
-    const cur = data.find(
-      (d: { accountType: string }) =>
-        d.accountType === state.taxSettings.accountType,
-    );
-    const best = data.find((d: { annualTax: number }) => d.annualTax === low);
-    if (cur && best && cur.annualTax > low) {
-      const savings = cur.annualTax - low;
-      return `${best.accountType} saves you ${formatSEK(savings)}/year vs ${cur.accountType}.`;
+    if (!taxComparison || !taxCalculation || !displayMetrics) return null;
+    const best = taxComparison.reduce((a, b) => (b.annualTax < a.annualTax ? b : a));
+    if (taxCalculation.annualTax > best.annualTax) {
+      return (
+        `With a compound yearly return of ${formatPct(displayMetrics.compoundReturn)}, the tax for ` +
+        `${taxCalculation.taxYear} is ${formatSEK(taxCalculation.annualTax - best.annualTax)} lower in ` +
+        `${best.accountType} than in ${taxCalculation.accountType}.`
+      );
     }
-    if (low === 0) return "You're in the tax-free zone for ISK/KF.";
+    if (taxCalculation.accountType !== "AF" && taxCalculation.annualTax === 0) {
+      return "Your capital is below the tax-free level for ISK and KF.";
+    }
     return null;
-  }, [taxComparisonData, state.taxSettings.accountType]);
+  }, [taxComparison, taxCalculation, displayMetrics]);
 
   // Validate current tab
   useEffect(() => {
@@ -416,127 +423,19 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     }
   };
 
-  // Calculate tax when account type changes
+  // Tax in all three account types. The example uses what the money really did per year.
   useEffect(() => {
-    if (
-      state.taxSettings.accountType &&
-      state.taxSettings.taxYear &&
-      capital > 0 &&
-      displayMetrics
-    ) {
-      setIsLoadingTax(true);
-      const calculateTax = async () => {
-        try {
-          // The tax example uses what the money really did per year
-          const expectedReturn = displayMetrics.compoundReturn;
-          const requestBody: any = {
-            accountType: state.taxSettings.accountType,
-            taxYear: state.taxSettings.taxYear,
-            expectedReturn,
-          };
-
-          if (
-            state.taxSettings.accountType === "ISK" ||
-            state.taxSettings.accountType === "KF"
-          ) {
-            requestBody.portfolioValue = capital;
-          } else {
-            // AF account: an example where one year of return is sold
-            const estimatedGains = capital * expectedReturn;
-            requestBody.realizedGains = estimatedGains;
-            requestBody.dividends = 0;
-            requestBody.fundHoldings = 0;
-          }
-
-          const response = await fetch("/api/v1/portfolio/tax/calculate", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(requestBody),
-          });
-
-          if (!response.ok) {
-            throw new Error(`Tax calculation failed: ${response.statusText}`);
-          }
-
-          const data = await response.json();
-          setTaxCalculation(data);
-        } catch (error: any) {
-          console.error("Tax calculation error:", error);
-          toast.error("Could not load tax calculation. Please try again.");
-          setTaxCalculation(null);
-        } finally {
-          setIsLoadingTax(false);
-        }
-      };
-
-      calculateTax();
-    } else {
-      setTaxCalculation(null);
-    }
-  }, [
-    state.taxSettings.accountType,
-    state.taxSettings.taxYear,
-    capital,
-    displayMetrics,
-  ]);
-
-  // Fetch 3-account tax comparison once (for chart and export); avoids duplicate calls from TaxComparisonChart
-  useEffect(() => {
-    if (capital <= 0 || !state.taxSettings.taxYear || !displayMetrics) {
-      setTaxComparisonData(null);
-      return;
-    }
-    const expectedRet = displayMetrics.compoundReturn;
-    const accountTypes = ["ISK", "KF", "AF"];
-    const promises = accountTypes.map(async (accountType) => {
-      const requestBody: any = {
-        accountType,
-        taxYear: state.taxSettings.taxYear,
-        expectedReturn: expectedRet,
-      };
-      if (accountType === "ISK" || accountType === "KF") {
-        requestBody.portfolioValue = capital;
-      } else {
-        requestBody.realizedGains = capital * expectedRet;
-        requestBody.dividends = 0;
-        requestBody.fundHoldings = 0;
-      }
-      const response = await fetch("/api/v1/portfolio/tax/calculate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-      });
-      if (!response.ok) return null;
-      const result = await response.json();
-      const annualTax = result.annualTax;
-      const effectiveRate =
-        accountType === "AF" && capital > 0
-          ? (annualTax / capital) * 100
-          : (result.effectiveTaxRate ?? 0);
-      return {
-        accountType,
-        annualTax,
-        effectiveRate,
-        displayName: accountType,
-        afterTaxReturn: result.afterTaxReturn,
-        taxFreeLevel: result.taxFreeLevel,
-        capitalUnderlag: result.capitalUnderlag,
-      };
-    });
-    Promise.all(promises)
-      .then((results) => {
-        setTaxComparisonData(
-          results.filter((r): r is NonNullable<typeof r> => r !== null),
-        );
-      })
-      .catch(() => setTaxComparisonData(null));
-  }, [
-    capital,
-    state.taxSettings.taxYear,
-    displayMetrics,
-  ]);
+    setTaxComparison(null);
+    setTaxError(null);
+    if (capital <= 0 || !displayMetrics) return;
+    let current = true;
+    fetchTaxComparison(capital, state.taxSettings.taxYear, displayMetrics.compoundReturn)
+      .then((results) => current && setTaxComparison(results))
+      .catch((e) => current && setTaxError(e.message));
+    return () => {
+      current = false;
+    };
+  }, [capital, state.taxSettings.taxYear, displayMetrics, taxAttempt]);
 
   // Calculate transaction costs when courtage class changes (only on tax-cost tab)
   useEffect(() => {
@@ -611,55 +510,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     capital,
   ]);
 
-  // Fetch tax comparison data for all account types (for export)
-  const fetchTaxComparisonForExport = async () => {
-    if (!state.taxSettings.accountType || !displayMetrics) return null;
-
-    try {
-      const accountTypes = ["ISK", "KF", "AF"];
-      const promises = accountTypes.map(async (accountType) => {
-        const requestBody: any = {
-          accountType,
-          taxYear: state.taxSettings.taxYear,
-        };
-
-        if (accountType === "ISK" || accountType === "KF") {
-          requestBody.portfolioValue = capital;
-        } else {
-          const estimatedGains = capital * displayMetrics.compoundReturn;
-          requestBody.realizedGains = estimatedGains;
-          requestBody.dividends = 0;
-          requestBody.fundHoldings = 0;
-        }
-
-        const response = await fetch("/api/v1/portfolio/tax/calculate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(requestBody),
-        });
-
-        if (!response.ok) return null;
-
-        const result = await response.json();
-        return {
-          accountType,
-          annualTax: result.annualTax,
-          effectiveRate: result.effectiveTaxRate,
-          afterTaxReturn: result.afterTaxReturn,
-          taxFreeLevel: result.taxFreeLevel,
-          capitalUnderlag: result.capitalUnderlag,
-        };
-      });
-
-      const results = await Promise.all(promises);
-      return results.filter((r) => r !== null);
-    } catch (error) {
-      console.error("Error fetching tax comparison for export:", error);
-      toast.error("Could not load tax data for export. Please try again.");
-      return null;
-    }
-  };
-
   // Build shared export payload for PDF and CSV
   const buildExportRequest = async () => {
     const portfolioData = {
@@ -683,93 +533,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
         }
       : undefined;
 
-    // Use already-fetched comparison when available to avoid duplicate API calls
-    const taxComparison =
-      taxComparisonData && taxComparisonData.length >= 3
-        ? taxComparisonData
-        : await fetchTaxComparisonForExport();
-
-    // Calculate tax-free visualization data
-    const taxFreeLevel = state.taxSettings.taxYear === 2025 ? 150000 : 300000;
-    const taxableAmount = Math.max(0, capital - taxFreeLevel);
-    const taxFreeAmount = Math.min(capital, taxFreeLevel);
-    const taxFreeData =
-      state.taxSettings.accountType === "ISK" ||
-      state.taxSettings.accountType === "KF"
-        ? {
-            taxFreeLevel,
-            taxFreeAmount,
-            taxableAmount,
-            taxFreePercentage: (taxFreeAmount / capital) * 100,
-            taxablePercentage: (taxableAmount / capital) * 100,
-            isTaxFree: taxableAmount === 0,
-          }
-        : null;
-
-    // Build recommendations summary for export
-    const recommendations: string[] = [];
-
-    if (
-      state.taxSettings.taxYear === 2025 &&
-      capital < 300000 &&
-      taxCalculation
-    ) {
-      const currentTax = taxCalculation.annualTax || 0;
-      if (currentTax > 0) {
-        recommendations.push(
-          `Tax Year Optimization: Consider switching to 2026 tax year. With your capital (${formatSEK(capital)}) below the 2026 tax-free level (300 000 SEK), you could significantly reduce or eliminate taxes.`,
-        );
-      }
-    }
-
-    if (taxComparison && taxComparison.length > 0) {
-      const lowestTax = Math.min(...taxComparison.map((t: any) => t.annualTax));
-      const currentAccountTax = taxComparison.find(
-        (t: any) => t.accountType === state.taxSettings.accountType,
-      );
-      const lowestTaxAccount = taxComparison.find(
-        (t: any) => t.annualTax === lowestTax,
-      );
-
-      if (
-        currentAccountTax &&
-        lowestTaxAccount &&
-        currentAccountTax.annualTax > lowestTax + 100
-      ) {
-        const savings = currentAccountTax.annualTax - lowestTax;
-        recommendations.push(
-          `Account Type Optimization: Switching from ${state.taxSettings.accountType} to ${lowestTaxAccount.accountType} could save approximately ${formatSEK(savings)} per year (${formatSEK((savings * 5))} over 5 years).`,
-        );
-      }
-    }
-
-    if (
-      metricsForExport &&
-      (state.taxSettings.accountType === "ISK" ||
-        state.taxSettings.accountType === "KF") &&
-      metricsForExport.compoundReturn > 0.08 &&
-      capital > 300000
-    ) {
-      recommendations.push(
-        `Optimal Configuration: With a compound yearly return of ${formatPct(metricsForExport.compoundReturn)}, using ${state.taxSettings.accountType} is optimal. You benefit from schablonbeskattning compared to traditional capital gains taxation.`,
-      );
-    }
-
     return {
       portfolio: portfolioData,
       portfolioName: portfolioName,
-      includeSections: {
-        optimization: state.optimizedPortfolio != null,
-        stressTest: state.stressTestResults != null,
-        goals: false,
-        rebalancing: false,
-        taxEducation: true,
-        taxComparison: true,
-        recommendations: recommendations.length > 0,
-      },
       optimizationResults: state.optimizedPortfolio ?? undefined,
       projectionMetrics: projectionMetricsForExport,
-      taxData: taxCalculation,
       costData: transactionCosts,
       stressTestResults: state.stressTestResults,
       portfolioValue: capital,
@@ -782,25 +550,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       riskProfile,
       projection: exportProjectionRef.current?.projection ?? undefined,
       projectionSettings: exportProjectionRef.current?.settings ?? undefined,
-      // New enhanced data for visualizations
-      taxComparison,
-      taxFreeData,
-      recommendations,
-      // Educational content summary
-      educationalSummary: {
-        selectedAccountType: state.taxSettings.accountType,
-        taxYearInfo: {
-          year: state.taxSettings.taxYear,
-          taxFreeLevel: taxFreeLevel,
-          schablonranta: state.taxSettings.taxYear === 2025 ? 2.96 : 3.55,
-        },
-        courtageInfo: {
-          class: state.taxSettings.courtagClass,
-          setupCost: transactionCosts?.setupCost || 0,
-          annualRebalancing: transactionCosts?.annualRebalancingCost || 0,
-          totalFirstYear: transactionCosts?.totalFirstYearCost || 0,
-        },
-      },
     };
   };
 
@@ -1787,17 +1536,22 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                           <p className="font-medium mb-1">
                             Tax rates by year (ISK/KF)
                           </p>
-                          <p className="text-xs mb-1">
-                            <strong>2025:</strong> Tax-free level 150 000 SEK;
-                            schablonränta 2.96%; effective rate about 0.89% on
-                            capital above the free amount.
-                          </p>
+                          {TAX_YEARS.map((year) => {
+                            const rates = ratesForYear(year);
+                            return (
+                              <p key={year} className="text-xs mb-1">
+                                <strong>{year}:</strong> Tax-free level{" "}
+                                {formatSEK(rates.tax_free_level)}; schablonränta{" "}
+                                {formatPct(rates.standard_rate, { decimals: 2 })};
+                                effective rate{" "}
+                                {formatPct(rates.standard_rate * CAPITAL_TAX_RATE, { decimals: 3 })}{" "}
+                                on capital above the free amount.
+                              </p>
+                            );
+                          })}
                           <p className="text-xs">
-                            {" "}
-                            <strong>2026:</strong> Tax-free level 300 000 SEK;
-                            schablonränta 3.55%; effective rate about 1.07%.
-                            Choosing 2026 lowers tax if your capital is under
-                            300k and changes the 5-year projection.
+                            The five year projection starts in this year and uses
+                            the rates of each year.
                           </p>
                         </TooltipContent>
                       </Tooltip>
@@ -1806,7 +1560,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                       value={String(state.taxSettings.taxYear)}
                       onValueChange={(value) =>
                         updateTaxSettings({
-                          taxYear: parseInt(value, 10) as 2025 | 2026,
+                          taxYear: parseInt(value, 10),
                         })
                       }
                     >
@@ -1814,8 +1568,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                         <SelectValue placeholder="Tax year" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="2025">2025</SelectItem>
-                        <SelectItem value="2026">2026</SelectItem>
+                        {TAX_YEARS.map((year) => (
+                          <SelectItem key={year} value={String(year)}>
+                            {year}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1882,17 +1639,24 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   </div>
                 </div>
 
+                <TaxSource taxYear={state.taxSettings.taxYear} />
+
+                {taxError && (
+                  <ErrorWithRetry
+                    testId="tax-error"
+                    message={taxError}
+                    onRetry={() => setTaxAttempt((n) => n + 1)}
+                  />
+                )}
+
                 {/* Comparison chart (hero) */}
-                {state.taxSettings.accountType && displayMetrics && (
+                {state.taxSettings.accountType && displayMetrics && taxComparison && (
                   <TaxComparisonChart
                     capital={capital}
                     taxYear={state.taxSettings.taxYear}
-                    expectedReturn={
-                      displayMetrics.compoundReturn
-                    }
+                    compoundReturn={displayMetrics.compoundReturn}
                     selectedAccountType={state.taxSettings.accountType}
-                    comparisonData={taxComparisonData}
-                    noCard
+                    data={taxComparison}
                   />
                 )}
 
@@ -1900,11 +1664,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 {state.taxSettings.accountType && (
                   <TaxSummaryCard
                     taxCalculation={taxCalculation}
-                    isLoading={isLoadingTax}
-                    portfolioMetrics={displayMetrics}
-                    capital={capital}
-                    noCard
-                    compact
+                    isLoading={Boolean(displayMetrics) && !taxComparison && !taxError}
                   />
                 )}
 
@@ -1935,9 +1695,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                         <WhatIfCalculator
                           initialCapital={capital}
                           initialTaxYear={state.taxSettings.taxYear}
-                          expectedReturn={
-                            displayMetrics.compoundReturn
-                          }
+                          compoundReturn={displayMetrics.compoundReturn}
                         />
                       </CollapsibleContent>
                     </Collapsible>
@@ -1982,10 +1740,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     state.taxSettings.accountType === "KF") && (
                     <TaxFreeVisualization
                       capital={capital}
-                      taxFreeLevel={
-                        taxCalculation.taxFreeLevel ||
-                        (state.taxSettings.taxYear === 2025 ? 150000 : 300000)
-                      }
+                      taxFreeLevel={ratesForYear(state.taxSettings.taxYear).tax_free_level}
                       accountType={state.taxSettings.accountType}
                       taxYear={state.taxSettings.taxYear}
                     />

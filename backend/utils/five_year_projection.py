@@ -13,6 +13,7 @@ import logging
 from typing import Dict, List, Any, Optional, Literal
 
 from .swedish_tax_calculator import SwedishTaxCalculator
+from .swedish_tax_rates import assumption_text, rate_year
 from .transaction_cost_calculator import AvanzaCourtageCalculator
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ def run_five_year_projection(
         expected_return: Annual expected return (decimal, e.g. 0.08).
         risk: Annual volatility (decimal, e.g. 0.15).
         account_type: "ISK", "KF", or "AF".
-        tax_year: 2025 or 2026.
+        tax_year: The first year. Later years use their own rates, or the latest confirmed ones.
         courtage_class: Avanza courtage class.
         rebalancing_frequency: "monthly", "quarterly", "semi-annual", "annual".
         mode: "deterministic" (legacy) or "monte_carlo" (recommended).
@@ -64,11 +65,12 @@ def run_five_year_projection(
             "mode": "monte_carlo" | "deterministic"
         }
     """
+    tax_assumption = assumption_text(tax_year)  # raises ValueError for a year without confirmed rates
     if seed is None:
         seed = projection_seed(initial_capital, weights, expected_return, risk, account_type,
                                tax_year, courtage_class, rebalancing_frequency, shock_scenario, num_simulations)
     if mode == "monte_carlo":
-        return _run_monte_carlo_projection(
+        result = _run_monte_carlo_projection(
             initial_capital=initial_capital,
             weights=weights,
             expected_return=expected_return,
@@ -82,7 +84,7 @@ def run_five_year_projection(
             seed=seed,
         )
     else:
-        return _run_deterministic_projection(
+        result = _run_deterministic_projection(
             initial_capital=initial_capital,
             weights=weights,
             expected_return=expected_return,
@@ -92,6 +94,8 @@ def run_five_year_projection(
             courtage_class=courtage_class,
             rebalancing_frequency=rebalancing_frequency,
         )
+    result["tax_assumption"] = tax_assumption
+    return result
 
 
 def projection_seed(initial_capital, weights, expected_return, risk, account_type, tax_year,
@@ -271,26 +275,15 @@ def _run_deterministic_projection(
             if w > 0
         ]
 
-    def annual_tax_for_value(value: float, scenario_return: float) -> float:
+    def annual_tax_for_value(value: float, year: int) -> float:
         if account_type.upper() in ["ISK", "KF"]:
             result = tax_calc.calculate_tax(
                 account_type=account_type,
-                tax_year=tax_year,
+                tax_year=rate_year(tax_year + year - 1),
                 capital_underlag=value,
             )
             return result.get("annual_tax", 0.0)
-        elif account_type.upper() == "AF":
-            return 0.0  # no tax while holding; liquidation tax applied to the reported values
-            estimated_gain = value * scenario_return
-            result = tax_calc.calculate_tax(
-                account_type=account_type,
-                tax_year=tax_year,
-                realized_gains=max(0, estimated_gain),
-                dividends=0.0,
-                fund_holdings=0.0,
-            )
-            return result.get("total_tax", 0.0)
-        return 0.0
+        return 0.0  # AF: no tax while holding; tax on sale is applied to the reported values
 
     def annual_rebalancing_cost(value: float) -> float:
         if value <= 0:
@@ -317,9 +310,9 @@ def _run_deterministic_projection(
         v_base_prev = base[year - 1]
         v_pess_prev = pessimistic[year - 1]
 
-        tax_opt = annual_tax_for_value(v_opt_prev, r_optimistic)
-        tax_base = annual_tax_for_value(v_base_prev, r_base)
-        tax_pess = annual_tax_for_value(v_pess_prev, r_pessimistic)
+        tax_opt = annual_tax_for_value(v_opt_prev, year)
+        tax_base = annual_tax_for_value(v_base_prev, year)
+        tax_pess = annual_tax_for_value(v_pess_prev, year)
 
         cost_opt = annual_rebalancing_cost(v_opt_prev)
         cost_base = annual_rebalancing_cost(v_base_prev)

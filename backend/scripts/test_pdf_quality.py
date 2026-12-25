@@ -21,7 +21,7 @@ def main():
         "portfolioName": "Quality Test Portfolio",
         "portfolioValue": 500000.0,
         "accountType": "ISK",
-        "taxYear": 2024,
+        "taxYear": 2026,
         "courtageClass": "small",
         "metrics": {
             "expectedReturn": 0.0892,

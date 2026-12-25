@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { formatSEK } from "@/lib/format";
+import { CAPITAL_TAX_RATE, TAX_YEARS, defaultTaxYear, iskKfTax, ratesForYear } from "@/lib/swedishTax";
+import { FundTaxNote, TaxSource } from "./TaxSource";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -15,28 +17,21 @@ const DEFAULT_CAPITAL = 400000;
 const DEFAULT_RETURNS_PCT = [1, 3, 5, 7, 10];
 const MAX_RETURN_ROWS = 5;
 
-function iskTaxForYear(capital: number, taxYear: 2025 | 2026): number {
-  const taxFree = taxYear === 2025 ? 150000 : 300000;
-  const schablon = taxYear === 2025 ? 0.0296 : 0.0355;
-  const taxable = Math.max(0, capital - taxFree);
-  return Math.round(taxable * schablon * 0.3);
-}
-
 type BestAccount = "ISK" | "KF" | "AF";
 
 function buildIskAfTableRows(
   capital: number,
-  taxYear: 2025 | 2026,
+  taxYear: number,
   returnPcts: number[],
 ) {
-  const iskTax = iskTaxForYear(capital, taxYear);
+  const iskTax = Math.round(iskKfTax(capital, taxYear));
   const kfTax = iskTax; // KF uses same calculation as ISK
   const sorted = [...returnPcts]
     .filter((p) => p > 0 && p <= 100)
     .sort((a, b) => a - b);
   return sorted.map((pct) => {
     const gain = (capital * pct) / 100;
-    const afTax = Math.round(gain * 0.3);
+    const afTax = Math.round(gain * CAPITAL_TAX_RATE);
     const bestTax = Math.min(iskTax, kfTax, afTax);
     const worstTax = Math.max(iskTax, kfTax, afTax);
     const savings = worstTax - bestTax;
@@ -49,20 +44,20 @@ export interface TaxEducationPanelProps {
   /** Pre-fill capital in the ISK vs AF table (e.g. user's portfolio capital). */
   initialCapital?: number;
   /** Pre-fill tax year in the ISK vs AF table. */
-  initialTaxYear?: 2025 | 2026;
+  initialTaxYear?: number;
   /** When true, render without outer Card (for embedding inside another card). */
   embedded?: boolean;
 }
 
 export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
   initialCapital,
-  initialTaxYear = 2026,
+  initialTaxYear = defaultTaxYear(),
   embedded = false,
 }) => {
   const [tableCapital, setTableCapital] = useState<number>(
     initialCapital ?? DEFAULT_CAPITAL,
   );
-  const [tableTaxYear, setTableTaxYear] = useState<2025 | 2026>(initialTaxYear);
+  const [tableTaxYear, setTableTaxYear] = useState(initialTaxYear);
   const [returnPcts, setReturnPcts] = useState<number[]>(DEFAULT_RETURNS_PCT);
   const [customReturnInput, setCustomReturnInput] = useState<string>("");
 
@@ -99,8 +94,9 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
     setReturnPcts((prev) => prev.filter((p) => p !== pct));
   };
 
-  const schablonPctDisplay = tableTaxYear === 2025 ? "2.96" : "3.55";
-  const taxFreeDisplay = tableTaxYear === 2025 ? "150,000" : "300,000";
+  const rates = ratesForYear(tableTaxYear);
+  const schablonPctDisplay = (rates.standard_rate * 100).toFixed(2);
+  const taxFreeDisplay = formatSEK(rates.tax_free_level);
 
   const inner = (
     <Tabs defaultValue="isk-kf" className="w-full">
@@ -152,7 +148,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
             <li>
               <strong>Skattefritt grundavdrag</strong> (tax-free threshold) --
               Capital below this level is exempt from ISK/KF tax. {tableTaxYear}
-              : {taxFreeDisplay} SEK.
+              : {taxFreeDisplay}.
             </li>
           </ul>
         </div>
@@ -175,7 +171,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                 <li>No transaction tracking needed</li>
                 <li>Great when returns exceed the schablonrantan</li>
                 <li>
-                  Tax-free level: {taxFreeDisplay} SEK ({tableTaxYear})
+                  Tax-free level: {taxFreeDisplay} ({tableTaxYear})
                 </li>
               </ul>
             </div>
@@ -209,7 +205,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
         <p className="text-[11px] text-muted-foreground bg-muted/50 rounded px-2.5 py-1.5 border border-border">
           ISK/KF is generally better when your expected return exceeds the
           schablonrantan (~{schablonPctDisplay}%). Below the tax-free threshold
-          ({taxFreeDisplay} SEK in {tableTaxYear}), ISK/KF tax is zero.
+          ({taxFreeDisplay} in {tableTaxYear}), ISK/KF tax is zero.
         </p>
       </TabsContent>
 
@@ -241,6 +237,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
               <ul className="list-disc ml-4 space-y-0.5 text-muted-foreground">
                 <li>Must track every transaction</li>
                 <li>30% on dividends (withheld automatically)</li>
+                <li>Funds: 0.12% of the value every year (0.4% x 30%)</li>
                 <li>More admin for tax filing</li>
                 <li>Rebalancing triggers taxable events</li>
               </ul>
@@ -253,9 +250,8 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
             Note for this wizard
           </p>
           <p className="text-muted-foreground">
-            Our projections assume quarterly rebalancing, which generates
-            taxable events each quarter in AF accounts. Tax is estimated from
-            expected annual returns.
+            The five year projection shows AF values as if everything is sold at
+            that date, with 30% tax on the gain. <FundTaxNote />
           </p>
         </div>
 
@@ -268,11 +264,11 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
 
       {/* ── Compare Tab ── */}
       <TabsContent value="compare" className="mt-3 space-y-2">
-        <p className="text-[11px] text-muted-foreground">
+        <div className="text-[11px] text-muted-foreground">
           ISK/KF: fixed annual tax (schablonbeskattning); AF: 30% of gains.
           Adjust capital, tax year or returns below. Max {MAX_RETURN_ROWS}{" "}
-          return rows.
-        </p>
+          return rows. <TaxSource taxYear={tableTaxYear} />
+        </div>
 
         {/* Inputs */}
         <div className="grid grid-cols-2 gap-2">
@@ -301,11 +297,14 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
               className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs"
               value={tableTaxYear}
               onChange={(e) =>
-                setTableTaxYear(parseInt(e.target.value, 10) as 2025 | 2026)
+                setTableTaxYear(parseInt(e.target.value, 10))
               }
             >
-              <option value={2025}>2025 (150k tax-free)</option>
-              <option value={2026}>2026 (300k tax-free)</option>
+              {TAX_YEARS.map((year) => (
+                <option key={year} value={year}>
+                  {year} ({ratesForYear(year).tax_free_level / 1000}k tax-free)
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -401,7 +400,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                     className={i % 2 === 0 ? "bg-card" : "bg-muted/30"}
                   >
                     <td className="p-1.5">
-                      {row.pct === 7 ? "7% (Avg)" : `${row.pct}%`}
+                      {row.pct}%
                     </td>
                     <td className="p-1.5 text-right">
                       {formatSEK(row.gain)}
@@ -441,16 +440,15 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
         {/* Collapsible math explanation with Swedish terms */}
         {rows.length > 0 &&
           (() => {
-            const taxFreeLevel = tableTaxYear === 2025 ? 150000 : 300000;
-            const schablonPct = tableTaxYear === 2025 ? 2.96 : 3.55;
+            const taxFreeLevel = rates.tax_free_level;
             const taxableCapital = Math.max(0, tableCapital - taxFreeLevel);
             const imputedIncome = Math.round(
-              taxableCapital * (schablonPct / 100),
+              taxableCapital * rates.standard_rate,
             );
-            const iskTax = iskTaxForYear(tableCapital, tableTaxYear);
+            const iskTax = Math.round(iskKfTax(tableCapital, tableTaxYear));
             const maxReturnPct = Math.max(...returnPcts);
             const gainAtMax = (tableCapital * maxReturnPct) / 100;
-            const afTaxAtMax = Math.round(gainAtMax * 0.3);
+            const afTaxAtMax = Math.round(gainAtMax * CAPITAL_TAX_RATE);
             return (
               <Collapsible className="group mt-1 rounded-md border border-border">
                 <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-2 text-left text-[11px] font-medium hover:bg-muted/50">
@@ -467,7 +465,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                       Capital = {formatSEK(tableCapital)}, Tax
                       year {tableTaxYear} (skattefritt grundavdrag:{" "}
                       {formatSEK(taxFreeLevel)}),
-                      schablonrantan: {schablonPct}%.
+                      schablonrantan: {schablonPctDisplay}%.
                     </p>
                     <p>
                       <strong>ISK / KF:</strong> Taxable ={" "}
@@ -475,7 +473,7 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
                       {taxFreeLevel.toLocaleString("sv-SE")} ={" "}
                       {formatSEK(taxableCapital)}.
                       Schablonintakt (imputed income) ={" "}
-                      {taxableCapital.toLocaleString("sv-SE")} x {schablonPct}%
+                      {taxableCapital.toLocaleString("sv-SE")} x {schablonPctDisplay}%
                       = {formatSEK(imputedIncome)}. Tax ={" "}
                       {imputedIncome.toLocaleString("sv-SE")} x 30% ={" "}
                       <strong>{formatSEK(iskTax)}</strong>{" "}

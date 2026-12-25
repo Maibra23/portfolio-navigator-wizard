@@ -1,0 +1,25 @@
+{
+  "checked_on": "2026-12-25",
+  "capital_tax_rate": 0.30,
+  "fund_standard_income_rate": 0.004,
+  "isk_kf": {
+    "2025": {
+      "government_borrowing_rate": 0.0196,
+      "standard_rate": 0.0296,
+      "tax_free_level": 150000,
+      "source": "https://www.skatteverket.se/privat/skatter/vardepapper/investeringssparkontoisk.4.5fc8c94513259a4ba1d800037851.html"
+    },
+    "2026": {
+      "government_borrowing_rate": 0.0255,
+      "standard_rate": 0.0355,
+      "tax_free_level": 300000,
+      "source": "https://www.skatteverket.se/privat/skatter/beloppochprocent/2026.4.1522bf3f19aea8075ba21.html"
+    },
+    "2027": {
+      "government_borrowing_rate": 0.0288,
+      "standard_rate": 0.0388,
+      "tax_free_level": 300000,
+      "source": "https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html"
+    }
+  }
+}

@@ -76,3 +76,11 @@ def test_the_fund_tax_is_part_of_the_return_after_tax(portfolio_api):
 def test_the_answer_says_that_fund_tax_was_left_out(portfolio_api):
     assert "0.4 percent" in af_answer(portfolio_api)["details"]["fund_tax_note"]
     assert af_answer(portfolio_api, fundHoldings=100_000)["details"]["fund_tax_note"] is None
+
+
+def test_the_share_of_the_capital_paid_in_tax_is_real_or_missing(portfolio_api):
+    body = {"accountType": "AF", "taxYear": 2026, "realizedGains": 10_000}
+
+    assert portfolio_api.post(f"{API}", json=body).json()["effectiveTaxRate"] is None
+    with_value = portfolio_api.post(f"{API}", json={**body, "portfolioValue": 100_000}).json()
+    assert with_value["effectiveTaxRate"] == pytest.approx(3.0)

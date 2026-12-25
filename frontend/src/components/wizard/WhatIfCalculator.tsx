@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { formatSEK } from "@/lib/format";
-import { toast } from "sonner";
+import { formatPct, formatSEK } from "@/lib/format";
+import { isFigure } from "@/lib/portfolioMetrics";
+import { TAX_YEARS, fetchTaxComparison, ratesForYear, type TaxResult } from "@/lib/swedishTax";
+import { FundTaxNote } from "./TaxSource";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Calculator, Info, RefreshCw } from "lucide-react";
@@ -14,26 +16,19 @@ import { Button } from "@/components/ui/button";
 
 interface WhatIfCalculatorProps {
   initialCapital: number;
-  initialTaxYear: 2025 | 2026;
-  expectedReturn: number;
-}
-
-interface TaxResult {
-  accountType: string;
-  annualTax: number;
-  effectiveRate: number;
+  initialTaxYear: number;
+  compoundReturn: number;
 }
 
 export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
   initialCapital,
   initialTaxYear,
-  expectedReturn,
+  compoundReturn,
 }) => {
   const [simulatedCapital, setSimulatedCapital] = useState(initialCapital);
-  const [simulatedTaxYear, setSimulatedTaxYear] = useState<2025 | 2026>(
-    initialTaxYear,
-  );
+  const [simulatedTaxYear, setSimulatedTaxYear] = useState(initialTaxYear);
   const [taxResults, setTaxResults] = useState<TaxResult[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const debouncedCapital = useDebounce(simulatedCapital, 300);
@@ -41,67 +36,19 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
 
   // Calculate taxes for all three account types (debounced to reduce API calls)
   useEffect(() => {
-    const calculateTaxes = async () => {
-      if (debouncedCapital <= 0) {
-        setTaxResults([]);
-        return;
-      }
-
-      setLoading(true);
-
-      try {
-        const accountTypes = ["ISK", "KF", "AF"];
-        const promises = accountTypes.map(async (accountType) => {
-          const requestBody: any = {
-            accountType,
-            taxYear: debouncedTaxYear,
-          };
-
-          if (accountType === "ISK" || accountType === "KF") {
-            requestBody.portfolioValue = debouncedCapital;
-          } else {
-            const estimatedGains = debouncedCapital * expectedReturn;
-            requestBody.realizedGains = estimatedGains;
-            requestBody.dividends = 0;
-            requestBody.fundHoldings = 0;
-          }
-
-          const response = await fetch("/api/v1/portfolio/tax/calculate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(requestBody),
-          });
-
-          if (!response.ok) {
-            throw new Error(`Failed to calculate tax for ${accountType}`);
-          }
-
-          const result = await response.json();
-          const annualTax = result.annualTax;
-          const effectiveRate =
-            accountType === "AF" && debouncedCapital > 0
-              ? (annualTax / debouncedCapital) * 100
-              : (result.effectiveTaxRate ?? 0);
-          return {
-            accountType,
-            annualTax,
-            effectiveRate,
-          };
-        });
-
-        const results = await Promise.all(promises);
-        setTaxResults(results);
-      } catch (err) {
-        console.error("Tax calculation error:", err);
-        toast.error("Could not calculate tax comparison. Please try again.");
-        setTaxResults([]);
-      } finally {
-        setLoading(false);
-      }
+    setTaxResults([]);
+    setError(null);
+    if (debouncedCapital <= 0) return;
+    let current = true;
+    setLoading(true);
+    fetchTaxComparison(debouncedCapital, debouncedTaxYear, compoundReturn)
+      .then((results) => current && setTaxResults(results))
+      .catch((e) => current && setError(e.message))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
     };
-
-    calculateTaxes();
-  }, [debouncedCapital, debouncedTaxYear, expectedReturn]);
+  }, [debouncedCapital, debouncedTaxYear, compoundReturn]);
 
   const handleReset = () => {
     setSimulatedCapital(initialCapital);
@@ -166,23 +113,18 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium">Tax Year</label>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                variant={simulatedTaxYear === 2025 ? "default" : "outline"}
-                size="sm"
-                onClick={() => setSimulatedTaxYear(2025)}
-                className="h-8 text-xs"
-              >
-                2025 (150k free)
-              </Button>
-              <Button
-                variant={simulatedTaxYear === 2026 ? "default" : "outline"}
-                size="sm"
-                onClick={() => setSimulatedTaxYear(2026)}
-                className="h-8 text-xs"
-              >
-                2026 (300k free)
-              </Button>
+            <div className="grid grid-cols-3 gap-1.5">
+              {TAX_YEARS.map((year) => (
+                <Button
+                  key={year}
+                  variant={simulatedTaxYear === year ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setSimulatedTaxYear(year)}
+                  className="h-8 px-1 text-xs"
+                >
+                  {year} ({ratesForYear(year).tax_free_level / 1000}k free)
+                </Button>
+              ))}
             </div>
           </div>
         </div>
@@ -192,6 +134,8 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
           <div className="text-center py-4 text-sm text-muted-foreground">
             Calculating...
           </div>
+        ) : error ? (
+          <p className="text-sm text-destructive">{error}</p>
         ) : taxResults.length > 0 ? (
           <div className="space-y-3">
             <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
@@ -216,7 +160,9 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
                       {formatSEK(result.annualTax)}
                     </p>
                     <p className="text-[10px] text-muted-foreground">
-                      {result.effectiveRate.toFixed(2)}% eff.
+                      {isFigure(result.effectiveTaxRate)
+                        ? `${formatPct(result.effectiveTaxRate / 100, { decimals: 2 })} eff.`
+                        : "\u2014"}
                     </p>
                   </div>
                 );
@@ -228,13 +174,15 @@ export const WhatIfCalculator: React.FC<WhatIfCalculatorProps> = ({
                 <strong>
                   {formatSEK(lowestTaxAccount.annualTax)}/year
                 </strong>
-                {lowestTaxAccount.annualTax === 0 && " (below tax-free level)."}
+                {lowestTaxAccount.annualTax === 0 &&
+                  (lowestTaxAccount.accountType === "AF"
+                    ? " (a loss gives no tax)."
+                    : " (below tax-free level).")}
               </p>
             )}
             <p className="text-[10px] text-muted-foreground">
-              5-year total: ISK {(taxResults[0]?.annualTax ?? 0) * 5} · KF{" "}
-              {(taxResults[1]?.annualTax ?? 0) * 5} · AF{" "}
-              {(taxResults[2]?.annualTax ?? 0) * 5} SEK
+              The AF example sells one year of return at{" "}
+              {formatPct(compoundReturn)}. <FundTaxNote />
             </p>
             {(simulatedCapital !== initialCapital ||
               simulatedTaxYear !== initialTaxYear) && (

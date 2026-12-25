@@ -26,6 +26,7 @@ from utils.strategy_portfolio_optimizer import StrategyPortfolioOptimizer
 from utils.portfolio_mvo_optimizer import PortfolioMVOptimizer
 from utils.logging_utils import get_job_logger
 from utils.swedish_tax_calculator import SwedishTaxCalculator
+from utils.swedish_tax_rates import rate_year, rates_for_year
 from utils.transaction_cost_calculator import AvanzaCourtageCalculator
 from utils.pdf_report_generator import PDFReportGenerator
 from utils.csv_export_generator import CSVExportGenerator
@@ -7838,7 +7839,7 @@ def get_shareable_link_generator():
 class TaxCalculationRequest(BaseModel):
     accountType: Literal["ISK", "KF", "AF"]
     taxYear: int
-    portfolioValue: Optional[float] = None  # For ISK/KF (capital_underlag)
+    portfolioValue: Optional[float] = None  # ISK/KF: the capital base. AF: optional, gives the effective rate
     realizedGains: Optional[float] = None  # For AF
     dividends: Optional[float] = None  # For AF
     fundHoldings: Optional[float] = None  # For AF
@@ -7851,7 +7852,7 @@ class TaxCalculationResponse(BaseModel):
     taxFreeLevel: Optional[float] = None
     taxableCapital: Optional[float] = None
     annualTax: float
-    effectiveTaxRate: float
+    effectiveTaxRate: Optional[float] = None  # Tax in percent of the capital, None when the capital is unknown
     afterTaxReturn: Optional[float] = None
     details: Dict[str, Any]
 
@@ -7863,7 +7864,7 @@ async def calculate_tax(request: TaxCalculationRequest):
     Request:
     {
         "accountType": "ISK" | "KF" | "AF",
-        "taxYear": 2025 | 2026,
+        "taxYear": int,
         "portfolioValue": float (ISK/KF only),
         "realizedGains": float (AF only),
         "dividends": float (AF only),
@@ -7935,7 +7936,9 @@ async def calculate_tax(request: TaxCalculationRequest):
                 accountType=result["account_type"],
                 taxYear=result["tax_year"],
                 annualTax=result["total_tax"],
-                effectiveTaxRate=0.0,  # AF doesn't have a simple effective rate
+                effectiveTaxRate=(
+                    round(result["total_tax"] / request.portfolioValue * 100, 3) if request.portfolioValue else None
+                ),
                 afterTaxReturn=round(after_tax_return, 4) if after_tax_return is not None else None,
                 details=result
             )
@@ -8044,7 +8047,7 @@ class FiveYearProjectionRequest(BaseModel):
     weights: Dict[str, float]  # ticker -> weight (fraction, sum 1)
     capital: float
     accountType: Literal["ISK", "KF", "AF"]
-    taxYear: Literal[2025, 2026]
+    taxYear: int  # the first year; must have rates confirmed by Skatteverket
     courtageClass: Literal["start", "mini", "small", "medium", "fastPris"]
     expectedReturn: float  # decimal, e.g. 0.08
     risk: float  # decimal, e.g. 0.15
@@ -8072,6 +8075,7 @@ class FiveYearProjectionResponse(BaseModel):
     setup_cost: Optional[float] = None
     af_value_basis: Optional[str] = None
     parameters: Optional[Dict[str, Any]] = None
+    tax_assumption: str  # which years use rates that are not confirmed yet
 
 
 @export_router.post("/projection/five-year", response_model=FiveYearProjectionResponse)
@@ -8114,6 +8118,7 @@ async def projection_five_year(request: FiveYearProjectionRequest):
             setup_cost=result.get("setup_cost"),
             af_value_basis=result.get("af_value_basis"),
             parameters=result.get("parameters"),
+            tax_assumption=result["tax_assumption"],
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -8146,7 +8151,7 @@ class TaxAdjustedMetricsRequest(BaseModel):
     taxYear: int
     courtageClass: Literal["start", "mini", "small", "medium", "fastPris"]
     portfolioValue: float
-    expectedReturn: Optional[float] = None  # Annual expected return percentage
+    expectedReturn: float  # Average yearly return in percent
 
 class TaxAdjustedMetricsResponse(BaseModel):
     grossExpectedReturn: float
@@ -8165,10 +8170,10 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
     {
         "portfolio": [{"ticker": "AAPL", "allocation": 0.4}],
         "accountType": "ISK" | "KF" | "AF",
-        "taxYear": 2025 | 2026,
+        "taxYear": int,
         "courtageClass": "medium",
         "portfolioValue": float,
-        "expectedReturn": float (optional, annual percentage)
+        "expectedReturn": float (average yearly return in percent)
     }
     
     Response:
@@ -8188,15 +8193,8 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
     """
     try:
         portfolio_value = request.portfolioValue
-        expected_return = request.expectedReturn or 0.0  # Default to 0 if not provided
+        expected_return = request.expectedReturn
 
-        def _normalize_supported_tax_year(year: int) -> int:
-            """
-            SwedishTaxCalculator only supports 2025 and 2026 in this codebase.
-            For multi-year projections, cap to the nearest supported year.
-            """
-            return 2025 if year <= 2025 else 2026
-        
         # Calculate tax
         if request.accountType in ["ISK", "KF"]:
             tax_result = tax_calculator.calculate_tax(
@@ -8207,7 +8205,7 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
             annual_tax = tax_result["annual_tax"]
         else:  # AF
             # For AF, we need realized gains - estimate based on expected return
-            estimated_gains = portfolio_value * (expected_return / 100) if expected_return else 0.0
+            estimated_gains = portfolio_value * (expected_return / 100)
             tax_result = tax_calculator.calculate_tax(
                 account_type=request.accountType,
                 tax_year=request.taxYear,
@@ -8239,7 +8237,7 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
         )
         
         # Calculate returns
-        gross_return_amount = portfolio_value * (expected_return / 100) if expected_return else 0.0
+        gross_return_amount = portfolio_value * (expected_return / 100)
         after_tax_return_amount = gross_return_amount - annual_tax
         after_tax_return_pct = (after_tax_return_amount / portfolio_value * 100) if portfolio_value > 0 else 0.0
         
@@ -8252,11 +8250,11 @@ async def calculate_tax_adjusted_metrics(request: TaxAdjustedMetricsRequest):
         
         for year in range(1, 6):
             # Calculate growth
-            year_return = current_value * (expected_return / 100) if expected_return else 0.0
+            year_return = current_value * (expected_return / 100)
             year_value = current_value + year_return
             
             # Calculate tax for this year
-            projection_tax_year = _normalize_supported_tax_year(request.taxYear + year - 1)
+            projection_tax_year = rate_year(request.taxYear + year - 1)
             if request.accountType in ["ISK", "KF"]:
                 year_tax_result = tax_calculator.calculate_tax(
                     account_type=request.accountType,
@@ -8644,6 +8642,11 @@ def _report_stress(body: PDFExportRequest, positions: List[Dict[str, Any]]) -> O
 
 
 def _build_export_model(body: PDFExportRequest) -> Dict[str, Any]:
+    tax_year = body.taxYear or datetime.now().year
+    try:
+        rates_for_year(tax_year)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     positions = _enrich_report_holdings(_report_positions(body))
     stress = _report_stress(body, positions)
     data = {
@@ -8651,7 +8654,7 @@ def _build_export_model(body: PDFExportRequest) -> Dict[str, Any]:
         "portfolioName": body.portfolioName,
         "portfolioValue": body.portfolioValue or 0.0,
         "accountType": body.accountType,
-        "taxYear": body.taxYear or datetime.now().year,
+        "taxYear": tax_year,
         "courtageClass": body.courtageClass or (body.costData or {}).get("courtageClass"),
         "costData": body.costData or {},
         "metrics": body.metrics or {},
@@ -8685,6 +8688,8 @@ async def export_pdf(request: Request, body: PDFExportRequest):
             media_type="application/pdf",
             headers={"Content-Disposition": f"attachment; filename=portfolio_report_{_export_filename_stem(model)}.pdf"},
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error generating PDF: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to generate PDF"))
@@ -8707,6 +8712,8 @@ async def export_csv(request: Request, body: CSVExportRequest):
             for f in files:
                 zf.writestr(f["filename"], base64.b64decode(f["content"]))
         return CSVExportResponse(files=files, zipFile=base64.b64encode(zip_buffer.getvalue()).decode("utf-8"))
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error generating CSV exports: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to generate CSV exports"))

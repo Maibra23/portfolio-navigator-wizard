@@ -15,7 +15,7 @@ def test_swedish_tax_calculator_unit():
     from utils.swedish_tax_calculator import SwedishTaxCalculator
     calc = SwedishTaxCalculator()
     # ISK 2026: 400k, tax-free 300k -> taxable 100k, schablon 3.55%, tax 30%
-    result = calc.calculate_isk_tax_2026(400000.0)
+    result = calc.calculate_isk_tax(400000.0, 2026)
     assert result["annual_tax"] == round(100000 * 0.0355 * 0.30, 2)
     assert result["tax_free_level"] == 300000.0
     assert result["taxable_capital"] == 100000.0
@@ -28,7 +28,7 @@ def test_isk_2025_unit():
     """Unit test: ISK 2025 400k -> taxable 250k, schablon 2.96%."""
     from utils.swedish_tax_calculator import SwedishTaxCalculator
     calc = SwedishTaxCalculator()
-    result = calc.calculate_isk_tax_2025(400000.0)
+    result = calc.calculate_isk_tax(400000.0, 2025)
     assert result["tax_free_level"] == 150000.0
     assert result["taxable_capital"] == 250000.0
     assert result["annual_tax"] == round(250000 * 0.0296 * 0.30, 2)

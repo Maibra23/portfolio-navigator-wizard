@@ -12,6 +12,7 @@
  * Y-axis: Portfolio value in SEK with confidence bands
  */
 import { formatSEK } from "@/lib/format";
+import { readApiError } from "@/lib/portfolioMetrics";
 import React, { useEffect, useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -54,7 +55,7 @@ interface FiveYearProjectionChartProps {
   weights: Record<string, number>;
   capital: number;
   accountType: string | null;
-  taxYear: 2025 | 2026;
+  taxYear: number;
   courtageClass: string | null;
   expectedReturn: number;
   risk: number;
@@ -110,6 +111,8 @@ interface ProjectionResponse {
   probability_loss_20pct?: number;
   mode: string;
   shock_scenario?: string | null;
+  /** Which years use tax rates that are not confirmed yet */
+  tax_assumption?: string;
   statistics?: {
     mean_final: number;
     median_final: number;
@@ -140,6 +143,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   const [projectionMode, setProjectionMode] = useState<string>("monte_carlo");
   const [probabilityLoss, setProbabilityLoss] = useState<number | null>(null);
   const [probabilityLoss20, setProbabilityLoss20] = useState<number | null>(null);
+  const [taxAssumption, setTaxAssumption] = useState<string | null>(null);
   const [statistics, setStatistics] = useState<ProjectionResponse["statistics"] | null>(null);
 
   // Shock scenario state
@@ -200,8 +204,8 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
     })
-      .then((res) => {
-        if (!res.ok) throw new Error(res.statusText);
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await readApiError(res, "The projection could not be calculated."));
         return res.json();
       })
       .then((json: ProjectionResponse) => {
@@ -214,6 +218,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
         setProbabilityLoss(json.probability_loss ?? null);
         setProbabilityLoss20(json.probability_loss_20pct ?? null);
         setStatistics(json.statistics ?? null);
+        setTaxAssumption(json.tax_assumption ?? null);
 
         // Check if we have confidence bands (Monte Carlo mode)
         if (json.confidence_bands && json.monthly_points) {
@@ -467,13 +472,6 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                 {activeShock.severity}
               </AlertDescription>
             </Alert>
-          )}
-
-          {accountType === "AF" && (
-            <p className="text-xs text-muted-foreground rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
-              We assume gains are realized each year (e.g. rebalancing); actual AF tax
-              depends on when you sell.
-            </p>
           )}
 
           {/* Summary Cards: neutral surfaces; only the change carries direction (sign + color) */}
@@ -749,12 +747,13 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
             <ul className="list-disc ml-5 space-y-0.5">
               <li>
                 {accountType === "AF"
-                  ? "AF: values shown as if sold at that date (30% tax on the gain)"
-                  : `Annual ${accountType} standard tax based on ${taxYear} rates`}
+                  ? "AF: values shown as if sold at that date (30% tax on the gain). Tax on dividends and funds is not included."
+                  : `Annual ${accountType} standard tax with the rates of each year from ${taxYear}`}
               </li>
               <li>One-time setup: courtage ({courtageClass} class) and 0.25% currency-exchange fee on foreign holdings</li>
               <li>Quarterly rebalancing costs</li>
             </ul>
+            {taxAssumption && <p>{taxAssumption}</p>}
           </div>
           <DataSourceAttribution />
         </CardContent>

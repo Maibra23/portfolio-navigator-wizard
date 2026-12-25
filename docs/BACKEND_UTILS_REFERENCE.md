@@ -786,16 +786,15 @@ DEFAULT_EXPIRY_DAYS = 7
 
 | Method | Description |
 |----------|-------------|
-| `calculate_isk_tax_2025()` | ISK tax for 2025 |
-| `calculate_isk_tax_2026()` | ISK tax for 2026 |
+| `calculate_isk_tax(capital, year)` | ISK and KF tax of one year |
+| `calculate_af_tax()` | Gains, dividends and funds in an AF |
 | `calculate_tax()` | Unified tax calculation |
-| `calculate_tax_free_breakdown()` | Tax-free thresholds |
 
 **Inputs:**
 - Account type: 'ISK', 'KF', 'AF'
-- Tax year: 2025 or 2026
+- Tax year: a year with rates confirmed by Skatteverket, otherwise a `ValueError` that names the available years
 - Capital underlag (ISK/KF)
-- Realized gains, dividends (AF)
+- Realized gains (negative for a loss), dividends, value of funds on 1 January (AF)
 
 **Outputs:**
 - Tax breakdown:
@@ -805,21 +804,24 @@ DEFAULT_EXPIRY_DAYS = 7
   - `taxable_amount`
 
 **Configuration:**
-```python
-# 2025
-ISK_TAX_FREE_2025 = 150_000
-ISK_SCHABLONRANTA_2025 = 0.0326
+All rates are in `backend/config/swedish_tax_rates.json`, read by `utils/swedish_tax_rates.py`. The file
+`frontend/src/data/swedishTaxRates.json` is a copy, and a test fails when the two differ.
 
-# 2026
-ISK_TAX_FREE_2026 = 150_000
-ISK_SCHABLONRANTA_2026 = 0.0308
+| Year | Government borrowing rate | Standard rate (schablonränta) | Tax free level | Tax on capital above the level |
+|------|------|------|------|------|
+| 2025 | 1.96 % | 2.96 % | 150 000 SEK | 0.888 % |
+| 2026 | 2.55 % | 3.55 % | 300 000 SEK | 1.065 % |
+| 2027 | 2.88 % | 3.88 % | 300 000 SEK | 1.164 % |
 
-# AF rates
-CAPITAL_GAINS_RATE = 0.30
-DIVIDEND_RATE = 0.30
+Source: Skatteverket, checked 2026-12-25. The address for each year is in the file.
 
-PARAMETERS_AS_OF = "2025-01"
-```
+AF: 30 % on gains and dividends. Funds: 0.4 % of the value on 1 January is taxed at 30 %, with no lower
+limit, so 100 000 SEK gives 120 SEK. The app treats every holding as a share and says that fund tax is
+not included.
+
+**To add a year:** wait until Skatteverket has published the amounts, add the year with its source, change
+`checked_on` and copy the file to the frontend. The five year projection uses the rates of each year and the
+latest confirmed rates after that, and says so in the field `tax_assumption`.
 
 **Dependencies:** None
 
@@ -881,7 +883,7 @@ PARAMETERS_AS_OF = "2025-01"
 - `expected_return`: Annual return
 - `risk`: Volatility
 - `account_type`: ISK, KF, AF
-- `tax_year`: 2025 or 2026
+- `tax_year`: the first year of the projection
 - `courtage_class`: Avanza class
 - `rebalancing_frequency`: annual, quarterly, etc.
 
@@ -1173,7 +1175,7 @@ SMTP_PASSWORD=app_password
 | Risk-free rate | 3.8% | portfolio_mvo_optimizer |
 | Portfolio TTL | 7 days | redis_portfolio_manager |
 | Portfolios per profile | 12 | enhanced_portfolio_generator |
-| ISK tax-free (2026) | 150,000 SEK | swedish_tax_calculator |
+| ISK and KF tax rates | per year, with source | config/swedish_tax_rates.json |
 | Cache TTL (prices) | 1 day | redis_config |
 
 ---

@@ -13,7 +13,7 @@ interface TaxFreeVisualizationProps {
   capital: number;
   taxFreeLevel: number;
   accountType: string;
-  taxYear: 2025 | 2026;
+  taxYear: number;
 }
 
 export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
@@ -58,8 +58,9 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
               </p>
               <p className="text-xs mb-1">
                 ISK/KF: first portion of capital is exempt; only the amount
-                above the level is subject to schablonbeskattning. 2025: 150,000
-                SEK; 2026: 300 000 SEK.
+                above the level is subject to schablonbeskattning. The level for{" "}
+                {taxYear} is {formatSEK(taxFreeLevel)}, shared by all your ISK and
+                KF accounts.
               </p>
             </TooltipContent>
           </Tooltip>
@@ -167,36 +168,14 @@ export const TaxFreeVisualization: React.FC<TaxFreeVisualizationProps> = ({
               <Shield className="h-4 w-4 text-gain mt-0.5" />
               <div>
                 <p className="text-xs font-semibold text-foreground mb-1">
-                  Your entire portfolio is tax-free!
+                  Your entire portfolio is below the tax-free level
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Since your capital ({formatSEK(capital)}) is
                   below the {taxYear} tax-free level (
-                  {formatSEK(taxFreeLevel)}), you won't pay any
-                  tax on this {accountType} account. This is a great opportunity
-                  for tax-free growth!
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {!isTaxFree && taxYear === 2025 && capital <= 300000 && (
-          <div className="bg-primary/10 border border-primary/30 rounded-lg p-3">
-            <div className="flex items-start gap-2">
-              <Info className="h-4 w-4 text-primary mt-0.5" />
-              <div>
-                <p className="text-xs font-semibold text-foreground mb-1">
-                  2026 Tax-Free Level Increase
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  In 2026, the tax-free level increases to 300 000 SEK. With
-                  your current capital of {formatSEK(capital)},
-                  switching to tax year 2026 could
-                  {capital <= 300000
-                    ? " eliminate"
-                    : " significantly reduce"}{" "}
-                  your tax burden!
+                  {formatSEK(taxFreeLevel)}), there is
+                  no yearly tax on this {accountType} account, as long as your
+                  other ISK and KF savings also fit below the level.
                 </p>
               </div>
             </div>

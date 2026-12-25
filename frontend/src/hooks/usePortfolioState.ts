@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { TAX_YEARS, defaultTaxYear } from '@/lib/swedishTax';
 
 export interface PortfolioAllocation {
   symbol: string;
@@ -10,7 +11,7 @@ export interface PortfolioAllocation {
 
 export interface TaxSettings {
   accountType: 'ISK' | 'KF' | 'AF' | null;
-  taxYear: 2025 | 2026;
+  taxYear: number;
   courtagClass: string | null;
 }
 
@@ -39,7 +40,7 @@ const defaultState: PortfolioState = {
   stressTestResults: null,
   taxSettings: {
     accountType: null,
-    taxYear: 2026,
+    taxYear: defaultTaxYear(),
     courtagClass: null
   },
   tabCompletion: {
@@ -62,9 +63,11 @@ function loadInitialState(): PortfolioState {
       const constructedPortfolio = Array.isArray(parsed.constructedPortfolio) && parsed.constructedPortfolio.length >= 3
         ? parsed.constructedPortfolio
         : defaultState.constructedPortfolio;
+      const taxSettings = { ...defaultState.taxSettings, ...parsed.taxSettings };
+      if (!TAX_YEARS.includes(taxSettings.taxYear)) taxSettings.taxYear = defaultState.taxSettings.taxYear;
       return {
         ...defaultState,
-        taxSettings: { ...defaultState.taxSettings, ...parsed.taxSettings },
+        taxSettings,
         tabCompletion: { ...defaultState.tabCompletion, ...parsed.tabCompletion },
         lastSaved: parsed.lastSaved ?? defaultState.lastSaved,
         constructedPortfolio,

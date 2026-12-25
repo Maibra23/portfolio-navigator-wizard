@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover
     run_five_year_projection = None
 
 from .swedish_tax_calculator import SwedishTaxCalculator
+from .swedish_tax_rates import CHECKED_ON, assumption_text, rate_year, rates_for_year
 from .transaction_cost_calculator import AvanzaCourtageCalculator
 
 RISK_FREE_RATE = 0.038  # same rate the optimizer uses for Sharpe ratios
@@ -210,7 +211,7 @@ GLOSSARY: List[Tuple[str, str]] = [
     ("Efficient frontier", "The set of portfolios with the highest expected return for each level of volatility, given the inputs."),
     ("ISK / KF", "Investeringssparkonto and kapitalförsäkring: no tax on gains; instead a yearly standard tax (schablonskatt) on the capital above the tax-free level."),
     ("AF", "Aktie- och fondkonto: 30% tax on realized gains and on dividends; unrealized gains are not taxed."),
-    ("Schablonränta", "The standard yield used to compute ISK/KF tax: government borrowing rate + 1 percentage point (3.55% for 2026)."),
+    ("Schablonränta", "The standard yield used to compute ISK/KF tax: government borrowing rate + 1 percentage point ({schablonranta} for {tax_year})."),
     ("Courtage", "The broker's commission per order, set by your courtage class."),
     ("Currency-exchange fee", "Fee charged when SEK is exchanged to buy or sell a security in another currency (0.25% per trade at Avanza)."),
     ("Resilience score", "0–100 summary of how the portfolio held up in the historical stress tests (drawdown and recovery)."),
@@ -221,7 +222,7 @@ GLOSSARY: List[Tuple[str, str]] = [
 # ── model ─────────────────────────────────────────────────────────────────────
 
 def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Normalize request data into the report model. Never raises for missing optional data."""
+    """Normalize request data into the report model. Raises ValueError for a tax year without confirmed rates."""
     gen = now_local()
     capital = _num(data.get("portfolioValue")) or 0.0
     account = (data.get("accountType") or "ISK").upper()
@@ -375,7 +376,10 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
         "quality": quality,
         "optimization": optimization,
         "disclaimer": DISCLAIMER,
-        "glossary": GLOSSARY,
+        "glossary": [
+            (term, text.replace("{schablonranta}", fmt_pct(tax["schablonranta"], 2)).replace("{tax_year}", str(tax_year)))
+            for term, text in GLOSSARY
+        ],
     }
     model["methodology"] = _methodology(model)
     model["__report_model__"] = True  # renderers accept a built model or raw request data
@@ -384,15 +388,10 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def _build_tax(capital: float, account: str, tax_year: int, exp_ret: Optional[float]) -> Dict[str, Any]:
     calc = SwedishTaxCalculator()
-    free_level = calc.ISK_2026_TAX_FREE_LEVEL if tax_year >= 2026 else calc.ISK_2025_TAX_FREE_LEVEL
-    schablon = calc.ISK_2026_SCHABLONRANTA if tax_year >= 2026 else calc.ISK_2025_SCHABLONRANTA
+    rates = rates_for_year(tax_year)
+    free_level = rates["tax_free_level"]
+    schablon = rates["standard_rate"]
     r = exp_ret if exp_ret is not None else 0.0
-
-    def isk_like_tax(kind: str, value: float) -> float:
-        try:
-            return float(calc.calculate_tax(account_type=kind, tax_year=tax_year, capital_underlag=value).get("annual_tax", 0.0))
-        except Exception:
-            return 0.0
 
     # Fair 5-year comparison on the expected-return path (no withdrawals): ISK/KF pay yearly standard tax,
     # AF pays 30% on the gain when sold at year 5 (dividends not modelled).
@@ -404,7 +403,7 @@ def _build_tax(capital: float, account: str, tax_year: int, exp_ret: Optional[fl
         for y in range(1, 6):
             value *= (1 + r)
             if kind in ("ISK", "KF"):
-                t = isk_like_tax(kind, value)
+                t = calc.calculate_tax(account_type=kind, tax_year=rate_year(tax_year + y - 1), capital_underlag=value)["annual_tax"]
                 value -= t
                 total += t
                 if y == 1:
@@ -429,7 +428,10 @@ def _build_tax(capital: float, account: str, tax_year: int, exp_ret: Optional[fl
         "tax_year": tax_year,
         "free_level": free_level,
         "schablonranta": schablon,
-        "effective_rate": schablon * calc.ISK_2026_TAX_RATE,
+        "effective_rate": schablon * calc.ISK_TAX_RATE,
+        "source": rates["source"],
+        "checked_on": CHECKED_ON,
+        "assumption": assumption_text(tax_year),
         "taxable_capital": taxable,
         "below_free_level": account in ("ISK", "KF") and capital <= free_level,
         "year1_tax": selected_row["year1_tax"],
@@ -487,7 +489,7 @@ def _build_projection(data, capital, holdings, exp_ret, vol, account, tax_year, 
         proj = None
         source = "computed"
         weights = {h["ticker"]: h["weight"] for h in holdings}
-        if run_five_year_projection and capital > 0 and weights and exp_ret is not None and vol is not None and 2025 <= tax_year <= 2026:
+        if run_five_year_projection and capital > 0 and weights and exp_ret is not None and vol is not None:
             try:
                 proj = run_five_year_projection(
                     initial_capital=capital, weights=weights, expected_return=exp_ret, risk=vol,
@@ -682,7 +684,10 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
                  f"({fmt_sek(tax['free_level'])}) × schablonränta {fmt_pct(tax['schablonranta'], 2)} × 30% "
                  f"= {fmt_pct(tax['effective_rate'], 3)} of that capital. The tax-free level is shared across all of a "
                  "person's ISK and KF accounts. AF: 30% on realized gains and dividends; the comparison assumes the "
-                 "holdings are sold after five years and does not model dividends."))
+                 "holdings are sold after five years and does not model dividends. "
+                 f"Fund tax is not included, because every holding is treated as a share. {tax['assumption']} "
+                 "In the yearly calculations the value at the end of the year stands in for the capital base. "
+                 f"Source of the rates: Skatteverket, checked {tax['checked_on']}."))
     items.append(("Costs", f"Courtage class {costs['class_label']} ({costs['class_rule']}). Foreign-currency trades "
                  f"carry a currency-exchange fee of {fmt_pct(costs['fx_fee_rate'], 2)}. Quarterly rebalancing is assumed "
                  f"to trade {fmt_pct(costs['turnover'], 0)} of each position."))

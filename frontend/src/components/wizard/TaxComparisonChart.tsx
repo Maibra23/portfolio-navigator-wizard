@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from "react";
-import { formatSEK } from "@/lib/format";
-import { toast } from "sonner";
-import { useDebounce } from "@/hooks/useDebounce";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import React from "react";
+import { formatPct, formatSEK } from "@/lib/format";
+import { isFigure } from "@/lib/portfolioMetrics";
+import type { TaxResult } from "@/lib/swedishTax";
 import {
   BarChart,
   Bar,
@@ -15,171 +14,32 @@ import {
   Cell,
   LabelList,
 } from "recharts";
-import { Loader2, Receipt, Info } from "lucide-react";
-import {
-  Tooltip as UITooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useTheme } from "@/hooks/useTheme";
-import { getChartTheme, getVisualizationPalette } from "@/utils/chartThemes";
+import { getChartTheme } from "@/utils/chartThemes";
 import { getRechartsTooltipProps } from "@/utils/rechartsTooltipConfig";
-import { LandscapeHint } from "@/components/ui/landscape-hint";
+import { FundTaxNote } from "./TaxSource";
 
 interface TaxComparisonChartProps {
   capital: number;
-  taxYear: 2025 | 2026;
-  expectedReturn: number;
+  taxYear: number;
+  /** Compound yearly return. The AF example sells one year of it. */
+  compoundReturn: number;
   selectedAccountType?: string;
-  /** When provided, chart uses this instead of fetching (avoids duplicate API calls). */
-  comparisonData?:
-    | {
-        accountType: string;
-        annualTax: number;
-        effectiveRate: number;
-        displayName?: string;
-      }[]
-    | null;
-  /** When true, render only inner content (no Card wrapper). */
-  noCard?: boolean;
+  data: TaxResult[];
 }
 
-interface TaxComparisonData {
-  accountType: string;
-  annualTax: number;
-  effectiveRate: number;
-  displayName: string;
-}
+const effectiveRate = (item: TaxResult) =>
+  `${isFigure(item.effectiveTaxRate) ? formatPct(item.effectiveTaxRate / 100, { decimals: 2 }) : "\u2014"} eff.`;
 
 export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
   capital,
   taxYear,
-  expectedReturn,
+  compoundReturn,
   selectedAccountType,
-  comparisonData: comparisonDataProp,
-  noCard = false,
+  data,
 }) => {
   const { theme } = useTheme();
   const chartTheme = getChartTheme(theme);
-  const palette = getVisualizationPalette(theme);
-  const [data, setData] = useState<TaxComparisonData[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const debouncedCapital = useDebounce(capital, 300);
-  const debouncedTaxYear = useDebounce(taxYear, 300);
-  const debouncedExpectedReturn = useDebounce(expectedReturn, 300);
-
-  useEffect(() => {
-    if (comparisonDataProp && comparisonDataProp.length > 0) {
-      setData(
-        comparisonDataProp.map((r) => ({
-          accountType: r.accountType,
-          annualTax: r.annualTax,
-          effectiveRate: r.effectiveRate,
-          displayName: r.displayName ?? r.accountType,
-        })),
-      );
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    const fetchComparisons = async () => {
-      if (debouncedCapital <= 0) {
-        setData([]);
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const accountTypes = ["ISK", "KF", "AF"];
-        const promises = accountTypes.map(async (accountType) => {
-          const requestBody: any = { accountType, taxYear: debouncedTaxYear };
-          if (accountType === "ISK" || accountType === "KF") {
-            requestBody.portfolioValue = debouncedCapital;
-          } else {
-            requestBody.realizedGains = debouncedCapital * debouncedExpectedReturn;
-            requestBody.dividends = 0;
-            requestBody.fundHoldings = 0;
-          }
-          const response = await fetch("/api/v1/portfolio/tax/calculate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(requestBody),
-          });
-          if (!response.ok)
-            throw new Error(`Failed to calculate tax for ${accountType}`);
-          const result = await response.json();
-          const annualTax = result.annualTax || 0;
-          const effectiveRate =
-            accountType === "AF" && debouncedCapital > 0
-              ? (annualTax / debouncedCapital) * 100
-              : (result.effectiveTaxRate ?? 0);
-          return {
-            accountType,
-            annualTax,
-            effectiveRate,
-            displayName: accountType,
-          };
-        });
-        const results = await Promise.all(promises);
-        setData(results);
-      } catch (err: any) {
-        console.error("Tax comparison error:", err);
-        const msg = err.message || "Failed to calculate tax comparisons";
-        setError(msg);
-        toast.error(msg);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchComparisons();
-  }, [debouncedCapital, debouncedTaxYear, debouncedExpectedReturn, comparisonDataProp]);
-
-  if (loading) {
-    const loadingContent = (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground py-8">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Calculating tax comparisons...
-      </div>
-    );
-    if (noCard) return loadingContent;
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Receipt className="h-4 w-4" />
-            Account Type Tax Comparison
-          </CardTitle>
-        </CardHeader>
-        <CardContent>{loadingContent}</CardContent>
-      </Card>
-    );
-  }
-
-  if (error || data.length === 0) {
-    const errorContent = (
-      <p className="text-sm text-muted-foreground">
-        {error || "Unable to load tax comparisons"}
-      </p>
-    );
-    if (noCard) return errorContent;
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Receipt className="h-4 w-4" />
-            Account Type Tax Comparison
-          </CardTitle>
-        </CardHeader>
-        <CardContent>{errorContent}</CardContent>
-      </Card>
-    );
-  }
 
   // Find the lowest tax option
   const lowestTax = Math.min(...data.map((d) => d.annualTax));
@@ -198,15 +58,15 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
     const data = payload[0].payload;
     return (
       <div className="space-y-0.5">
-        <p className="font-semibold text-xs">{data.displayName}</p>
+        <p className="font-semibold text-xs">{data.accountType}</p>
         <p className="text-[10px] text-muted-foreground">
-          {formatSEK(data.annualTax)} · {data.effectiveRate.toFixed(2)}%
+          {formatSEK(data.annualTax)} · {effectiveRate(data)}
         </p>
       </div>
     );
   };
 
-  const chartContent = (
+  return (
     <div className="space-y-4">
       {/* Summary row — compact */}
       <div className="grid grid-cols-3 gap-2">
@@ -224,15 +84,15 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
                     : "border-border bg-muted/30"
               }`}
             >
-              <p className="text-[10px] font-bold">{item.displayName}</p>
+              <p className="text-[10px] font-bold">{item.accountType}</p>
               <p className={`tabular text-sm font-bold ${item.annualTax > 0 ? "text-warning" : "text-foreground"}`}>
                 {formatSEK(item.annualTax)}
               </p>
               {item.annualTax === 0 && (
-                <p className="text-caption font-medium text-gain">Tax-free</p>
+                <p className="text-caption font-medium text-gain">No tax</p>
               )}
               <p className="text-[10px] text-muted-foreground">
-                {item.effectiveRate.toFixed(2)}% eff.
+                {effectiveRate(item)}
               </p>
             </div>
           );
@@ -248,7 +108,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
           >
             <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} />
             <XAxis
-              dataKey="displayName"
+              dataKey="accountType"
               tick={{ fontSize: 12 }}
               label={{
                 value: "Account Type",
@@ -278,7 +138,7 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
                 dataKey="annualTax"
                 position="top"
                 className="fill-muted-foreground text-caption"
-                formatter={(v: number) => (v === 0 ? "Tax-free" : formatSEK(v))}
+                formatter={(v: number) => (v === 0 ? "No tax" : formatSEK(v))}
               />
               {data.map((entry, index) => {
                 const isSelected = entry.accountType === selectedAccountType;
@@ -303,83 +163,34 @@ export const TaxComparisonChart: React.FC<TaxComparisonChartProps> = ({
             Potential Tax Savings
           </p>
           <p className="text-xs text-muted-foreground">
-            By switching from <strong>{selectedAccountType}</strong> to the
-            lowest-tax option, you could save approximately{" "}
-            <strong>
-              {formatSEK(savingsAmount)} per year
-            </strong>{" "}
-            in taxes. Over 5 years, that's{" "}
-            <strong>
-              {formatSEK((savingsAmount * 5))}
-            </strong>{" "}
-            more for your investments!
+            In this example the lowest tax is{" "}
+            <strong>{formatSEK(savingsAmount)}</strong> lower than in{" "}
+            <strong>{selectedAccountType}</strong> for {taxYear}. The difference
+            changes with your return, your capital and the tax rates of each year.
           </p>
         </div>
       )}
 
-      {lowestTax === 0 && (
+      {data.some((d) => d.accountType === "ISK" && d.annualTax === 0) && (
         <div className="bg-accent/10 border border-accent/30 rounded-lg p-3">
           <p className="text-xs font-semibold text-foreground mb-1">
-            Tax-Free Investing
+            Below the Tax-Free Level
           </p>
           <p className="text-xs text-muted-foreground">
             With your capital of {formatSEK(capital)} and tax
             year {taxYear}, you're below the tax-free level for ISK/KF accounts.
-            This means <strong>zero tax</strong> on your investments!
+            The level is shared by all your ISK and KF accounts, so other
+            savings there count too.
           </p>
         </div>
       )}
 
       <p className="text-xs text-muted-foreground">
-        <strong>Note:</strong> AF estimate assumes realized gains equal to your
-        expected return ({(expectedReturn * 100).toFixed(1)}%). Actual AF tax
-        depends on when and what you sell.
+        <strong>Note:</strong> The AF example sells shares with one year of
+        return at your compound yearly return (
+        {formatPct(compoundReturn)}). A loss gives no tax. Actual AF tax depends
+        on when and what you sell. <FundTaxNote />
       </p>
     </div>
-  );
-
-  if (noCard) return chartContent;
-  return (
-    <LandscapeHint storageKey="tax-comparison-landscape-hint">
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <Receipt className="h-4 w-4" />
-          Account Type Tax Comparison
-          <UITooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex cursor-help text-muted-foreground hover:text-foreground">
-                <Info className="h-4 w-4" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-sm">
-              <p className="mb-2">
-                This chart compares the estimated annual tax you would pay under
-                each account type, based on your capital of{" "}
-                {formatSEK(capital)} and tax year {taxYear}.
-              </p>
-              <p className="font-semibold mb-1">Calculation Methods:</p>
-              <ul className="space-y-1 list-disc ml-4">
-                <li>
-                  <strong>ISK/KF:</strong> Schablonbeskattning on capital above
-                  tax-free level
-                </li>
-                <li>
-                  <strong>AF:</strong> 30% tax on estimated realized gains
-                  (based on {(expectedReturn * 100).toFixed(1)}% expected
-                  return)
-                </li>
-              </ul>
-            </TooltipContent>
-          </UITooltip>
-        </CardTitle>
-        <p className="text-xs text-muted-foreground mt-1">
-          Based on your capital of {formatSEK(capital)} and tax
-          year {taxYear}
-        </p>
-      </CardHeader>
-      <CardContent>{chartContent}</CardContent>
-    </Card>
-    </LandscapeHint>
   );
 };
