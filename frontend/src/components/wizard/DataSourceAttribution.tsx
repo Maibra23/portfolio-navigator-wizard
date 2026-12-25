@@ -17,8 +17,9 @@ export const DataSourceAttribution: React.FC<{ className?: string }> = ({
     <Database className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
     <span>
       <strong className="text-foreground">Data source:</strong> Yahoo Finance
-      (monthly returns, annualized). Historical data for educational purposes
-      only.
+      (monthly returns, annualized). Returns are measured in US dollars, so a
+      result in kronor also depends on how the krona moves against the dollar.
+      Historical data for educational purposes only.
     </span>
   </div>
 );

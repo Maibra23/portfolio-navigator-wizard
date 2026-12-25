@@ -352,10 +352,8 @@ export const StressTest: React.FC<StressTestProps> = ({
       setLoadingStep("");
     } finally {
       setIsLoading(false);
-      setTimeout(() => {
-        setLoadingProgress(0);
-        setLoadingStep("");
-      }, 500);
+      setLoadingProgress(0);
+      setLoadingStep("");
     }
   };
 

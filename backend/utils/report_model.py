@@ -337,6 +337,7 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
             "treat projections built on a higher figure as optimistic."
         )
     key_risks.extend(concentration_notes)
+    key_risks.append("The returns are measured in US dollars. A result in kronor also depends on how the krona moves against the dollar.")
     if foreign_share > 0:
         key_risks.append(
             f"{fmt_pct(foreign_share, 0)} of the portfolio is in foreign currencies "
@@ -644,8 +645,9 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
     asof = f" (latest price {meta['data_asof']})" if meta.get("data_asof") else ""
     items = [
         ("Data", f"Monthly adjusted closing prices from Yahoo Finance, {window}{asof}. "
-                 "Prices of foreign listings are converted to SEK with historical exchange rates, so returns and "
-                 "volatility include currency movements."),
+                 "All prices are converted to US dollars with historical exchange rates, so returns and volatility are "
+                 "measured in US dollars. Changes in the krona against the dollar are not included, although your "
+                 "own result in kronor depends on them."),
         ("Return and volatility", "Calculated from the monthly returns of the whole portfolio in the months its "
                  "holdings share. The compound yearly return is the yearly growth from the first value to the last one. The "
                  "average yearly return is the average month repeated twelve times. Volatility is the yearly "
@@ -677,7 +679,7 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
     items.append(("Costs", f"Courtage class {costs['class_label']} ({costs['class_rule']}). Foreign-currency trades "
                  f"carry a currency-exchange fee of {fmt_pct(costs['fx_fee_rate'], 2)}. Quarterly rebalancing is assumed "
                  f"to trade {fmt_pct(costs['turnover'], 0)} of each position."))
-    items.append(("Stress tests", "Historical scenarios replay the holdings' actual monthly SEK returns during the "
+    items.append(("Stress tests", "Historical scenarios replay the holdings' actual monthly returns in US dollars during the "
                  "COVID-19 crash (2020) and the global financial crisis (2008–2009). Holdings without data for a "
                  "period are left out of that scenario."))
     items.append(("Limitations", "Correlations, returns and volatility change over time; the model assumes they stay "

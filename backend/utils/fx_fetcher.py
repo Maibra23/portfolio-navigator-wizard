@@ -201,7 +201,10 @@ class FXRateFetcher:
 
         Returns:
             New Series with USD prices (price_usd = price_local * fx_rate).
-            Dates are aligned; missing FX dates use forward-filled rates.
+            A date without a rate uses the latest earlier rate. Dates before the first rate are left out.
+
+        Raises:
+            ValueError: when there are no usable exchange rates.
         """
         from_currency = from_currency.upper()
         if from_currency == "USD" or from_currency == "UNKNOWN":
@@ -224,20 +227,18 @@ class FXRateFetcher:
                 vals = [pd.Timestamp(str(pd.Timestamp(t))[:10]) for t in idx]
                 idx = pd.DatetimeIndex(vals)
             except Exception as e2:
-                logger.warning(f"FX: Could not normalize price index: {e}, {e2}")
-                return prices.copy()
+                raise ValueError(f"The dates of the {from_currency} prices can not be read: {e}, {e2}")
         min_date = self._to_date_str(idx.min())
         max_date = self._to_date_str(idx.max())
         if not min_date or not max_date:
-            return prices.copy()
+            raise ValueError(f"The {from_currency} prices have no dates")
 
         rates = self.get_fx_rates(from_currency, min_date, max_date)
         if not rates:
-            logger.warning(f"FX: No rates for {from_currency}, returning original prices")
-            return prices.copy()
+            raise ValueError(f"There are no exchange rates for {from_currency}")
 
         sorted_rate_dates = sorted(rates.keys())
-        usd_prices = []
+        usd_prices, usd_dates = [], []
         for i, ts in enumerate(idx):
             ds = self._to_date_str(ts)
             rate = rates.get(ds)
@@ -247,9 +248,10 @@ class FXRateFetcher:
                         rate = rates[d]
                         break
             if rate is None:
-                rate = 1.0
-                logger.debug(f"FX: No rate for {ds}, using 1.0")
-            orig = float(prices.iloc[i])
-            usd_prices.append(orig * rate)
+                continue
+            usd_prices.append(float(prices.iloc[i]) * rate)
+            usd_dates.append(ts)
+        if not usd_prices:
+            raise ValueError(f"There are no exchange rates for {from_currency} in the period of the prices")
 
-        return pd.Series(usd_prices, index=idx)
+        return pd.Series(usd_prices, index=pd.DatetimeIndex(usd_dates))

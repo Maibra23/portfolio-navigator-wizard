@@ -439,8 +439,9 @@ class EnhancedDataFetcher:
                         meta = {"native_currency": native_currency, "stored_currency": "USD", "converted": True}
                         logger.info(f"💱 Converted {ticker} from {native_currency} to USD (stored {len(prices_series)} points)")
                     except Exception as fx_err:
-                        logger.warning(f"⚠️ FX conversion failed for {ticker} ({native_currency}): {fx_err}, storing as-is")
-                        meta = {"native_currency": native_currency, "stored_currency": native_currency, "converted": False}
+                        # Prices in another currency would give wrong returns, so nothing is stored
+                        logger.warning(f"⚠️ {ticker} is not stored, conversion from {native_currency} failed: {fx_err}")
+                        return False
 
                 prices_dict = {str(date): float(price) for date, price in prices_series.items()}
 

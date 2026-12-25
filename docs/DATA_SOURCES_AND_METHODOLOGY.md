@@ -93,7 +93,8 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 ### 3.3 FX Conversion
 
 - **When**: Non-USD tickers are converted to USD at storage time (in `enhanced_data_fetcher.py`) using `FXRateFetcher`.
-- **Method**: Historical daily FX rates from Yahoo; for each date in the price series, the corresponding FX rate is applied. Missing dates (e.g. weekends) are forward-filled from the last available rate.
+- **Method**: Historical daily FX rates from Yahoo; for each date in the price series, the corresponding FX rate is applied. Missing dates (e.g. weekends) are forward-filled from the last available rate. Months before the first rate are left out. Without rates the share is not stored, because prices in mixed currencies give wrong returns.
+- **What it means**: All returns and risks in the app are measured in US dollars, while amounts are shown in kronor. The movement of the krona against the dollar is not included. The app and the reports say so.
 - **Metadata**: Stored in `ticker_data:meta:{TICKER}`: `native_currency`, `stored_currency`, `converted`.
 
 ### 3.4 Metric Computation

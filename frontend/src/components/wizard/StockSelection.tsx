@@ -2175,7 +2175,10 @@ export const StockSelection = ({
                               Data Source:
                             </strong>{" "}
                             Yahoo Finance (monthly returns, annualized).
-                            Historical data for educational purposes only.
+                            Returns are measured in US dollars, so a result in
+                            kronor also depends on how the krona moves against
+                            the dollar. Historical data for educational purposes
+                            only.
                           </div>
                         </div>
                       </div>

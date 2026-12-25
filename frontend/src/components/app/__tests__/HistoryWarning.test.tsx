@@ -31,3 +31,8 @@ it("warns beside a high yearly return wherever it is shown", () => {
   expect(screen.getByText("70.0%")).toBeInTheDocument();
   expect(screen.getByText(/history says little about the future/i)).toBeInTheDocument();
 });
+
+it("names the currency of the returns", () => {
+  render(<YearlyReturn compound={0.07} average={0.08} />);
+  expect(screen.getByText(/Average yearly return 8\.0%/)).toHaveTextContent("both in US dollars");
+});

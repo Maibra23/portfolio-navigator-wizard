@@ -17,7 +17,7 @@ export function YearlyReturn({ compound, average, className }: YearlyReturnProps
         {formatPct(compound)}
       </span>
       <span className="block text-xs font-normal text-muted-foreground">
-        Average yearly return {formatPct(average)}
+        Average yearly return {formatPct(average)} (both in US dollars)
       </span>
       {isUnusuallyHigh({ compound_return: compound, expected_return: average }) && (
         <span className="block text-xs font-normal text-warning">

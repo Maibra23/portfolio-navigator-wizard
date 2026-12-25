@@ -109,3 +109,10 @@ it("does not show a simulation without its loss probabilities as if the risk wer
   rerender(card({ ...complete, probability_loss_thresholds: undefined }));
   expect(text()).toMatch(/simulation could not be calculated/i);
 });
+
+it("says beside the figures that returns are measured in US dollars", async () => {
+  answers = [async () => reply(answerFor(120000))];
+  render(chart(0.2));
+  await screen.findByText(/Median \(50th\)/);
+  expect(text()).toMatch(/measured in US dollars/);
+});
