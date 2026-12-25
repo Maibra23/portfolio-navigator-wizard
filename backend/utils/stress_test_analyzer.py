@@ -92,40 +92,14 @@ class StressTestAnalyzer:
                 if end_idx < start_idx:
                     end_idx = len(values_array) - 1
 
-                # Pre-crisis peak: find the highest value before crisis start (pre-crisis peak).
-                # Use the highest value in the interval before start_idx if available,
-                # otherwise fall back to the first available value in the window.
-                if start_idx > 0:
-                    pre_crisis_values = values_array[:start_idx]
-                    if len(pre_crisis_values) > 0:
-                        peak_relative_idx = int(np.argmax(pre_crisis_values))
-                        peak_idx = peak_relative_idx
-                    else:
-                        # No data before crisis start, use start_idx as fallback
-                        peak_idx = start_idx
-                else:
-                    # Crisis starts at or before the first data point, use first value
-                    peak_idx = 0
-
-                peak = {
-                    'value': float(values_array[peak_idx]),
-                    'date': dates[peak_idx],
-                    'index': peak_idx,
-                }
-
-                # Crisis trough: minimum value within crisis window [start_idx, end_idx]
-                if end_idx > start_idx:
-                    window_values = values_array[start_idx:end_idx + 1]
-                    trough_relative_idx = int(np.argmin(window_values))
-                    trough_idx = start_idx + trough_relative_idx
-                else:
-                    trough_idx = peak_idx
-
-                trough = {
-                    'value': float(values_array[trough_idx]),
-                    'date': dates[trough_idx],
-                    'index': trough_idx,
-                }
+                # The largest fall that ends during the crisis. The top may be before the crisis or inside it.
+                until_end = values_array[:end_idx + 1]
+                falls = until_end / np.maximum.accumulate(until_end) - 1
+                trough_idx = start_idx + int(np.argmin(falls[start_idx:]))
+                peak_idx = int(np.argmax(until_end[:trough_idx + 1]))
+                peak, trough = (
+                    {'value': float(values_array[i]), 'date': dates[i], 'index': i} for i in (peak_idx, trough_idx)
+                )
             else:
                 # --- Generic global peak / post-peak trough (legacy behaviour) ---
                 peak_idx = int(np.argmax(values_array))
@@ -708,9 +682,9 @@ class StressTestAnalyzer:
                 trough_idx = trough['index']
                 trough_value = trough['value']
 
-            # Calculate recovery needed percentage
+            # The rise that takes the last value back to the peak (more than the fall, 100 to 80 needs 25 percent)
             current_value = portfolio_values[-1] if portfolio_values else trough_value
-            recovery_needed_pct = ((peak_value - current_value) / peak_value) * 100 if peak_value > 0 else 0
+            recovery_needed_pct = (peak_value / current_value - 1) * 100
 
             # Calculate trajectory-based projections to peak with adaptive lookback
             trajectory_projections = self.calculate_enhanced_trajectory_projections(
@@ -920,8 +894,8 @@ class StressTestAnalyzer:
         recovery = self.calculate_recovery_time(
             values, dates, drawdown['peak_value'], trough_index=trough_index, lookback_months=lookback_months)
 
-        in_crisis = [crisis[0][:7] <= d[:7] <= crisis[1][:7] for d in dates[1:]]
-        crisis_volatility = yearly_risk(returns[in_crisis])
+        crisis_returns = returns[[crisis[0][:7] <= d[:7] <= crisis[1][:7] for d in dates[1:]]]
+        crisis_volatility = yearly_risk(crisis_returns)
 
         # The year before, for the same holdings. Unknown when one of them is younger.
         covered = {t: weights[t] for t in data['holding_values']}
@@ -946,8 +920,8 @@ class StressTestAnalyzer:
         return {
             **scenario,
             'metrics': {
-                'total_return': values[-1] / values[0] - 1,
-                'worst_month_return': float(returns.min()),
+                'total_return': float((1 + crisis_returns).prod() - 1),
+                'worst_month_return': float(crisis_returns.min()),
                 'max_drawdown': drawdown['max_drawdown'],
                 'max_drawdown_data': drawdown,
                 'volatility_during_crisis': crisis_volatility,
@@ -963,7 +937,7 @@ class StressTestAnalyzer:
                 'advanced_risk': self.calculate_advanced_risk_metrics(returns)
             },
             'monte_carlo': self._simulate(
-                returns, 'historical_crisis', f'Simulates outcomes if {short_name} conditions repeated'),
+                returns, 'historical_crisis', f'One year like the average month of {short_name}, with the recovery after it included'),
             'forward_monte_carlo': None if normal_returns is None else self._simulate(
                 normal_returns, 'forward_looking',
                 "Simulates outcomes if a year like the one before the crisis is repeated"),

@@ -612,8 +612,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     Recovery Time to Peak
                                   </div>
                                   <div className="mb-2">
-                                    Time to recover to 100% of pre-crisis peak
-                                    value (full recovery).
+                                    Time to recover to 100% of its top before the fall (full recovery).
                                   </div>
                                   <div className="mb-1">
                                     <strong>If Recovered:</strong> Actual months
@@ -698,20 +697,16 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       </div>
                                       <div className="mb-2">
                                         Percentage increase needed to restore
-                                        portfolio to pre-crisis peak value.
+                                        portfolio to its top before the fall.
                                       </div>
                                       <div className="mb-1">
-                                        <strong>Calculation:</strong> ((Peak
-                                        Value - Current Value) / Peak Value) ×
-                                        100
+                                        <strong>Calculation:</strong> (Peak Value / Current Value - 1) × 100
                                       </div>
                                       <div className="mb-1">
-                                        <strong>Peak:</strong> Portfolio value
-                                        at crisis start
+                                        <strong>Peak:</strong> The top before the largest fall
                                       </div>
                                       <div className="mb-1">
-                                        <strong>Current:</strong> Latest
-                                        portfolio value
+                                        <strong>Current:</strong> Value in the last month of the chart
                                       </div>
                                       <div className="text-muted-foreground italic mt-2">
                                         Only shown if drawdown exceeds 3%
@@ -1908,8 +1903,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     Recovery Time to Peak
                                   </div>
                                   <div className="mb-2">
-                                    Time to recover to 100% of pre-crisis peak
-                                    value (full recovery).
+                                    Time to recover to 100% of its top before the fall (full recovery).
                                   </div>
                                   <div className="mb-1">
                                     <strong>If Recovered:</strong> Actual months
@@ -1996,20 +1990,16 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       </div>
                                       <div className="mb-2">
                                         Percentage increase needed to restore
-                                        portfolio to pre-crisis peak value.
+                                        portfolio to its top before the fall.
                                       </div>
                                       <div className="mb-1">
-                                        <strong>Calculation:</strong> ((Peak
-                                        Value - Current Value) / Peak Value) ×
-                                        100
+                                        <strong>Calculation:</strong> (Peak Value / Current Value - 1) × 100
                                       </div>
                                       <div className="mb-1">
-                                        <strong>Peak:</strong> Portfolio value
-                                        at crisis start
+                                        <strong>Peak:</strong> The top before the largest fall
                                       </div>
                                       <div className="mb-1">
-                                        <strong>Current:</strong> Latest
-                                        portfolio value
+                                        <strong>Current:</strong> Value in the last month of the chart
                                       </div>
                                       <div className="text-muted-foreground italic mt-2">
                                         Only shown if drawdown exceeds 3%
@@ -3213,7 +3203,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               %
                             </div>
                             <div className="text-xs text-muted-foreground mt-1">
-                              One month in twenty is at least this bad
+                              One month in twenty is at least this bad (crisis and recovery period)
                             </div>
                           </div>
                           <div className="p-3 rounded-lg border border-border bg-card">

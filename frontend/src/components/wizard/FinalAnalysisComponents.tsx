@@ -217,6 +217,8 @@ export const PerformanceSummaryCard = ({
     selectedLabel = "Current";
   }
 
+  // The current portfolio has nothing to be compared with, so its own figures are shown
+  const compared = selected !== current;
   const returnDiff = difference(selected?.compound_return, current?.compound_return);
   const riskDiff = difference(selected?.risk, current?.risk);
   const sharpeDiff = difference(selected?.sharpe_ratio, current?.sharpe_ratio);
@@ -237,32 +239,34 @@ export const PerformanceSummaryCard = ({
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
           <div className="p-4 rounded-lg bg-muted/50 border border-border flex-1 min-w-0">
             <div className="text-sm font-medium text-muted-foreground mb-2">
-              Current → {selectedLabel}
+              {compared ? `Change from Current to ${selectedLabel}` : "Current portfolio"}
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Yearly return</span>
                 <span
-                  className={`font-semibold text-sm ${returnDiff >= 0 ? "text-gain" : "text-loss"}`}
+                  className={`font-semibold text-sm ${(compared ? returnDiff : selected?.compound_return) >= 0 ? "text-gain" : "text-loss"}`}
                 >
-                  {formatPct(returnDiff, { signed: true })}
+                  {compared
+                    ? formatPct(returnDiff, { signed: true })
+                    : formatPct(selected?.compound_return)}
                 </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Risk</span>
                 <span
-                  className={`font-semibold text-sm ${riskDiff <= 0 ? "text-gain" : "text-loss"}`}
+                  className={`font-semibold text-sm ${!compared ? "text-foreground" : riskDiff <= 0 ? "text-gain" : "text-loss"}`}
                 >
-                  {formatPct(riskDiff, { signed: true })}
+                  {compared ? formatPct(riskDiff, { signed: true }) : formatPct(selectedRisk)}
                 </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-xs text-muted-foreground">Sharpe</span>
                 <span
-                  className={`font-semibold text-sm ${sharpeDiff >= 0 ? "text-gain" : "text-loss"}`}
+                  className={`font-semibold text-sm ${(compared ? sharpeDiff : selected?.sharpe_ratio) >= 0 ? "text-gain" : "text-loss"}`}
                 >
-                  {sharpeDiff > 0 ? "+" : ""}
-                  {formatRatio(sharpeDiff)}
+                  {compared && sharpeDiff > 0 ? "+" : ""}
+                  {formatRatio(compared ? sharpeDiff : selected?.sharpe_ratio)}
                 </span>
               </div>
             </div>
@@ -868,8 +872,8 @@ export const MonteCarloCard = ({
           <p className="text-xs text-muted-foreground">
             5th = worst 5% of outcomes, 50th = median, 95th = best 5%. Click a
             percentile below to show it for all portfolio distributions in the
-            chart. Expand &quot;How to read this&quot; for the 500 000 SEK
-            example for each portfolio.
+            chart. Expand &quot;How to read this&quot; for an
+            example with your amount.
           </p>
           <PercentileStrip
             ariaLabel="Return scenarios: show a percentile for all portfolios in the chart"
@@ -1279,8 +1283,8 @@ export const MonteCarloCard = ({
                   </>
                 )}
                 <p>
-                  <strong className="text-foreground">Example:</strong> Using
-                  500 000 SEK and the 5th percentile (worst 5% of outcomes) for
+                  <strong className="text-foreground">Example:</strong> Using{" "}
+                  {formatSEK(capital)} and the 5th percentile (worst 5% of outcomes) for
                   each portfolio:
                 </p>
                 {isTriple

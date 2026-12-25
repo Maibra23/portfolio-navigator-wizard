@@ -175,7 +175,8 @@ A return above 50 % or a Sharpe ratio above 2.5 is shown as it is, with a warnin
 - **Portfolio value**: The monthly growth of each share times its weight, starting at 100. The price of one
   share does not matter. A share without prices in the period is left out and named, together with the part
   of the portfolio that the figures cover.
-- **Metrics**: Peak, trough, recovery (first month at 95 % or more of the peak before the crisis) and volatility.
+- **Metrics**: Total return and volatility for the crisis months. The largest fall that ends in the crisis, from the highest
+  earlier value. Recovery is the first month back at that value. The rise needed is `peak / last value - 1`.
   When a crisis has no prices at all, its figures are missing and it is not part of the resilience score.
 - **Resilience score**: The app's own index, not an established measure. See `_calculate_resilience_score`.
 

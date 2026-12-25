@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { FiveYearProjectionChart } from "../FiveYearProjectionChart";
-import { MonteCarloCard, QualityScoreCard } from "../FinalAnalysisComponents";
+import { MonteCarloCard, PerformanceSummaryCard, QualityScoreCard } from "../FinalAnalysisComponents";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -127,4 +127,14 @@ it("shows a missing part of the quality score as missing, not as zero", () => {
   expect(text()).toContain("80/100");
   expect(text().match(/(?<!\d)0\/100/g)).toHaveLength(1); // consistency really is zero
   expect(text()).toContain("missing");
+});
+
+it("shows the loss of the portfolio, not a difference of zero with itself", () => {
+  const metrics = { expected_return: -0.043, compound_return: -0.053, risk: 0.145, sharpe_ratio: -0.56 };
+  render(<TooltipProvider>
+    <PerformanceSummaryCard tripleOptimizationResults={{ current_portfolio: { metrics } } as any} selectedPortfolio="current" riskProfile="moderate" />
+  </TooltipProvider>);
+  expect(text()).toContain("−5.3%");
+  expect(text()).toContain("14.5%");
+  expect(text()).not.toMatch(/(^|[^0-9.])0\.0%/);
 });

@@ -127,3 +127,36 @@ def test_reports_say_which_history_is_missing():
     text = CSVExportGenerator()._stress({"stress": stress}).decode("utf-8-sig")
     assert "NEW had no prices" in text
     assert "No holding has prices" in text
+
+
+def test_total_return_covers_the_stated_crisis_and_not_the_time_after(market_data, analyzer):
+    market_data.add("OLD", [0.0] * 13 + [-0.10, -0.20] + [-0.05] * 20, start="2018-12-31")
+
+    answer = covid(analyzer, {"OLD": 1.0})
+
+    # February, March and April 2020 are the period that the page names
+    assert answer["period"]["end"] == "2020-04-30"
+    assert answer["metrics"]["total_return"] == pytest.approx(0.9 * 0.8 * 0.95 - 1)
+    assert answer["metrics"]["total_return"] == pytest.approx(answer["metrics"]["max_drawdown"])
+
+
+def test_the_largest_fall_starts_from_a_top_inside_the_crisis(market_data, analyzer):
+    market_data.add("OLD", [0.0] * 13 + [0.20, -0.25] + [0.0] * 20, start="2018-12-31")
+
+    drawdown = covid(analyzer, {"OLD": 1.0})["metrics"]
+
+    assert drawdown["max_drawdown"] == pytest.approx(-0.25)
+    assert drawdown["max_drawdown_data"]["peak_date"][:7] == "2020-02"
+
+
+def test_a_portfolio_that_only_rose_had_no_fall(market_data, analyzer):
+    market_data.add("OLD", [0.01] * 35, start="2018-12-31")
+
+    assert covid(analyzer, {"OLD": 1.0})["metrics"]["max_drawdown"] == 0
+
+
+def test_the_rise_needed_after_a_loss_is_larger_than_the_loss(market_data, analyzer):
+    market_data.add("OLD", FLAT_THEN_CRASH, start="2018-12-31")
+
+    # From 72 back to 100 takes plus 38.9 percent, not plus 28
+    assert covid(analyzer, {"OLD": 1.0})["metrics"]["recovery_needed_pct"] == pytest.approx(38.889, abs=0.001)
