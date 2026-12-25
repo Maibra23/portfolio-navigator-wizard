@@ -37,14 +37,6 @@ class EnhancedPortfolioConfig:
     ENHANCED_RETURN_RANGES: Dict[str, Tuple[float, float]] = RISK_PROFILE_RETURN_RANGES
     
     # ==========================================================================
-    # DIVERSIFICATION VARIATION - Natural variation within profiles
-    # ==========================================================================
-    DIVERSIFICATION_VARIATION: Dict[str, Tuple[float, float]] = {
-        profile: config['diversification_range']
-        for profile, config in UNIFIED_RISK_PROFILE_CONFIG.items()
-    }
-    
-    # ==========================================================================
     # STOCK COUNT RANGES - Imported from unified config
     # ==========================================================================
     STOCK_COUNT_RANGES: Dict[str, Tuple[int, int]] = {
@@ -72,20 +64,6 @@ class EnhancedPortfolioConfig:
         # Cycle through targets, ensuring each portfolio gets a unique target
         target_index = portfolio_index % len(targets)
         return targets[target_index] / 100.0  # Convert to decimal
-    
-    @classmethod
-    def get_diversification_score(cls, risk_profile: str, portfolio_index: int) -> float:
-        """Get diversification score with variation within profile"""
-        import random
-        
-        # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile))
-        
-        div_range = cls.DIVERSIFICATION_VARIATION.get(risk_profile, (75.0, 100.0))
-        score = random.uniform(div_range[0], div_range[1])
-        
-        # Round to 1 decimal place
-        return round(score, 1)
     
     @classmethod
     def get_stock_count(cls, risk_profile: str, portfolio_index: int) -> int:

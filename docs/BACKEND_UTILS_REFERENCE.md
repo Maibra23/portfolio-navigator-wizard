@@ -906,7 +906,6 @@ PARAMETERS_AS_OF = "2025-01"
 
 | Method | Description |
 |----------|-------------|
-| `filter_prices_by_date_range()` | Get prices for crisis period |
 | `detect_peaks_and_troughs()` | Find local extremes |
 | `run_scenario()` | Run single stress scenario |
 | `run_all_scenarios()` | Run all 15 scenarios |
@@ -967,7 +966,6 @@ PARAMETERS_AS_OF = "2025-01"
 | `get_volatility_range_for_profile()` | Get volatility bounds |
 | `get_return_range_for_profile()` | Get return targets |
 | `get_quality_risk_range_for_profile()` | Get quality check bounds |
-| `get_fallback_metrics_for_profile()` | Get default metrics |
 | `validate_risk_profile()` | Check profile validity |
 
 **Configuration:**
@@ -1001,7 +999,6 @@ UNIFIED_RISK_PROFILE_CONFIG = {
 | Method | Description |
 |----------|-------------|
 | `get_return_target()` | Get target for portfolio index |
-| `get_diversification_score()` | Get target diversification |
 | `get_stock_count()` | Get number of stocks |
 | `get_adaptive_return_target()` | Dynamic target based on context |
 | `get_enhanced_targets()` | Get all targets as dict |

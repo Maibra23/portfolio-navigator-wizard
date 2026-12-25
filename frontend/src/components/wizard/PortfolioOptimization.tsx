@@ -2701,53 +2701,6 @@ export const PortfolioOptimization = ({
     return () => clearTimeout(t);
   }, [activeTab, isLoadingEligibleTickers, eligibleTickersFiltered?.length, fetchEligibleAndUniverseTickers]);
 
-  // Generate efficient frontier points
-  const generateEfficientFrontier = () => {
-    if (!currentPortfolio || currentPortfolio.length < 3) return [];
-
-    const points: EfficientFrontierPoint[] = [];
-
-    // Current portfolio point
-    if (currentMetrics) {
-      points.push({
-        risk: currentMetrics.risk,
-        return: currentMetrics.expectedReturn,
-        weights: currentPortfolio.map((s) => s.allocation / 100),
-        type: "current",
-      });
-    }
-
-    // Generate frontier points
-    for (let i = 0; i < 20; i++) {
-      const riskRatio = i / 19; // 0 to 1
-      const baseRisk = 0.08; // Minimum risk
-      const maxRisk = 0.35; // Maximum risk
-      const risk = baseRisk + (maxRisk - baseRisk) * riskRatio;
-
-      // Generate return based on risk (efficient frontier curve)
-      const return_ = 0.02 + 0.8 * risk + 0.1 * Math.random(); // Mock efficient frontier
-
-      points.push({
-        risk,
-        return: return_,
-        weights: currentPortfolio.map(() => Math.random()), // Mock weights
-        type: "frontier",
-      });
-    }
-
-    // Optimized portfolio point (better than current)
-    if (currentMetrics) {
-      points.push({
-        risk: currentMetrics.risk * 0.9, // 10% less risk
-        return: currentMetrics.expectedReturn * 1.1, // 10% more return
-        weights: currentPortfolio.map((s) => s.allocation / 100),
-        type: "optimized",
-      });
-    }
-
-    return points;
-  };
-
   // Run portfolio optimization using MVO endpoint (supports dual optimization)
   const runOptimization = async () => {
     setIsLoading(true);

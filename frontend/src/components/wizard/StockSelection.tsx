@@ -2292,40 +2292,6 @@ export const StockSelection = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStrategy]);
 
-  // NEW: Portfolio optimization analysis
-  const analyzePortfolioOptimization = async () => {
-    if (selectedStocks.length === 0) {
-      setError("Please select a portfolio first to analyze optimization");
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/v1/portfolio/optimize/analysis", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          current_portfolio: selectedStocks,
-          risk_profile: riskProfile,
-        }),
-      });
-
-      if (response.ok) {
-        const analysis = await response.json();
-        console.log("Portfolio optimization analysis:", analysis);
-
-        // You can display this analysis in the UI
-        setSuccessMessage("Portfolio optimization analysis completed!");
-        setTimeout(() => setSuccessMessage(null), 3000);
-      } else {
-        throw new Error("Failed to analyze portfolio optimization");
-      }
-    } catch (error) {
-      console.error("Error analyzing portfolio optimization:", error);
-      toast.error("Failed to analyze portfolio optimization. Please try again.");
-      setError("Failed to analyze portfolio optimization");
-    }
-  };
-
   return (
     <div>
       <Card className="shadow-sm border-t-2 border-t-primary/30">

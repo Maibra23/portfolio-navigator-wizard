@@ -68,7 +68,6 @@ class EnhancedPortfolioGenerator:
         config = EnhancedPortfolioConfig()
         self.TARGET_RANGES = config.ENHANCED_QUALITY_CONTROL
         self.RETURN_TARGET_GRADATION = config.RETURN_TARGET_GRADATION
-        self.DIVERSIFICATION_VARIATION = config.DIVERSIFICATION_VARIATION
         self.STOCK_COUNT_RANGES = config.STOCK_COUNT_RANGES
         
         # Set default diversification strategy when using conservative approach
@@ -767,19 +766,6 @@ class EnhancedPortfolioGenerator:
         target = random.uniform(target_range[0], target_range[1])
         
         return target
-    
-    def get_diversification_score(self, risk_profile: str, portfolio_index: int) -> float:
-        """Get diversification score with variation within profile"""
-        import random
-        
-        # Use portfolio index as seed for consistent results
-        random.seed(portfolio_index + hash(risk_profile))
-        
-        div_range = self.DIVERSIFICATION_VARIATION.get(risk_profile, (75.0, 100.0))
-        score = random.uniform(div_range[0], div_range[1])
-        
-        # Round to 1 decimal place
-        return round(score, 1)
     
     def get_stock_count(self, risk_profile: str, portfolio_index: int) -> int:
         """Get variable stock count within the range for this risk profile"""

@@ -173,7 +173,6 @@ class PortfolioOptimizationResponse(BaseModel):
     originalMetrics: PortfolioMetricsResponse
     optimizedMetrics: PortfolioMetricsResponse
     optimizedAllocations: List[PortfolioAllocation]
-    efficientFrontier: List[Dict]
     improvement: Dict
     recommendations: List[str]
 
@@ -283,9 +282,6 @@ async def optimize_portfolio(request: Request, body: PortfolioOptimizationReques
             [{'symbol': a.symbol, 'allocation': a.allocation} for a in optimized_allocations]
         )
         
-        # Generate efficient frontier points
-        efficient_frontier = generate_efficient_frontier_points(returns_data, allocations, 20)
-        
         # Improvements in percentage points. A share of the original return has no
         # meaning when that return is zero or negative.
         return_improvement = (optimized_metrics['expected_return'] - original_metrics['expected_return']) * 100
@@ -320,7 +316,6 @@ async def optimize_portfolio(request: Request, body: PortfolioOptimizationReques
             originalMetrics=metrics_response(original_metrics, len(allocations)),
             optimizedMetrics=metrics_response(optimized_metrics, len(optimized_allocations)),
             optimizedAllocations=optimized_allocations,
-            efficientFrontier=efficient_frontier,
             improvement={
                 "returnImprovement": return_improvement,
                 "riskImprovement": risk_improvement,
@@ -4496,91 +4491,6 @@ async def optimize_strategy_comparison(request: Request, risk_profile: str, stra
         logger.error(f"❌ Strategy comparison failed: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Strategy comparison failed"))
 
-# NEW: Portfolio Optimization Analysis Endpoint
-@portfolios_router.post("/optimize/analysis", response_model=Dict)
-@limiter.limit(RateLimits.OPTIMIZE_SINGLE)
-async def analyze_portfolio_optimization(
-    request: Request,
-    current_portfolio: List[PortfolioAllocation],
-    risk_profile: str,
-    target_return: Optional[float] = None,
-    max_risk: Optional[float] = None
-):
-    """
-    Analyze current portfolio and provide optimization recommendations
-    
-    This endpoint:
-    1. Analyzes current portfolio performance
-    2. Suggests optimization strategies
-    3. Provides alternative portfolio configurations
-    4. Shows risk-return trade-offs
-    """
-    try:
-        # Calculate current portfolio metrics
-        current_data = {
-            'allocations': [{'symbol': a.symbol, 'allocation': a.allocation} for a in current_portfolio]
-        }
-        current_metrics = portfolio_analytics.calculate_real_portfolio_metrics(current_data)
-        
-        # Get available assets for optimization
-        master_tickers = _rds.all_tickers[:100]
-        
-        # Generate optimized alternatives
-        optimized_portfolios = portfolio_analytics.generate_dynamic_portfolios(
-            risk_profile=risk_profile,
-            available_assets=master_tickers,
-            target_return=target_return,
-            max_risk=max_risk,
-            num_portfolios=3
-        )
-        
-        # Calculate improvement metrics
-        improvements = []
-        for opt_portfolio in optimized_portfolios:
-            improvement = {
-                'strategy': opt_portfolio['strategy'],
-                'return_improvement': opt_portfolio['expected_return'] - current_metrics['expected_return'],
-                'risk_change': opt_portfolio['risk'] - current_metrics['risk'],
-                'sharpe_improvement': opt_portfolio['sharpe_ratio'] - (current_metrics.get('sharpe_ratio', 0)),
-                'diversification_improvement': opt_portfolio['diversification_score'] - current_metrics['diversification_score']
-            }
-            improvements.append(improvement)
-        
-        return {
-            'current_portfolio': {
-                'metrics': current_metrics,
-                'allocations': current_portfolio
-            },
-            'optimization_alternatives': optimized_portfolios,
-            'improvements': improvements,
-            'recommendations': _generate_optimization_recommendations(current_metrics, improvements, risk_profile)
-        }
-        
-    except Exception as e:
-        logger.error(f"Error analyzing portfolio optimization: {e}")
-        raise HTTPException(status_code=500, detail=safe_error_detail(e, "Operation failed"))
-
-def _generate_optimization_recommendations(current_metrics: Dict, improvements: List[Dict], risk_profile: str) -> List[str]:
-    """Generate actionable optimization recommendations"""
-    recommendations = []
-    
-    # Analyze current portfolio
-    if current_metrics['diversification_score'] < 70:
-        recommendations.append("Consider increasing diversification by adding assets from different sectors")
-    
-    if current_metrics['risk'] > 0.3 and risk_profile in ['very-conservative', 'conservative']:
-        recommendations.append("Current portfolio risk is high for your risk profile. Consider adding more stable assets")
-    
-    # Analyze improvements
-    best_improvement = max(improvements, key=lambda x: x['sharpe_improvement'])
-    if best_improvement['sharpe_improvement'] > 0.1:
-        recommendations.append(f"Strategy '{best_improvement['strategy']}' could significantly improve your risk-adjusted returns")
-    
-    if best_improvement['diversification_improvement'] > 10:
-        recommendations.append("Optimization could improve diversification by 10+ points")
-    
-    return recommendations
-
 def _get_static_portfolio_recommendations(risk_profile: str) -> List[PortfolioResponse]:
     """
     Example portfolios with real figures, used when no generated portfolio is ready.
@@ -5020,48 +4930,6 @@ def calculate_annualized_metrics(returns: pd.Series) -> Dict[str, float]:
         "sharpe_ratio": sharpe_ratio
     }
 
-# Helper function to generate efficient frontier points
-def generate_efficient_frontier_points(returns_data: Dict[str, pd.Series], selected_stocks: List[PortfolioAllocation], num_points: int = 50):
-    if len(selected_stocks) < 2:
-        return []
-    
-    tickers = [stock.symbol for stock in selected_stocks]
-    returns_df = pd.DataFrame({ticker: returns_data[ticker] for ticker in tickers if ticker in returns_data})
-    
-    if returns_df.empty or len(returns_df.columns) < 2:
-        return []
-    
-    # Calculate correlation matrix
-    correlation_matrix = returns_df.corr()
-    
-    # Monte Carlo simulation for efficient frontier
-    frontier_points = []
-    np.random.seed(42)  # For reproducibility
-    
-    for _ in range(num_points):
-        # Generate random weights
-        weights = np.random.random(len(returns_df.columns))
-        weights = weights / weights.sum()
-        
-        # Calculate portfolio return and risk
-        portfolio_return = (returns_df.mean() * weights).sum() * 12  # Annualized
-        portfolio_risk = np.sqrt(np.dot(weights.T, np.dot(returns_df.cov() * 12, weights)))
-        
-        # Calculate Sharpe ratio (project standard risk-free rate 0.038, see docs/DATA_SOURCES_AND_METHODOLOGY.md)
-        risk_free_rate = 0.038
-        sharpe_ratio = (portfolio_return - risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
-        
-        frontier_points.append({
-            "return": portfolio_return,
-            "risk": portfolio_risk,
-            "sharpe_ratio": sharpe_ratio,
-            "weights": weights.tolist()
-        })
-    
-    # Sort by risk
-    frontier_points.sort(key=lambda x: x["risk"])
-    return frontier_points
-
 @analytics_router.post("/analytics/risk-return-analysis")
 async def risk_return_analysis(request: PortfolioAnalyticsRequest):
     try:
@@ -5081,13 +4949,7 @@ async def risk_return_analysis(request: PortfolioAnalyticsRequest):
         portfolio_risk = portfolio['risk']
         portfolio_sharpe = portfolio['sharpe_ratio']
         diversification_score = portfolio['diversification_score']
-        if len(selected_stocks) > 1:
-            correlation_matrix = returns_df.corr()
-            efficient_frontier = generate_efficient_frontier_points(
-                {ticker: returns_df[ticker] for ticker in tickers}, selected_stocks)
-        else:
-            correlation_matrix = pd.DataFrame()
-            efficient_frontier = []
+        correlation_matrix = returns_df.corr() if len(selected_stocks) > 1 else pd.DataFrame()
         
         # Prepare response
         response = {
@@ -5099,7 +4961,6 @@ async def risk_return_analysis(request: PortfolioAnalyticsRequest):
             },
             "asset_metrics": asset_metrics,
             "correlation_matrix": correlation_matrix.to_dict() if not correlation_matrix.empty else {},
-            "efficient_frontier": efficient_frontier,
             "selected_stocks": [{"ticker": stock.symbol, "allocation": stock.allocation} for stock in selected_stocks],
             "capital": capital
         }

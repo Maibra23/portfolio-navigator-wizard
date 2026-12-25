@@ -63,7 +63,6 @@ export const API_ENDPOINTS = {
   TICKERS: `${API_V1_PORTFOLIO}/tickers/available`,
   MINI_LESSON_ANALYSIS: (testCaseId: number) =>
     `${API_V1_PORTFOLIO}/mini-lesson/analysis/${testCaseId}`,
-  RISK_RETURN_ANALYSIS: `${API_V1_PORTFOLIO}/analytics/risk-return-analysis`,
   SECTOR_DISTRIBUTION: `${API_V1_PORTFOLIO}/sector-distribution/enhanced`,
   ENHANCED_SECTOR_DISTRIBUTION: `${API_V1_PORTFOLIO}/sector-distribution/enhanced`,
 } as const;
