@@ -160,3 +160,30 @@ def test_the_rise_needed_after_a_loss_is_larger_than_the_loss(market_data, analy
 
     # From 72 back to 100 takes plus 38.9 percent, not plus 28
     assert covid(analyzer, {"OLD": 1.0})["metrics"]["recovery_needed_pct"] == pytest.approx(38.889, abs=0.001)
+
+
+def test_older_prices_of_a_young_share_are_asked_for_only_once(market_data, monkeypatch):
+    from utils.redis_first_data_service import redis_first_data_service as service
+    from utils.stress_test_analyzer import StressTestAnalyzer
+
+    asked = []
+
+    class Fetcher:
+        def refresh_specific_tickers(self, tickers):
+            asked.extend(tickers)
+
+    monkeypatch.setattr(type(service), "enhanced_data_fetcher", property(lambda _: Fetcher()))
+    monkeypatch.setattr(StressTestAnalyzer, "_older_prices_asked_for", {}, raising=False)
+    market_data.add("OLD", [0.01] * 60, start="2005-01-31")
+    market_data.add("YOUNG", [0.01] * 24, start="2024-01-31")
+
+    for _ in range(3):  # the page, the PDF and the CSV each make a new analyzer
+        data = StressTestAnalyzer()._monthly_data_from(["OLD", "YOUNG"], "2007-01-01")
+
+    assert asked == ["YOUNG"]
+    assert set(data) == {"OLD", "YOUNG"}
+
+    # Prices that start on another date are new information, so they are checked again
+    market_data.add("YOUNG", [0.01] * 36, start="2023-01-31")
+    StressTestAnalyzer()._monthly_data_from(["YOUNG"], "2007-01-01")
+    assert asked == ["YOUNG", "YOUNG"]

@@ -69,3 +69,23 @@ it("shows and passes on the real loss of the current portfolio", async () => {
     expected_return: -0.081, compound_return: -0.114, risk: 0.2, sharpe_ratio: null,
   });
 });
+
+it.each([[0.41, true], [0.3, false]])("explains an optimized portfolio with risk %s against the limit of the profile", async (risk, explained) => {
+  const risky = {
+    ...optimized,
+    optimized_portfolio: { ...optimized.optimized_portfolio, metrics: { ...optimized.optimized_portfolio.metrics, risk } },
+    random_portfolios: [{ risk: 0.2, return: 0.1, weights: {}, sharpe_ratio: 0.3 }],
+  };
+  answers["optimization/triple"] = {
+    body: {
+      current_portfolio: { tickers: ["AAA", "BBB", "CCC"], weights: { AAA: 0.5, BBB: 0.3, CCC: 0.2 }, metrics },
+      weights_optimized_portfolio: risky, market_optimized_portfolio: risky, comparison: {},
+      optimization_metadata: { recommendation: "current" },
+    },
+  };
+  page();
+  fireEvent.click(await screen.findByRole("button", { name: /^optimize/i }));
+
+  const text = await screen.findByText(/Maximum risk 32%/, undefined, { timeout: 3000 });
+  expect(/above the limit/.test(text.textContent ?? "")).toBe(explained);
+});

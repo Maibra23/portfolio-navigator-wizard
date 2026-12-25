@@ -1110,7 +1110,7 @@ export const StockSelection = ({
 
       if (tickers.length === 0) {
         setError(
-          `No stocks found for "${query}". Search includes 1,400+ pre-validated US stocks. Try a different ticker or company name.`,
+          `No stocks found for "${query}". Only shares with stored prices can be found. Try a different ticker or company name.`,
         );
         setSearchResults([]);
         return;

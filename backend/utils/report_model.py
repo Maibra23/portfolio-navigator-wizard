@@ -34,7 +34,7 @@ PORTFOLIO_LABELS = {
     "market": "Market-optimized",
 }
 PORTFOLIO_EXPLAIN = {
-    "current": "the holdings and weights you built",
+    "current": "the portfolio you brought to the last step",
     "weights": "the same holdings re-weighted by the optimizer",
     "market": "holdings selected by the optimizer from the wider market",
 }

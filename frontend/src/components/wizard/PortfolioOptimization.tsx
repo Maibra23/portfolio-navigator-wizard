@@ -3489,6 +3489,8 @@ export const PortfolioOptimization = ({
                             Risk profile constraint: Maximum risk{" "}
                             {(maxRisk * 100).toFixed(0)}% | Optimized portfolio:{" "}
                             {formatPct(mvoResults.optimized_portfolio.metrics.risk)}
+                            {mvoResults.optimized_portfolio.metrics.risk > maxRisk &&
+                              ". This is above the limit. The optimizer searches in the months that all its candidates share, and accepts a somewhat higher risk when nothing stays below the limit. The figure here covers all months of the holdings it chose."}
                           </p>
                         </div>
                       );

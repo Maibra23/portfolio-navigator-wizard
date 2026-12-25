@@ -556,7 +556,7 @@ export const PortfolioBuilder: React.FC<PortfolioBuilderProps> = ({
                 Try a different ticker or company name
               </p>
               <p className="text-xs mt-2 opacity-70">
-                Search includes pre-validated US stocks only
+                Only shares with stored prices can be found
               </p>
             </div>
           )}

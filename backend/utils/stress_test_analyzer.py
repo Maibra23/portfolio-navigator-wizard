@@ -23,6 +23,9 @@ class StressTestAnalyzer:
     Analyzes portfolio resilience during historical market stress scenarios
     """
     
+    # First stored date per share when older prices were last asked for, shared by all analyzers
+    _older_prices_asked_for: Dict[str, str] = {}
+
     def __init__(self):
         self.data_service = redis_first_data_service
         # Cache for portfolio value calculations to avoid redundant computations
@@ -246,10 +249,14 @@ class StressTestAnalyzer:
         """Monthly prices per ticker, fetching older history once when the saved prices start too late."""
         data = {t: self.data_service.get_monthly_data(t) for t in tickers}
         fetcher = getattr(self.data_service, 'enhanced_data_fetcher', None)
-        too_short = [t for t, d in data.items() if d and d.get('dates') and str(min(d['dates'])) > start_date]
+        starts = {t: str(min(d['dates'])) for t, d in data.items() if d and d.get('dates')}
+        # A share that is younger than the crisis has no older prices, so it is asked for once only
+        too_short = [t for t, first in starts.items()
+                     if first > start_date and self._older_prices_asked_for.get(t) != first]
         if fetcher and too_short:
             try:
                 fetcher.refresh_specific_tickers(too_short)
+                self._older_prices_asked_for.update({t: starts[t] for t in too_short})
                 data.update({t: self.data_service.get_monthly_data(t) for t in too_short})
             except Exception as e:
                 logger.warning(f"Older prices could not be fetched for {', '.join(too_short)}: {e}")
