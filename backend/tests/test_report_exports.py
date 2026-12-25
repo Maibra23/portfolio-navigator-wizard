@@ -28,7 +28,7 @@ DATA = {
     ],
     "portfolioName": "Test & Portfolio",
     "portfolioValue": 50000, "accountType": "ISK", "taxYear": 2026, "courtageClass": "start",
-    "metrics": {"expectedReturn": 0.2, "risk": 0.18, "sharpeRatio": 0.9, "diversificationScore": 80},
+    "metrics": {"expectedReturn": 0.2, "compoundReturn": 0.18, "risk": 0.18, "sharpeRatio": 0.9, "diversificationScore": 80},
     "riskProfile": "moderate",
     "stressTestResults": {"scenarios": {"covid19": {"metrics": {"max_drawdown": -0.15, "total_return": 0.2, "recovery_months": 1},
                                                      "period": {"start": "2020-02-01", "end": "2020-04-30"}}},
@@ -82,7 +82,7 @@ def test_model_formats_and_flags():
     assert m["risk_profile"]["label"] == "Moderate"
     assert any(c == "SEK" for c, _ in m["currencies"]) and m["foreign_share"] < 1
     assert m["costs"]["setup_fx_fee"] == 100.0  # 40 000 SEK foreign x 0.25%
-    assert m["projection"]["source"] == "computed" and m["projection"]["method"] == "monte_carlo"
+    assert m["projection"]["source"] == "computed"
     assert m["meta"]["date"] == m["meta"]["generated"].strftime("%Y-%m-%d")
 
 
@@ -104,7 +104,7 @@ def test_csv_package_is_swedish_excel_ready_and_matches_model():
     median_col = rows[0].index("Median (SEK)")
     assert int(rows[-1][median_col]) == round(m["projection"]["pct"]["p50"][-1])
     summary = dict((r[0], r[1]) for r in csv.reader(io.StringIO(files["summary.csv"].decode("utf-8-sig")), delimiter=";"))
-    assert summary["Expected return per year"] == "20,00"  # decimal comma
+    assert summary["Average yearly return"] == "20,00"  # decimal comma
     assert b"(4b)" not in files["tax_comparison.csv"]
 
 

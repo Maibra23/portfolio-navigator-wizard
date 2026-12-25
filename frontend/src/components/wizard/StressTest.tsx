@@ -3514,7 +3514,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                 selectedScenario || "covid19"
                               ].monte_carlo.parameters && (
                                 <p className="text-xs text-muted-foreground">
-                                  Assumptions: expected return{" "}
+                                  Assumptions: average yearly return{" "}
                                   {(
                                     stressTestResults.scenarios[
                                       selectedScenario || "covid19"
@@ -3707,8 +3707,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       The chart shows a range of possible{" "}
                                       {horizon} returns based on{" "}
                                       {n.toLocaleString()} simulations, using
-                                      the assumed expected return and
-                                      volatility. Outcomes are hypothetical, not
+                                      the average yearly return and
+                                      volatility above. Outcomes are hypothetical, not
                                       forecasts.
                                     </p>
                                     <p>
@@ -3716,9 +3716,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         How to interpret:
                                       </strong>{" "}
                                       Each area is the share of simulations in
-                                      that return range. The 5th percentile is
-                                      worse than 5% of outcomes; the 95th is
-                                      better than 95%. These illustrate
+                                      that return range. 5% of the
+                                      simulations ended below the 5th percentile and
+                                      5% above the 95th. These illustrate
                                       uncertainty under the model.
                                     </p>
                                     <p>
@@ -4613,7 +4613,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                 </div>
                                 {hypotheticalResults.monte_carlo.parameters && (
                                   <p className="text-xs text-muted-foreground">
-                                    Assumptions: expected return{" "}
+                                    Assumptions: average yearly return{" "}
                                     {(
                                       hypotheticalResults.monte_carlo.parameters
                                         .expected_return * 100
@@ -4662,8 +4662,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           How to interpret:
                                         </strong>{" "}
                                         Each area is the share of simulations in
-                                        that return range. The 5th percentile is
-                                        worse than 5% of outcomes. These
+                                        that return range. 5% of the simulations ended below the 5th percentile. These
                                         illustrate uncertainty under the model.
                                       </p>
                                       <p>

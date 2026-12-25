@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { isFigure } from "@/lib/portfolioMetrics";
 import React, { useState, useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -458,14 +459,14 @@ export const EfficientFrontierChart = ({
   const explanationMetrics = useMemo(() => {
     const cur = currentPortfolio;
     const opt = optimalPortfolio;
-    if (!cur) return null;
-    const curRet = (cur.return ?? 0) * 100;
-    const curRisk = (cur.risk ?? 0) * 100;
+        if (!cur || !isFigure(cur.return) || !isFigure(cur.risk)) return null;
+    const curRet = cur.return * 100;
+    const curRisk = cur.risk * 100;
     const curSharpe =
       cur.sharpe_ratio != null && isFinite(cur.sharpe_ratio)
         ? cur.sharpe_ratio.toFixed(2)
         : "—";
-    if (!opt) {
+        if (!opt || !isFigure(opt.return) || !isFigure(opt.risk)) {
       return {
         currentReturn: curRet.toFixed(2),
         currentRisk: curRisk.toFixed(2),
@@ -479,8 +480,8 @@ export const EfficientFrontierChart = ({
         riskDelta: "",
       };
     }
-    const optRet = (opt.return ?? 0) * 100;
-    const optRisk = (opt.risk ?? 0) * 100;
+    const optRet = opt.return * 100;
+    const optRisk = opt.risk * 100;
     const optSharpe =
       opt.sharpe_ratio != null && isFinite(opt.sharpe_ratio)
         ? opt.sharpe_ratio.toFixed(2)
@@ -1193,8 +1194,7 @@ export const EfficientFrontierChart = ({
                   Risk and return tradeoff
                 </p>
                 <p>
-                  Expected return and volatility are positively related. In
-                  equilibrium, higher expected return is associated with higher
+                  Average return and volatility are positively related. In equilibrium, a higher average return is associated with higher
                   risk. The relationship is analogous to yield and credit risk
                   in fixed income: greater reward typically requires bearing
                   more uncertainty.{" "}
@@ -1204,7 +1204,7 @@ export const EfficientFrontierChart = ({
                       <strong style={{ color: chartTheme.text.primary }}>
                         {explanationMetrics.currentReturn}%
                       </strong>{" "}
-                      expected return at{" "}
+                      average yearly return at{" "}
                       <strong style={{ color: chartTheme.text.primary }}>
                         {explanationMetrics.currentRisk}%
                       </strong>{" "}
@@ -1233,7 +1233,7 @@ export const EfficientFrontierChart = ({
                 </p>
                 <p>
                   The curve is the mean-variance efficient set: portfolios that
-                  maximize expected return for a given level of risk, as
+                  maximize the average yearly return for a given level of risk, as
                   formalized by Harry Markowitz (1952). It is the investment
                   analogue of a production-possibility frontier, the boundary of
                   achievable risk and return outcomes.{" "}
@@ -1341,7 +1341,7 @@ export const EfficientFrontierChart = ({
                   targets maximum Sharpe ratio. In some cases the
                   weights-optimized portfolio can outperform the
                   market-optimized one. That can happen when your universe
-                  contains names with strong expected returns that the optimizer
+                  contains names with strong average returns that the optimizer
                   tilts into.{" "}
                   {weightsOptimizedTickerExample ? (
                     <>
@@ -1349,7 +1349,7 @@ export const EfficientFrontierChart = ({
                       <strong style={{ color: chartTheme.text.primary }}>
                         {weightsOptimizedTickerExample}
                       </strong>{" "}
-                      may have a higher expected return in the model than the
+                      may have a higher average return in the model than the
                       average market exposure, so the weights-optimized solution
                       can lean into it and achieve a better risk-adjusted result
                       than the market portfolio alone.
@@ -1357,7 +1357,7 @@ export const EfficientFrontierChart = ({
                   ) : (
                     <>
                       For example, certain names in the weights-optimized
-                      portfolio may have higher expected returns in the model
+                      portfolio may have higher average returns in the model
                       than the average market exposure. The optimizer can then
                       tilt into those names and deliver a better risk-adjusted
                       result than the market portfolio alone.

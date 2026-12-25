@@ -78,22 +78,12 @@ def expected_without_growth():
     return values
 
 
-def test_the_three_path_projection_uses_the_rate_of_each_year():
+def test_the_projection_uses_the_rate_of_each_year():
     from utils.five_year_projection import run_five_year_projection
 
-    answer = run_five_year_projection(1_000_000, {}, 0.0, 0.0, "ISK", 2025, "start", mode="deterministic")
+    answer = run_five_year_projection(1_000_000, {}, 0.0, 0.0, "ISK", 2025, "start")
 
     assert answer["base"] == pytest.approx(expected_without_growth(), abs=0.1)
-
-
-def test_the_simulation_uses_the_rate_of_each_year():
-    from utils.monte_carlo_projection import monte_carlo_projector
-
-    path = monte_carlo_projector._apply_annual_drag(
-        path=[1_000_000.0] * 61, account_type="ISK", tax_year=2025, courtage_class="start", weights={},
-        rebalancing_frequency="quarterly", annual_expected_return=0.0)
-
-    assert path[::12] == pytest.approx(expected_without_growth(), abs=0.1)
 
 
 def test_the_projection_says_which_years_are_an_assumption(portfolio_api):
@@ -121,10 +111,10 @@ def test_the_report_uses_the_dated_rates_and_names_the_assumption():
 
     model = build_report_model({
         "portfolio": [{"ticker": "VOLV-B.ST", "allocation": 1.0}], "portfolioValue": 350_000, "accountType": "ISK",
-        "taxYear": 2027, "courtageClass": "start", "metrics": {"expectedReturn": 0.05, "risk": 0.1}})
+        "taxYear": 2027, "courtageClass": "start", "metrics": {"expectedReturn": 0.06, "compoundReturn": 0.05, "risk": 0.1}})
 
     assert model["tax"]["schablonranta"] == pytest.approx(0.0388)
-    assert model["tax"]["year1_tax"] == pytest.approx((350_000 * 1.05 - 300_000) * 0.01164, abs=0.02)
+    assert model["tax"]["comparison"][0]["year1_tax"] == pytest.approx((350_000 * 1.05 - 300_000) * 0.01164, abs=0.02)
     text = dict(model["methodology"])["Swedish tax"]
     assert "2028 to 2031" in text and "2026-12-25" in text
 

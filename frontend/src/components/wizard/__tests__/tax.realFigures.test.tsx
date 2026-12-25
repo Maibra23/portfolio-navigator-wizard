@@ -26,7 +26,7 @@ const lossResults = [result("ISK", 7455), result("KF", 7455), result("AF", 0)];
 let projection: { status: number; body: unknown };
 beforeEach(() => {
   localStorage.clear();
-  projection = { status: 200, body: { years: [], optimistic: [], base: [], pessimistic: [], mode: "monte_carlo" } };
+  projection = { status: 200, body: { years: [], optimistic: [], base: [], pessimistic: [] } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
     const body = options?.body ? JSON.parse(String(options.body)) : {};
     const answer = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -97,8 +97,9 @@ const chart = (accountType = "ISK") =>
     courtageClass="mini" expectedReturn={-0.08} risk={0.3} />);
 
 it("shows which projection years rest on an assumption about tax", async () => {
-  const path = Array.from({ length: 6 }, (_, i) => 100000 - i * 1000);
-  projection.body = { years: [0, 1, 2, 3, 4, 5], optimistic: path, base: path, pessimistic: path, mode: "deterministic",
+  const path = Array.from({ length: 61 }, (_, i) => 100000 - i * 100);
+  projection.body = { monthly_points: path.map((_, i) => i / 12), probability_loss: 60, probability_loss_20pct: 5,
+    confidence_bands: Object.fromEntries(["p5", "p10", "p25", "p50", "p75", "p90", "p95"].map((band) => [band, path])),
     tax_assumption: "For 2028 to 2030 the projection assumes the same rates as in 2027." };
   chart("AF");
   expect(await screen.findByText(/For 2028 to 2030 the projection assumes/)).toBeInTheDocument();

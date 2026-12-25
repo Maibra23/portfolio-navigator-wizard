@@ -1,8 +1,5 @@
 """
-Tests for five-year projection with Monte Carlo support.
-
-Tests both deterministic and Monte Carlo modes, including
-shock scenario application and backward compatibility.
+Tests for the five year Monte Carlo projection and its shock scenarios.
 """
 
 import pytest
@@ -10,61 +7,6 @@ from utils.five_year_projection import (
     run_five_year_projection,
     get_projection_scenarios,
 )
-
-
-class TestDeterministicMode:
-    """Test legacy deterministic projection mode."""
-
-    @pytest.fixture
-    def base_params(self):
-        """Common parameters for tests."""
-        return {
-            "initial_capital": 100000,
-            "weights": {"AAPL": 0.5, "MSFT": 0.5},
-            "expected_return": 0.08,
-            "risk": 0.15,
-            "account_type": "ISK",
-            "tax_year": 2025,
-            "courtage_class": "mini",
-            "rebalancing_frequency": "quarterly",
-            "mode": "deterministic",
-        }
-
-    def test_deterministic_response_structure(self, base_params):
-        """Deterministic mode should return legacy structure."""
-        result = run_five_year_projection(**base_params)
-
-        assert "years" in result
-        assert "optimistic" in result
-        assert "base" in result
-        assert "pessimistic" in result
-        assert result["mode"] == "deterministic"
-
-    def test_deterministic_years_correct(self, base_params):
-        """Years should be [0, 1, 2, 3, 4, 5]."""
-        result = run_five_year_projection(**base_params)
-
-        assert result["years"] == [0, 1, 2, 3, 4, 5]
-        assert len(result["optimistic"]) == 6
-        assert len(result["base"]) == 6
-        assert len(result["pessimistic"]) == 6
-
-    def test_deterministic_initial_values(self, base_params):
-        """All scenarios should start at initial capital."""
-        result = run_five_year_projection(**base_params)
-        initial = base_params["initial_capital"]
-
-        assert result["optimistic"][0] == initial
-        assert result["base"][0] == initial
-        assert result["pessimistic"][0] == initial
-
-    def test_deterministic_ordering(self, base_params):
-        """Optimistic > Base > Pessimistic at each year."""
-        result = run_five_year_projection(**base_params)
-
-        for i in range(1, 6):  # Skip year 0 where all are equal
-            assert result["optimistic"][i] >= result["base"][i], f"Year {i}"
-            assert result["base"][i] >= result["pessimistic"][i], f"Year {i}"
 
 
 class TestMonteCarloMode:
@@ -82,7 +24,6 @@ class TestMonteCarloMode:
             "tax_year": 2025,
             "courtage_class": "mini",
             "rebalancing_frequency": "quarterly",
-            "mode": "monte_carlo",
         }
 
     def test_monte_carlo_response_structure(self, base_params):
@@ -99,7 +40,6 @@ class TestMonteCarloMode:
         assert "confidence_bands" in result
         assert "monthly_points" in result
         assert "probability_loss" in result
-        assert result["mode"] == "monte_carlo"
 
     def test_monte_carlo_confidence_bands(self, base_params):
         """Should have all percentile bands."""
@@ -135,9 +75,8 @@ class TestMonteCarloMode:
         result = run_five_year_projection(**base_params)
 
         # optimistic = p75, base = p50, pessimistic = p25 (annual samples)
-        assert len(result["optimistic"]) == 6
-        assert len(result["base"]) == 6
-        assert len(result["pessimistic"]) == 6
+        for name, band in (("optimistic", "p75"), ("base", "p50"), ("pessimistic", "p25")):
+            assert result[name] == result["confidence_bands"][band][::12]
 
 
 class TestShockScenarios:
@@ -154,7 +93,6 @@ class TestShockScenarios:
             "account_type": "ISK",
             "tax_year": 2025,
             "courtage_class": "mini",
-            "mode": "monte_carlo",
         }
 
     def test_shock_scenario_applied(self, base_params):
@@ -186,15 +124,9 @@ class TestShockScenarios:
         assert result.get("shock_scenario") == "rate_hike"
 
     def test_invalid_shock_scenario(self, base_params):
-        """Invalid shock scenario should be ignored gracefully."""
-        result = run_five_year_projection(
-            **base_params,
-            shock_scenario="nonexistent_scenario"
-        )
-
-        # Should still return valid result
-        assert "base" in result
-        assert len(result["base"]) > 0
+        """An unknown scenario is an error, so nobody takes the normal projection for a shocked one."""
+        with pytest.raises(ValueError):
+            run_five_year_projection(**base_params, shock_scenario="nonexistent_scenario")
 
 
 class TestGetProjectionScenarios:
@@ -220,22 +152,6 @@ class TestGetProjectionScenarios:
 class TestEdgeCases:
     """Test edge cases and error handling."""
 
-    def test_zero_capital(self):
-        """Should handle zero capital gracefully."""
-        result = run_five_year_projection(
-            initial_capital=0,
-            weights={"AAPL": 1.0},
-            expected_return=0.08,
-            risk=0.15,
-            account_type="ISK",
-            tax_year=2025,
-            courtage_class="mini",
-            mode="deterministic",
-        )
-
-        # Should return valid structure
-        assert "base" in result
-
     def test_high_volatility(self):
         """Should handle high volatility portfolios."""
         result = run_five_year_projection(
@@ -246,7 +162,6 @@ class TestEdgeCases:
             account_type="ISK",
             tax_year=2025,
             courtage_class="mini",
-            mode="monte_carlo",
         )
 
         # Should have higher probability of loss with high vol
@@ -262,7 +177,6 @@ class TestEdgeCases:
             account_type="ISK",
             tax_year=2025,
             courtage_class="mini",
-            mode="monte_carlo",
         )
 
         # Final median should be less than initial

@@ -13,12 +13,10 @@
  */
 import { formatSEK } from "@/lib/format";
 import { readApiError } from "@/lib/portfolioMetrics";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  AreaChart,
   Area,
-  LineChart,
   Line,
   XAxis,
   YAxis,
@@ -67,20 +65,16 @@ interface FiveYearProjectionChartProps {
   ) => void;
 }
 
+/** One month: the values at each percentile of the simulated outcomes */
 interface ProjectionDataPoint {
-  year: number;
-  time?: number; // For monthly resolution
-  optimistic: number; // p75
-  base: number; // p50
-  pessimistic: number; // p25
-  p5?: number;
-  p10?: number;
-  p90?: number;
-  p95?: number;
-  // For confidence band rendering (area between values)
-  band_90?: number; // p95 - p5
-  band_80?: number; // p90 - p10
-  band_50?: number; // p75 - p25
+  time: number;
+  p5: number;
+  p10: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number;
+  p95: number;
 }
 
 interface ShockScenario {
@@ -92,34 +86,29 @@ interface ShockScenario {
   return_impact: string;
 }
 
+const BANDS = ["p5", "p10", "p25", "p50", "p75", "p90", "p95"] as const;
+
 interface ProjectionResponse {
-  years: number[];
-  optimistic: number[];
-  base: number[];
-  pessimistic: number[];
-  confidence_bands?: {
-    p5: number[];
-    p10: number[];
-    p25: number[];
-    p50: number[];
-    p75: number[];
-    p90: number[];
-    p95: number[];
-  };
-  monthly_points?: number[];
-  probability_loss?: number;
-  probability_loss_20pct?: number;
-  mode: string;
-  shock_scenario?: string | null;
+  confidence_bands: Record<(typeof BANDS)[number], number[]>;
+  monthly_points: number[];
+  probability_loss: number;
+  probability_loss_20pct: number;
   /** Which years use tax rates that are not confirmed yet */
-  tax_assumption?: string;
-  statistics?: {
-    mean_final: number;
-    median_final: number;
-    p5_final: number;
-    p95_final: number;
-  };
+  tax_assumption: string;
 }
+
+/** The monthly points of the chart. Throws when a figure is missing, so nothing is drawn as zero. */
+const toPoints = (json: ProjectionResponse): ProjectionDataPoint[] => {
+  const points = (json.monthly_points ?? []).map((time, i) => ({
+    time,
+    ...Object.fromEntries(BANDS.map((band) => [band, json.confidence_bands?.[band]?.[i]])),
+  })) as ProjectionDataPoint[];
+  const complete = points.every((point) => BANDS.every((band) => Number.isFinite(point[band])));
+  if (points.length < 2 || !complete || !Number.isFinite(json.probability_loss) || !Number.isFinite(json.probability_loss_20pct)) {
+    throw new Error("The projection is incomplete and is not shown.");
+  }
+  return points;
+};
 
 export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = ({
   weights,
@@ -140,15 +129,12 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   const [data, setData] = useState<ProjectionDataPoint[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [projectionMode, setProjectionMode] = useState<string>("monte_carlo");
-  const [probabilityLoss, setProbabilityLoss] = useState<number | null>(null);
-  const [probabilityLoss20, setProbabilityLoss20] = useState<number | null>(null);
-  const [taxAssumption, setTaxAssumption] = useState<string | null>(null);
-  const [statistics, setStatistics] = useState<ProjectionResponse["statistics"] | null>(null);
+  const [result, setResult] = useState<ProjectionResponse | null>(null);
 
   // Shock scenario state
   const [shockScenarios, setShockScenarios] = useState<ShockScenario[]>([]);
   const [selectedShock, setSelectedShock] = useState<string>("none");
+  const [shockError, setShockError] = useState(false);
 
   const canFetch = Boolean(
     accountType &&
@@ -162,25 +148,28 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   // Fetch available shock scenarios on mount
   useEffect(() => {
     fetch("/api/v1/portfolio/projection/shock-scenarios")
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.scenarios) {
-          setShockScenarios(json.scenarios);
-        }
+      .then((res) => {
+        if (!res.ok) throw new Error(res.statusText);
+        return res.json();
       })
-      .catch(() => {
-        // Silently fail - shock scenarios are optional
-      });
+      .then((json) => setShockScenarios(json.scenarios))
+      .catch(() => setShockError(true));
   }, []);
 
   // Fetch projection data
   useEffect(() => {
-    if (!canFetch) {
-      setData(null);
-      return;
-    }
-    setLoading(true);
+    const shock = selectedShock !== "none" ? selectedShock : null;
+    const settings = {
+      shockScenario: shock,
+      shockLabel: shock ? shockScenarios.find((sc) => sc.id === shock)?.name ?? shock : null,
+    };
+    // The earlier projection no longer belongs to these settings, so the report must not use it
+    onProjectionChange?.(null, settings);
+    setData(null);
     setError(null);
+    if (!canFetch) return;
+    setLoading(true);
+    let outdated = false;
 
     const requestBody: any = {
       weights,
@@ -191,13 +180,9 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
       expectedReturn,
       risk,
       rebalancingFrequency,
-      mode: "monte_carlo", // Always request Monte Carlo for confidence bands
     };
 
-    // Add shock scenario if selected
-    if (selectedShock && selectedShock !== "none") {
-      requestBody.shockScenario = selectedShock;
-    }
+    if (shock) requestBody.shockScenario = shock;
 
     fetch("/api/v1/portfolio/projection/five-year", {
       method: "POST",
@@ -209,49 +194,20 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
         return res.json();
       })
       .then((json: ProjectionResponse) => {
-        const shock = selectedShock && selectedShock !== "none" ? selectedShock : null;
-        onProjectionChange?.(json as unknown as Record<string, unknown>, {
-          shockScenario: shock,
-          shockLabel: shock ? shockScenarios.find((sc) => sc.id === shock)?.name ?? shock : null,
-        });
-        setProjectionMode(json.mode || "deterministic");
-        setProbabilityLoss(json.probability_loss ?? null);
-        setProbabilityLoss20(json.probability_loss_20pct ?? null);
-        setStatistics(json.statistics ?? null);
-        setTaxAssumption(json.tax_assumption ?? null);
-
-        // Check if we have confidence bands (Monte Carlo mode)
-        if (json.confidence_bands && json.monthly_points) {
-          // Use monthly resolution for smooth charts
-          const points: ProjectionDataPoint[] = json.monthly_points.map((time, i) => ({
-            time,
-            year: Math.floor(time),
-            optimistic: json.confidence_bands!.p75[i] ?? 0,
-            base: json.confidence_bands!.p50[i] ?? 0,
-            pessimistic: json.confidence_bands!.p25[i] ?? 0,
-            p5: json.confidence_bands!.p5[i] ?? 0,
-            p10: json.confidence_bands!.p10[i] ?? 0,
-            p90: json.confidence_bands!.p90[i] ?? 0,
-            p95: json.confidence_bands!.p95[i] ?? 0,
-          }));
-          setData(points);
-        } else {
-          // Fallback to annual data (deterministic mode)
-          const points: ProjectionDataPoint[] = json.years.map((year, i) => ({
-            year,
-            time: year,
-            optimistic: json.optimistic[i] ?? 0,
-            base: json.base[i] ?? 0,
-            pessimistic: json.pessimistic[i] ?? 0,
-          }));
-          setData(points);
-        }
+        if (outdated) return;
+        setData(toPoints(json));
+        setResult(json);
+        onProjectionChange?.(json as unknown as Record<string, unknown>, settings);
       })
       .catch((e) => {
-        setError(e.message || "Failed to load projection");
-        setData(null);
+        if (!outdated) setError(e.message || "The projection could not be calculated.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!outdated) setLoading(false);
+      });
+    return () => {
+      outdated = true;
+    };
   }, [
     canFetch,
     weights,
@@ -264,11 +220,6 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
     rebalancingFrequency,
     selectedShock,
   ]);
-
-  // Check if we have Monte Carlo confidence band data
-  const hasConfidenceBands = useMemo(() => {
-    return data && data.length > 0 && data[0].p5 !== undefined;
-  }, [data]);
 
   if (!canFetch) {
     return (
@@ -308,7 +259,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
     );
   }
 
-  if (error || !data || data.length === 0) {
+  if (error || !data || !result) {
     return (
       <Card>
         <CardHeader>
@@ -332,55 +283,40 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
         ? `${(value / 1e3).toFixed(0)}k`
         : value.toFixed(0);
 
-  // Calculate summary metrics
-  const initialValue = data[0]?.base || capital;
-  const finalData = data[data.length - 1];
-  const finalBaseValue = finalData?.base || capital;
-  const finalOptimisticValue = finalData?.optimistic || capital;
-  const finalPessimisticValue = finalData?.pessimistic || capital;
-  const finalP5 = finalData?.p5 ?? finalPessimisticValue;
-  const finalP95 = finalData?.p95 ?? finalOptimisticValue;
-
-  const totalGrowthBase = finalBaseValue - initialValue;
-  const totalGrowthPercentBase = (finalBaseValue / initialValue - 1) * 100;
-  const annualizedReturnBase = (Math.pow(finalBaseValue / initialValue, 1 / 5) - 1) * 100;
-
-  const totalGrowthPercentOptimistic = (finalOptimisticValue / initialValue - 1) * 100;
-  const totalGrowthPercentPessimistic = (finalPessimisticValue / initialValue - 1) * 100;
+  // Growth is measured from the amount invested, so buying costs count as a loss
+  const final = data[data.length - 1];
+  const growthPercent = (value: number) => (value / capital - 1) * 100;
+  const medianPerYear = (Math.pow(final.p50 / capital, 1 / 5) - 1) * 100;
 
   // Get selected shock scenario details
   const activeShock = shockScenarios.find((s) => s.id === selectedShock);
 
   // Custom tooltip with detailed breakdown (compact)
-  const CustomTooltip = ({ active, payload, label }: any) => {
+  const CustomTooltip = ({ active, payload }: any) => {
     if (!active || !payload || payload.length === 0) return null;
 
     const point = payload[0]?.payload as ProjectionDataPoint;
-    const yearLabel = point?.time !== undefined ? `Year ${point.time.toFixed(1)}` : `Year ${label}`;
-
     return (
       <div className="space-y-0.5" style={{ maxWidth: "160px" }}>
-        <p className="font-semibold text-xs">{yearLabel}</p>
-        {point?.p95 !== undefined && (
-          <div className="space-y-0.5 text-[10px]">
-            <div className="flex justify-between gap-2">
-              <span style={{ color: optimisticColor }}>95th:</span>
-              <span className="font-medium">{formatSEKAxis(point.p95)}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span style={{ color: medianColor }}>Median:</span>
-              <span>{formatSEKAxis(point.base)}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span style={{ color: pessimisticColor }}>5th:</span>
-              <span className="font-medium">{formatSEKAxis(point.p5!)}</span>
-            </div>
+        <p className="font-semibold text-xs">Year {point.time.toFixed(1)}</p>
+        <div className="space-y-0.5 text-[10px]">
+          <div className="flex justify-between gap-2">
+            <span style={{ color: optimisticColor }}>95th:</span>
+            <span className="font-medium">{formatSEKAxis(point.p95)}</span>
           </div>
-        )}
+          <div className="flex justify-between gap-2">
+            <span style={{ color: medianColor }}>Median:</span>
+            <span>{formatSEKAxis(point.p50)}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span style={{ color: pessimisticColor }}>5th:</span>
+            <span className="font-medium">{formatSEKAxis(point.p5)}</span>
+          </div>
+        </div>
         <div className="border-t border-border pt-1 mt-1 text-[10px] text-muted-foreground">
           Growth:{" "}
-          <span style={{ color: point.base >= initialValue ? optimisticColor : pessimisticColor }}>
-            {((point.base / initialValue - 1) * 100).toFixed(1)}%
+          <span style={{ color: point.p50 >= capital ? optimisticColor : pessimisticColor }}>
+            {growthPercent(point.p50).toFixed(1)}%
           </span>
         </div>
       </div>
@@ -394,11 +330,9 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           <CardTitle className="text-base flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
             5-Year Projection (Tax & Cost Adjusted)
-            {projectionMode === "monte_carlo" && (
-              <Badge variant="outline" className="text-[10px] ml-2">
-                Monte Carlo
-              </Badge>
-            )}
+            <Badge variant="outline" className="text-[10px] ml-2">
+              Monte Carlo
+            </Badge>
             <UITooltip>
               <TooltipTrigger asChild>
                 <span className="inline-flex cursor-help text-muted-foreground hover:text-foreground">
@@ -410,9 +344,8 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                 <div className="space-y-2 text-xs">
                   <p>
                     Based on <strong>5,000 simulated paths</strong> using Geometric
-                    Brownian Motion (GBM) with your portfolio's expected return (
-                    {(expectedReturn * 100).toFixed(1)}%) and volatility (
-                    {(risk * 100).toFixed(1)}%).
+                    Brownian Motion (GBM) with your portfolio's {`average yearly return of ${(expectedReturn * 100).toFixed(1)}%`} and
+                    volatility of {(risk * 100).toFixed(1)}%.
                   </p>
                   <p>
                     <strong>Confidence Bands:</strong>
@@ -430,13 +363,16 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
             </UITooltip>
           </CardTitle>
           <p className="text-xs text-muted-foreground mt-1">
-            {hasConfidenceBands
-              ? "Shaded bands show probability ranges of possible outcomes"
-              : "Three scenarios showing portfolio growth after taxes and costs"}
+            {`Simulated with your average yearly return of ${(expectedReturn * 100).toFixed(1)}%. Shaded bands show the range of outcomes.`}
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Shock Scenario Selector */}
+          {shockError && (
+            <p className="text-xs text-muted-foreground">
+              The stress scenarios could not be loaded. The projection below has no stress added.
+            </p>
+          )}
           {shockScenarios.length > 0 && (
             <div className="flex items-center gap-3">
               <span className="text-sm font-medium">Stress scenario:</span>
@@ -478,28 +414,27 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {[
               {
-                label: hasConfidenceBands ? "75th Percentile" : "Optimistic",
+                label: "75th Percentile",
                 icon: TrendingUp,
-                value: finalOptimisticValue,
-                growth: totalGrowthPercentOptimistic,
+                value: final.p75,
                 suffix: "over 5 years",
               },
               {
-                label: hasConfidenceBands ? "Median (50th)" : "Base Scenario",
+                label: "Median (50th)",
                 icon: Minus,
-                value: finalBaseValue,
-                growth: totalGrowthPercentBase,
-                suffix: `(${annualizedReturnBase.toFixed(1)}%/yr)`,
+                value: final.p50,
+                suffix: `over 5 years (${medianPerYear < 0 ? "\u2212" : ""}${Math.abs(medianPerYear).toFixed(1)}%/yr)`,
                 emphasis: true,
               },
               {
-                label: hasConfidenceBands ? "25th Percentile" : "Pessimistic",
+                label: "25th Percentile",
                 icon: TrendingDown,
-                value: finalPessimisticValue,
-                growth: totalGrowthPercentPessimistic,
+                value: final.p25,
                 suffix: "over 5 years",
               },
-            ].map(({ label, icon: Icon, value, growth, suffix, emphasis }) => (
+            ].map(({ label, icon: Icon, value, suffix, emphasis }) => {
+              const growth = growthPercent(value);
+              return (
               <Card key={label} className={emphasis ? "border-primary/40" : undefined}>
                 <CardContent className="pt-4 pb-3">
                   <div className="flex items-center gap-1.5 mb-1">
@@ -513,41 +448,33 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   </p>
                 </CardContent>
               </Card>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Probability metrics (Monte Carlo only) */}
-          {probabilityLoss !== null && (
-            <div className="flex flex-wrap gap-4 text-sm">
-              <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">Probability of loss:</span>
-                <Badge variant={probabilityLoss > 30 ? "destructive" : "outline"}>
-                  {probabilityLoss.toFixed(0)}%
-                </Badge>
-              </div>
-              {probabilityLoss20 !== null && probabilityLoss20 > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">Probability of 20%+ loss:</span>
-                  <Badge variant={probabilityLoss20 > 10 ? "destructive" : "outline"}>
-                    {probabilityLoss20.toFixed(0)}%
-                  </Badge>
-                </div>
-              )}
-              {statistics?.p5_final && (
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">5th percentile (worst case):</span>
-                  <span className="font-medium">
-                    {formatSEK(statistics.p5_final)}
-                  </span>
-                </div>
-              )}
+          {/* Probability metrics */}
+          <div className="flex flex-wrap gap-4 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">Simulated outcomes below the amount invested:</span>
+              <Badge variant={result.probability_loss > 30 ? "destructive" : "outline"}>
+                {result.probability_loss.toFixed(1)}%
+              </Badge>
             </div>
-          )}
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">More than 20% below:</span>
+              <Badge variant={result.probability_loss_20pct > 10 ? "destructive" : "outline"}>
+                {result.probability_loss_20pct.toFixed(1)}%
+              </Badge>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">1 in 20 outcomes ended below:</span>
+              <span className="font-medium">{formatSEK(final.p5)}</span>
+            </div>
+          </div>
 
           {/* Chart */}
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              {hasConfidenceBands ? (
                 <ComposedChart
                   data={data}
                   margin={{ top: 8, right: 16, left: 8, bottom: 8 }}
@@ -598,7 +525,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   />
                   <Area
                     type="monotone"
-                    dataKey={(d: ProjectionDataPoint) => (d.p95 ?? 0) - (d.p5 ?? 0)}
+                    dataKey={(d: ProjectionDataPoint) => d.p95 - d.p5}
                     stackId="band90"
                     fill={medianColor}
                     fillOpacity={0.08}
@@ -616,7 +543,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   />
                   <Area
                     type="monotone"
-                    dataKey={(d: ProjectionDataPoint) => (d.p90 ?? 0) - (d.p10 ?? 0)}
+                    dataKey={(d: ProjectionDataPoint) => d.p90 - d.p10}
                     stackId="band80"
                     fill={medianColor}
                     fillOpacity={0.12}
@@ -627,14 +554,14 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   {/* 50% confidence band (p25 to p75) - darkest */}
                   <Area
                     type="monotone"
-                    dataKey="pessimistic"
+                    dataKey="p25"
                     stackId="band50"
                     fill="transparent"
                     stroke="none"
                   />
                   <Area
                     type="monotone"
-                    dataKey={(d: ProjectionDataPoint) => d.optimistic - d.pessimistic}
+                    dataKey={(d: ProjectionDataPoint) => d.p75 - d.p25}
                     stackId="band50"
                     fill={medianColor}
                     fillOpacity={0.2}
@@ -645,7 +572,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                   {/* Median line */}
                   <Line
                     type="monotone"
-                    dataKey="base"
+                    dataKey="p50"
                     name="Median"
                     stroke={medianColor}
                     strokeWidth={2.5}
@@ -660,87 +587,26 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                     }}
                   />
                 </ComposedChart>
-              ) : (
-                // Fallback to simple line chart for deterministic mode
-                <LineChart
-                  data={data}
-                  margin={{ top: 8, right: 16, left: 8, bottom: 8 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} />
-                  <XAxis
-                    dataKey="year"
-                    tick={{ fontSize: 11 }}
-                    label={{
-                      value: "Year",
-                      position: "insideBottom",
-                      offset: -4,
-                      style: { fontSize: 11 },
-                    }}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 10 }}
-                    tickFormatter={formatSEKAxis}
-                    label={{
-                      value: "Portfolio Value (SEK)",
-                      angle: -90,
-                      position: "insideLeft",
-                      style: { fontSize: 11 },
-                    }}
-                  />
-                  <Tooltip content={<CustomTooltip />} {...getRechartsTooltipProps(theme)} />
-                  <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
-                  <Line
-                    type="monotone"
-                    dataKey="optimistic"
-                    name="Optimistic"
-                    stroke={optimisticColor}
-                    strokeWidth={2.5}
-                    dot={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="base"
-                    name="Base"
-                    stroke={medianColor}
-                    strokeWidth={3}
-                    dot={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="pessimistic"
-                    name="Pessimistic"
-                    stroke={pessimisticColor}
-                    strokeWidth={2.5}
-                    dot={false}
-                  />
-                </LineChart>
-              )}
             </ResponsiveContainer>
           </div>
 
           {/* Explanatory text */}
           <div className="text-xs text-muted-foreground space-y-2 border-t pt-3">
-            {hasConfidenceBands ? (
-              <>
-                <p>
-                  This chart uses <strong>Monte Carlo simulation</strong> (5,000 paths) to
-                  show the range of possible portfolio values. The shaded bands represent
-                  confidence intervals — the darker the shade, the more likely those
-                  outcomes.
-                </p>
-                <p>
-                  <strong>How to read:</strong> The solid line is the median (50%
-                  chance of being above or below). There's a 90% chance your portfolio
-                  will end up within the lightest band, and 50% chance within the darkest.
-                </p>
-              </>
-            ) : (
-              <p>
-                This chart shows three deterministic scenarios based on your portfolio's
-                expected return and volatility. The base scenario uses your expected return
-                directly.
-              </p>
-            )}
+            <p>
+              This chart uses <strong>Monte Carlo simulation</strong> (5,000 paths) to
+              show a range of possible portfolio values. The past says little about the
+              future, so real results can fall outside every band.
+            </p>
+            <p>
+              <strong>How to read:</strong> The solid line is the median: half of the simulated
+              outcomes ended higher and half lower. 90% of them ended within the lightest band
+              and 50% within the darkest.
+            </p>
+            <p>
+              <strong>Two kinds of return:</strong> The simulation starts from the average yearly
+              return and adds the ups and downs itself. The median therefore grows more slowly
+              than the average, just as your compound yearly return is lower than your average one.
+            </p>
             <p>
               <strong>Included costs:</strong>
             </p>
@@ -753,7 +619,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
               <li>One-time setup: courtage ({courtageClass} class) and 0.25% currency-exchange fee on foreign holdings</li>
               <li>Quarterly rebalancing costs</li>
             </ul>
-            {taxAssumption && <p>{taxAssumption}</p>}
+            {result.tax_assumption && <p>{result.tax_assumption}</p>}
           </div>
           <DataSourceAttribution />
         </CardContent>

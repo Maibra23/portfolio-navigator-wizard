@@ -48,6 +48,20 @@ def yearly_risk(returns: pd.Series) -> float:
     return float(returns.std() * np.sqrt(MONTHS_PER_YEAR))
 
 
+def log_growth(average_return: float) -> float:
+    """ln(1 + r): the continuous yearly growth that gives the average return r after one year."""
+    if average_return is None or not np.isfinite(average_return) or average_return <= -1:
+        raise ValueError("The average yearly return must be a number above minus 100 percent")
+    return float(np.log1p(average_return))
+
+
+def checked_risk(risk: float) -> float:
+    """The yearly risk, or a ValueError when it is missing or negative."""
+    if risk is None or not np.isfinite(risk) or risk < 0:
+        raise ValueError("The yearly risk must be a number that is zero or higher")
+    return float(risk)
+
+
 def max_drawdown(returns: pd.Series) -> float:
     """Largest fall from an earlier top, as a negative number. The start counts as a top."""
     value = np.concatenate([[1.0], np.cumprod(1 + np.asarray(returns, dtype=float))])

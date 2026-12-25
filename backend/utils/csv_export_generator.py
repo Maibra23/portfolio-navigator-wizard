@@ -10,25 +10,22 @@ no units in cells); units are in the column headers. README.txt explains the fil
 
 import base64
 import csv
-import logging
 from io import StringIO
 from typing import Any, Dict, List, Optional
 
-from .report_model import build_report_model, fmt_pct
-
-logger = logging.getLogger(__name__)
+from .report_model import MISSING, build_report_model
 
 BOM = "﻿"
 
 
 def _n(v: Any, decimals: int = 2) -> str:
-    """Number with decimal comma; empty for missing values."""
+    """Number with decimal comma, or the word missing."""
     try:
         f = float(v)
     except (TypeError, ValueError):
-        return ""
+        return MISSING
     if f != f:  # NaN
-        return ""
+        return MISSING
     return f"{f:.{decimals}f}".replace(".", ",")
 
 
@@ -37,7 +34,7 @@ def _pct(fraction: Any, decimals: int = 2) -> str:
     try:
         return _n(float(fraction) * 100, decimals)
     except (TypeError, ValueError):
-        return ""
+        return MISSING
 
 
 def _csv(header: List[str], rows: List[List[Any]]) -> bytes:
@@ -66,12 +63,9 @@ class CSVExportGenerator:
             ("quality_scores.csv", self._quality), ("stress_test_results.csv", self._stress),
             ("stress_test_series.csv", self._stress_series), ("glossary.csv", self._glossary),
         ):
-            try:
-                content = fn(m)
-                if content:
-                    files.append(_file(name, content))
-            except Exception as e:  # pragma: no cover
-                logger.warning("CSV %s failed: %s", name, e)
+            content = fn(m)
+            if content:
+                files.append(_file(name, content))
         return files
 
     # files -------------------------------------------------------------------
@@ -93,7 +87,7 @@ class CSVExportGenerator:
             "summary.csv                 Key figures (same as Table 'Key figures' in the PDF)",
             "holdings.csv                Holdings, sector, currency, weight and amount",
             "projection_5y.csv           Five-year projection percentiles per year (SEK, after tax and costs)",
-            "tax_comparison.csv          ISK / KF / AF over five years at the expected return",
+            "tax_comparison.csv          ISK / KF / AF over five years at the compound yearly return",
             "costs.csv                   Setup and yearly costs",
             "cost_breakdown.csv          Courtage and currency-exchange fee per holding at purchase",
             "optimization_comparison.csv Current, weights-optimized and market-optimized portfolios",
@@ -121,7 +115,8 @@ class CSVExportGenerator:
             ["Tax year", m["tax_year"], ""],
             ["Courtage class", m["costs"]["class_label"], ""],
             ["Amount invested", _n(m["capital"], 0), "SEK"],
-            ["Expected return per year", _pct(mt["expected_return"]), "%"],
+            ["Compound yearly return", _pct(mt["compound_return"]), "%"],
+            ["Average yearly return", _pct(mt["average_return"]), "%"],
             ["Volatility per year", _pct(mt["volatility"]), "%"],
             ["Sharpe ratio", _n(mt["sharpe"], 3), ""],
             ["Risk-free rate used in Sharpe", _pct(mt["risk_free_rate"]), "%"],
@@ -129,13 +124,14 @@ class CSVExportGenerator:
             ["Diversification assessment", mt["diversification_rating"], ""],
             ["Share in foreign currencies", _pct(m["foreign_share"], 1), "%"],
         ]
-        if proj:
+        if not proj:
+            rows.append(["Median value after 5 years", MISSING, "SEK"])
+        else:
             pc = proj["pct"]
             rows += [["Median value after 5 years", _n(pc["p50"][-1], 0), "SEK"],
                      ["25th percentile after 5 years", _n(pc["p25"][-1], 0), "SEK"]]
-            if pc.get("p5"):
-                rows.append(["5th percentile after 5 years", _n(pc["p5"][-1], 0), "SEK"])
-            rows.append(["Chance of ending below amount invested (5 years)", _n(proj.get("prob_loss"), 1), "%"])
+            rows.append(["5th percentile after 5 years", _n(pc["p5"][-1], 0), "SEK"])
+            rows.append(["Chance of ending below amount invested (5 years)", _n(proj["prob_loss"], 1), "%"])
         if st.get("resilience_score") is not None:
             rows.append(["Resilience score", _n(st["resilience_score"], 0), "0-100"])
         rows.append(["Total cost first year", _n(m["costs"]["first_year_total"], 2), "SEK"])
@@ -145,12 +141,12 @@ class CSVExportGenerator:
         rows = [[h["ticker"], h["name"], h["sector"], h["currency"], _pct(h["weight"]), _n(h["value"], 2)] for h in m["holdings"]]
         return _csv(["Ticker", "Company", "Sector", "Currency", "Weight (%)", "Amount (SEK)"], rows)
 
-    def _projection(self, m: Dict[str, Any]) -> Optional[bytes]:
+    def _projection(self, m: Dict[str, Any]) -> bytes:
         proj = m.get("projection")
         if not proj:
-            return None
+            return _csv(["Note"], [[m["projection_missing"]]])
         pc = proj["pct"]
-        cols = [k for k in ("p5", "p25", "p50", "p75", "p95") if pc.get(k)]
+        cols = ["p5", "p25", "p50", "p75", "p95"]
         names = {"p5": "5th percentile (SEK)", "p25": "25th percentile (SEK)", "p50": "Median (SEK)",
                  "p75": "75th percentile (SEK)", "p95": "95th percentile (SEK)"}
         rows = [[y] + [_n(pc[k][i], 0) for k in cols] for i, y in enumerate(proj["years"])]
@@ -158,6 +154,8 @@ class CSVExportGenerator:
 
     def _tax(self, m: Dict[str, Any]) -> bytes:
         tx = m["tax"]
+        if not tx["comparison"]:
+            return _csv(["Note"], [["The comparison is missing, because the compound yearly return of this portfolio is not known."]])
         rows = [[r["account"], "Yes" if r["account"] == tx["account"] else "No",
                  _n(r["year1_tax"], 0) if r["account"] != "AF" else "", _n(r["tax_5y"], 0), _n(r["after_tax_5y"], 0), r["when"]]
                 for r in tx["comparison"]]
@@ -185,9 +183,9 @@ class CSVExportGenerator:
         opt = m.get("optimization")
         if not opt or not opt.get("rows"):
             return None
-        rows = [[r["label"], "Yes" if r["selected"] else "No", _pct(r["expected_return"]), _pct(r["volatility"]),
+        rows = [[r["label"], "Yes" if r["selected"] else "No", _pct(r["compound_return"]), _pct(r["average_return"]), _pct(r["volatility"]),
                  _n(r["sharpe"], 3), ", ".join(r["tickers"])] for r in opt["rows"]]
-        return _csv(["Portfolio", "In this report", "Expected return (%)", "Volatility (%)", "Sharpe ratio", "Holdings"], rows)
+        return _csv(["Portfolio", "In this report", "Compound yearly return (%)", "Average yearly return (%)", "Volatility (%)", "Sharpe ratio", "Holdings"], rows)
 
     def _monte_carlo(self, m: Dict[str, Any]) -> Optional[bytes]:
         mc = m.get("monte_carlo") or []

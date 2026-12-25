@@ -11,6 +11,8 @@ import logging
 from typing import Dict, List, Optional
 from enum import Enum
 
+import numpy as np
+
 logger = logging.getLogger(__name__)
 
 # Single source-of-truth date for parameter validity
@@ -235,6 +237,22 @@ class AvanzaCourtageCalculator:
             "turnover_per_rebalance": self.REBALANCE_TURNOVER,
             "transaction_count": len(transactions)
         }
+    
+    def rebalancing_costs(self, values: np.ndarray, weights: Dict[str, float],
+                          courtage_class: str, frequency: str = 'quarterly') -> np.ndarray:
+        """Yearly rebalancing cost for many portfolio values at once, with the same rules as above."""
+        self.calculate_courtage(0.0, courtage_class)  # raises ValueError for an unknown class
+        rules = {name.lower(): rule for name, rule in self.COURTAGE_RULES.items()}
+        courtage = rules[courtage_class.lower()].get('function', lambda _: 0.0)
+        cost = np.zeros(len(values))
+        for ticker, weight in weights.items():
+            if weight <= 0:
+                continue
+            traded = np.asarray(values, dtype=float) * weight * self.REBALANCE_TURNOVER
+            cost += np.where(traded > 0, np.vectorize(courtage, otypes=[float])(traded), 0.0)
+            if self.is_foreign_listing(ticker):
+                cost += traded * self.FX_FEE_RATE
+        return cost * self.REBALANCING_FREQUENCY[frequency]
     
     def estimate_total_costs(self, portfolio: List[Dict], 
                             courtage_class: str,

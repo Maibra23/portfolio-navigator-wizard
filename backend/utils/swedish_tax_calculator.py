@@ -10,6 +10,8 @@ import logging
 import math
 from typing import Dict, Optional
 
+import numpy as np
+
 from .swedish_tax_rates import CAPITAL_TAX_RATE, FUND_STANDARD_INCOME_RATE, rates_for_year
 
 logger = logging.getLogger(__name__)
@@ -46,6 +48,11 @@ class SwedishTaxCalculator:
         if value < 0 and not allow_negative:
             raise ValueError(f"{field_name} cannot be negative")
     
+    def isk_tax(self, capital, year: int):
+        """Yearly ISK and KF tax without rounding, for one amount or a numpy array of amounts."""
+        rates = rates_for_year(year)
+        return np.maximum(0.0, capital - rates["tax_free_level"]) * rates["standard_rate"] * self.ISK_TAX_RATE
+    
     def calculate_isk_tax(self, capital_underlag: float, year: int) -> Dict[str, float]:
         """
         Calculate the yearly tax of an ISK. KF uses the same calculation.
@@ -66,7 +73,7 @@ class SwedishTaxCalculator:
         
         taxable_capital = max(0.0, capital_underlag - rates["tax_free_level"])
         schablonintakt = taxable_capital * rates["standard_rate"]
-        annual_tax = schablonintakt * self.ISK_TAX_RATE
+        annual_tax = float(self.isk_tax(capital_underlag, year))
         effective_tax_rate = annual_tax / capital_underlag * 100 if capital_underlag > 0 else 0.0
         
         return {

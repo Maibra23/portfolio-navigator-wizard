@@ -4330,8 +4330,7 @@ export const PortfolioOptimization = ({
                               Risk and return tradeoff
                             </p>
                             <p>
-                              Expected return and volatility are positively
-                              related. In equilibrium, higher expected return is
+                              Average return and volatility are positively related. In equilibrium, a higher average return is
                               associated with higher risk. The relationship is
                               analogous to yield and credit risk in fixed
                               income: greater reward typically requires bearing
@@ -4349,7 +4348,7 @@ export const PortfolioOptimization = ({
                                     }
                                     %
                                   </strong>{" "}
-                                  expected return at{" "}
+                                  average yearly return at{" "}
                                   <strong
                                     style={{
                                       color: chartTheme.text.primary,
@@ -4400,8 +4399,7 @@ export const PortfolioOptimization = ({
                             </p>
                             <p>
                               The curve is the mean-variance efficient set:
-                              portfolios that maximize expected return for a
-                              given level of risk, as formalized by Harry
+                              portfolios that maximize the average yearly return for a given level of risk, as formalized by Harry
                               Markowitz (1952). It is the investment analogue of
                               a production-possibility frontier, the boundary of
                               achievable risk and return outcomes.{" "}
@@ -4556,7 +4554,7 @@ export const PortfolioOptimization = ({
                                         .optimized_portfolio.tickers[0]
                                     }
                                   </strong>{" "}
-                                  may have a higher expected return in the model
+                                  may have a higher average return in the model
                                   than the average market exposure, so the
                                   weights-optimized solution can lean into it
                                   and achieve a better risk-adjusted result than
@@ -4565,8 +4563,7 @@ export const PortfolioOptimization = ({
                               ) : (
                                 <>
                                   For example, certain names in the
-                                  weights-optimized portfolio may have higher
-                                  expected returns in the model than the average
+                                  weights-optimized portfolio may have higher average returns in the model than the average
                                   market exposure. The optimizer can then tilt
                                   into those names and deliver a better
                                   risk-adjusted result than the market portfolio

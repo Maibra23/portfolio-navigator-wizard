@@ -10,7 +10,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 ALLOWED = {
     # Simulated outcomes, shown as a simulation with its assumptions
     ("utils/port_analytics.py", "run_monte_carlo_simulation"),
-    ("utils/monte_carlo_projection.py", "simulate_paths"),
+    ("utils/monte_carlo_projection.py", "_draw"),
     # Random weights, but the return and risk shown for them are calculated from real prices
     ("utils/portfolio_mvo_optimizer.py", "generate_random_portfolios"),
     # Targets that steer the search for portfolios. The figures shown are calculated afterwards.

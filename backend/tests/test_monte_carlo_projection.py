@@ -112,9 +112,8 @@ class TestMonteCarloProjector:
         final_p5 = result["percentiles"]["p5"][-1]
         final_p95 = result["percentiles"]["p95"][-1]
 
-        # Allow 5% spread due to minimum volatility guard
         spread = (final_p95 - final_p5) / final_p5
-        assert spread < 0.1, f"Spread too large for near-zero volatility: {spread}"
+        assert spread < 0.02, f"Spread too large for near-zero volatility: {spread}"
 
     def test_simulate_paths_can_lose_money(self, projector):
         """With high volatility and low return, probability_loss > 0."""
@@ -195,11 +194,7 @@ class TestMonteCarloProjector:
             "description": "Test shock"
         }
 
-        shocked_result = projector.apply_shock_scenario(
-            base_result=base_result,
-            shock_scenario=shock_scenario,
-            initial_capital=base_params["initial_capital"]
-        )
+        shocked_result = projector.simulate_paths(**base_params, seed=42, shock=shock_scenario)
 
         # Shocked final values should be lower
         base_median_final = base_result["percentiles"]["p50"][-1]
@@ -209,9 +204,8 @@ class TestMonteCarloProjector:
             f"Shocked ({shocked_median_final}) should be less than base ({base_median_final})"
         )
 
-        # Check shock period metadata
-        assert "shock_period" in shocked_result
-        assert shocked_result["shock_period"]["start_month"] == 12  # Year 1 start
+        # Nothing changes before the shock starts in month 12
+        assert shocked_result["mean_path"][:13] == base_result["mean_path"][:13]
 
     def test_statistics_keys(self, projector, base_params):
         """Statistics dict should contain expected keys."""
@@ -228,20 +222,14 @@ class TestMonteCarloProjector:
         assert 0 <= result["probability_loss"] <= 100
         assert 0 <= result["probability_loss_20pct"] <= 100
 
-    def test_fallback_on_error(self, projector):
-        """Should return fallback result on invalid input."""
-        result = projector.simulate_paths(
-            initial_capital=-100,  # Invalid negative capital
-            annual_expected_return=0.08,
-            annual_volatility=0.15,
-            years=5,
-            num_simulations=1000,
-        )
-
-        # Should get a valid result structure even with bad input
-        # (the implementation guards against negative capital)
-        assert "time_points" in result
-        assert "percentiles" in result
+    def test_invalid_capital_is_an_error(self, projector):
+        """There is no substitute result for invalid input."""
+        with pytest.raises(ValueError):
+            projector.simulate_paths(
+                initial_capital=-100,
+                annual_expected_return=0.08,
+                annual_volatility=0.15,
+            )
 
 
 class TestModuleLevelInstance:

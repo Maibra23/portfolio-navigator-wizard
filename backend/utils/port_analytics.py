@@ -18,6 +18,8 @@ from typing import Dict, List, Tuple, Optional, Any
 import logging
 
 from utils.return_metrics import (
+    checked_risk,
+    log_growth,
     MIN_MONTHS,
     MissingMarketDataError,
     aligned_monthly_returns,
@@ -413,16 +415,20 @@ class PortfolioAnalytics:
                                    risk: float, 
                                    num_simulations: int = 10000,
                                    time_horizon_years: float = 1.0,
-                                   seed: Optional[int] = None) -> Dict[str, Any]:
+                                   seed: int = 0) -> Dict[str, Any]:
         """
         Run Monte Carlo simulation to generate return distribution
         
         Args:
-            expected_return: Annual expected return (e.g., 0.12 for 12%)
-            risk: Annual volatility/risk (e.g., 0.20 for 20%)
+            expected_return: AVERAGE yearly return (0.12 is 12 %). The growth rate is ln(1 + r), so the
+                average outcome after n years is (1 + r)^n, the same as ordinary compounding.
+            risk: Yearly volatility (0.20 is 20 %)
             num_simulations: Number of simulations to run (default 10,000)
             time_horizon_years: Investment time horizon in years (default 1 year)
-            seed: Optional RNG seed for reproducible results; None for non-deterministic.
+            seed: The same seed and figures give the same result
+            
+        Raises:
+            ValueError: when a figure is missing or impossible
             
         Returns:
             Dict with simulation results including:
@@ -433,98 +439,75 @@ class PortfolioAnalytics:
             - histogram_data: Binned data for histogram visualization
             - statistics: Mean, std, min, max of simulated returns
         """
-        try:
-            # Generate random returns using log-normal distribution (GBM)
-            # Log-normal is more realistic: returns are bounded at -100% (can't lose more than you have)
-            # and exhibit right-skewed distribution matching actual market behavior
+        drift = (log_growth(expected_return) - 0.5 * checked_risk(risk) ** 2) * time_horizon_years
+        spread = risk * np.sqrt(time_horizon_years)
+        # The growth is lognormal, so no more than everything can be lost. A local generator
+        # with a fixed seed gives the same portfolio the same figures every time.
+        log_returns = np.random.default_rng(seed).normal(drift, spread, num_simulations)
+        simulated_returns = np.exp(log_returns) - 1
 
-            # Guard against zero or negative volatility
-            risk_effective = max(float(risk), 0.01) if risk is not None else 0.01
+        # Calculate percentiles
+        percentiles = {
+            'p5': float(np.percentile(simulated_returns, 5)),
+            'p25': float(np.percentile(simulated_returns, 25)),
+            'p50': float(np.percentile(simulated_returns, 50)),  # Median
+            'p75': float(np.percentile(simulated_returns, 75)),
+            'p95': float(np.percentile(simulated_returns, 95)),
+        }
 
-            # GBM parameters with Ito correction
-            # For log-normal terminal distribution:
-            # ln(S_T/S_0) ~ N((mu - 0.5*sigma^2)*T, sigma*sqrt(T))
-            # where mu = expected_return, sigma = volatility, T = time_horizon
-            drift = (expected_return - 0.5 * risk_effective ** 2) * time_horizon_years
-            diffusion = risk_effective * np.sqrt(time_horizon_years)
+        # Calculate probability of positive returns
+        probability_positive = float(np.sum(simulated_returns > 0) / num_simulations * 100)
 
-            # Generate simulated returns (optional seed for reproducibility)
-            if seed is not None:
-                np.random.seed(seed)
+        # Calculate probability of various loss levels
+        probability_loss_thresholds = {
+            'loss_5pct': float(np.sum(simulated_returns < -0.05) / num_simulations * 100),
+            'loss_10pct': float(np.sum(simulated_returns < -0.10) / num_simulations * 100),
+            'loss_20pct': float(np.sum(simulated_returns < -0.20) / num_simulations * 100),
+            'loss_30pct': float(np.sum(simulated_returns < -0.30) / num_simulations * 100),
+        }
 
-            # Generate log-returns from normal distribution
-            log_returns = np.random.normal(drift, diffusion, num_simulations)
+        # Create histogram data for visualization (30 bins)
+        hist_counts, bin_edges = np.histogram(simulated_returns, bins=30)
+        histogram_data = []
+        for i in range(len(hist_counts)):
+            bin_center = (bin_edges[i] + bin_edges[i+1]) / 2
+            histogram_data.append({
+                'return': float(bin_center),
+                'return_pct': float(bin_center * 100),
+                'count': int(hist_counts[i]),
+                'frequency': float(hist_counts[i] / num_simulations * 100)
+            })
 
-            # Convert to simple returns: R = exp(log_return) - 1
-            # This ensures returns are bounded at -100% (minimum value is -1)
-            simulated_returns = np.exp(log_returns) - 1
-            
-            # Calculate percentiles
-            percentiles = {
-                'p5': float(np.percentile(simulated_returns, 5)),
-                'p25': float(np.percentile(simulated_returns, 25)),
-                'p50': float(np.percentile(simulated_returns, 50)),  # Median
-                'p75': float(np.percentile(simulated_returns, 75)),
-                'p95': float(np.percentile(simulated_returns, 95)),
+        # Calculate statistics
+        statistics = {
+            'mean': float(np.mean(simulated_returns)),
+            'std': float(np.std(simulated_returns)),
+            'min': float(np.min(simulated_returns)),
+            'max': float(np.max(simulated_returns)),
+            'median': float(np.median(simulated_returns)),
+        }
+
+        # Generate probability statements for UI
+        probability_statements = self._generate_probability_statements(
+            percentiles, probability_positive, probability_loss_thresholds, time_horizon_years
+        )
+
+        return {
+            'simulated_returns': simulated_returns.tolist()[:100],  # Return only first 100 for size
+            'percentiles': percentiles,
+            'probability_positive': probability_positive,
+            'probability_loss_thresholds': probability_loss_thresholds,
+            'histogram_data': histogram_data,
+            'statistics': statistics,
+            'probability_statements': probability_statements,
+            'parameters': {
+                'expected_return': expected_return,
+                'risk': risk,
+                'num_simulations': num_simulations,
+                'time_horizon_years': time_horizon_years,
+                'seed': seed
             }
-            
-            # Calculate probability of positive returns
-            probability_positive = float(np.sum(simulated_returns > 0) / num_simulations * 100)
-            
-            # Calculate probability of various loss levels
-            probability_loss_thresholds = {
-                'loss_5pct': float(np.sum(simulated_returns < -0.05) / num_simulations * 100),
-                'loss_10pct': float(np.sum(simulated_returns < -0.10) / num_simulations * 100),
-                'loss_20pct': float(np.sum(simulated_returns < -0.20) / num_simulations * 100),
-                'loss_30pct': float(np.sum(simulated_returns < -0.30) / num_simulations * 100),
-            }
-            
-            # Create histogram data for visualization (30 bins)
-            hist_counts, bin_edges = np.histogram(simulated_returns, bins=30)
-            histogram_data = []
-            for i in range(len(hist_counts)):
-                bin_center = (bin_edges[i] + bin_edges[i+1]) / 2
-                histogram_data.append({
-                    'return': float(bin_center),
-                    'return_pct': float(bin_center * 100),
-                    'count': int(hist_counts[i]),
-                    'frequency': float(hist_counts[i] / num_simulations * 100)
-                })
-            
-            # Calculate statistics
-            statistics = {
-                'mean': float(np.mean(simulated_returns)),
-                'std': float(np.std(simulated_returns)),
-                'min': float(np.min(simulated_returns)),
-                'max': float(np.max(simulated_returns)),
-                'median': float(np.median(simulated_returns)),
-            }
-            
-            # Generate probability statements for UI
-            probability_statements = self._generate_probability_statements(
-                percentiles, probability_positive, probability_loss_thresholds, time_horizon_years
-            )
-            
-            return {
-                'simulated_returns': simulated_returns.tolist()[:100],  # Return only first 100 for size
-                'percentiles': percentiles,
-                'probability_positive': probability_positive,
-                'probability_loss_thresholds': probability_loss_thresholds,
-                'histogram_data': histogram_data,
-                'statistics': statistics,
-                'probability_statements': probability_statements,
-                'parameters': {
-                    'expected_return': expected_return,
-                    'risk': risk,
-                    'num_simulations': num_simulations,
-                    'time_horizon_years': time_horizon_years,
-                    'seed': seed
-                }
-            }
-            
-        except Exception as e:
-            logger.error(f"Error running Monte Carlo simulation: {e}")
-            return self._get_fallback_monte_carlo()
+        }
     
     def _generate_probability_statements(self, 
                                         percentiles: Dict[str, float],
@@ -541,12 +524,12 @@ class PortfolioAnalytics:
         
         # Expected range statement
         statements.append(
-            f"Expected range: {percentiles['p25']*100:.1f}% to {percentiles['p75']*100:.1f}% (50% confidence)"
+            f"Half of the simulated outcomes: {percentiles['p25']*100:.1f}% to {percentiles['p75']*100:.1f}%"
         )
         
         # Wider range statement
         statements.append(
-            f"Wider range: {percentiles['p5']*100:.1f}% to {percentiles['p95']*100:.1f}% (90% confidence)"
+            f"90% of the simulated outcomes: {percentiles['p5']*100:.1f}% to {percentiles['p95']*100:.1f}%"
         )
         
         # Loss probability statements
@@ -558,19 +541,6 @@ class PortfolioAnalytics:
         
         return statements
     
-    def _get_fallback_monte_carlo(self) -> Dict[str, Any]:
-        """Fallback Monte Carlo results when calculation fails"""
-        return {
-            'simulated_returns': [],
-            'percentiles': {'p5': -0.15, 'p25': 0.0, 'p50': 0.10, 'p75': 0.20, 'p95': 0.35},
-            'probability_positive': 65.0,
-            'probability_loss_thresholds': {'loss_5pct': 20.0, 'loss_10pct': 10.0, 'loss_20pct': 3.0, 'loss_30pct': 1.0},
-            'histogram_data': [],
-            'statistics': {'mean': 0.10, 'std': 0.15, 'min': -0.30, 'max': 0.50, 'median': 0.10},
-            'probability_statements': ['Unable to calculate probabilities'],
-            'parameters': {'expected_return': 0.10, 'risk': 0.15, 'num_simulations': 0, 'time_horizon_years': 1.0, 'seed': None}
-        }
-
     # ==================== NEW: Quality Score Metrics ====================
     
     def calculate_sortino_ratio(self, returns: pd.Series) -> Optional[float]:

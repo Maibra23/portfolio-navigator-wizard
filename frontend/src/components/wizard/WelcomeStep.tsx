@@ -66,7 +66,7 @@ export const WelcomeStep = ({
     {
       icon: Target,
       title: "Performance Analysis",
-      description: "Understand your expected returns and portfolio composition",
+      description: "Understand your return, risk and portfolio composition",
     },
     {
       icon: Flame,

@@ -100,7 +100,7 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 
 - **Location**: `port_analytics.py` (primary for API/UI), `batch_compute_all_metrics.py` / `calculate_portfolio_ticker_metrics.py` for batch backfill.
 - **Input**: Monthly adjusted close prices (after validation and FX conversion).
-- **Outputs**: Annualized return, risk (volatility), max drawdown, Sharpe ratio, skewness, kurtosis, data quality flag. See [Section 4](#4-financial-methodology) for formulas.
+- **Outputs**: Average yearly return, compound yearly return, risk (volatility), max drawdown, Sharpe ratio, skewness, kurtosis, data quality flag. See [Section 4](#4-financial-methodology) for formulas.
 - **Storage**: Computed at fetch time; stored in Redis `ticker_data:metrics:{TICKER}` with same TTL as prices.
 
 ### 3.5 Storage
@@ -115,11 +115,19 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 
 ### 4.1 Returns
 
-- **Monthly returns**: `prices.pct_change().dropna()`.
-- **Annualized return (compound)** used in `port_analytics.py`:  
-  `annual_return = (1 + monthly_return)^12 - 1`  
-  where `monthly_return` is the mean of monthly returns.
-- **Note**: Batch metrics scripts use simple annualization `mean_return * 12` in some code paths; for user-facing analytics the compound formula in `port_analytics.py` is the reference.
+The formulas are in `backend/utils/return_metrics.py`. The app uses two different yearly returns:
+
+| Name | Formula | Used for |
+|------|---------|----------|
+| **Compound yearly return** | `product(1 + monthly returns) ^ (12 / months) - 1` | The main return shown, and all tax examples |
+| **Average yearly return** | `(1 + average monthly return) ^ 12 - 1` | Optimization, Sharpe ratio and Monte Carlo |
+
+The compound return is what the money really did. The average return is never lower, and it can be positive
+although money was lost. Example: plus 50 % and then minus 40 % averages to plus 5 %, but 100 SEK has become 90 SEK.
+
+Portfolio figures use the months that all holdings share. At least 12 months are needed. When prices are
+missing, the answer is an error that names the holdings. There are no default values and no upper limits.
+A return above 50 % or a Sharpe ratio above 2.5 is shown as it is, with a warning.
 
 ### 4.2 Risk (Volatility)
 
@@ -136,7 +144,8 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 ### 4.4 Sharpe Ratio
 
 - **Formula**: `(portfolio_return - risk_free_rate) / portfolio_risk`  
-- **Risk-free rate**: 0.038 (3.8%) in `port_analytics.py`; other modules may use 0. Documented here for transparency; see also [Section 6](#6-assumptions-and-limitations).
+- `portfolio_return` is the average yearly return. The ratio is missing when the risk is zero.
+- **Risk-free rate**: 0.038 (3.8%), a fixed assumption. See also [Section 6](#6-assumptions-and-limitations). The figure stored per share in Redis (`enhanced_data_fetcher.py`) uses 0 and is not shown in the app.
 
 ### 4.5 Correlation and Two-Asset Risk
 
@@ -162,13 +171,44 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 ### 4.9 Stress Testing
 
 - **Scenarios**: Historical windows (e.g. COVID-19 Feb–Apr 2020; 2008 crisis Sep 2008–Mar 2010).
-- **Metrics**: Peak, trough, recovery (e.g. first month reaching ≥95% of pre-crisis peak), volatility over the period.
-- **Portfolio value**: Sum of (price[ticker] * weight[ticker]) over aligned dates; series normalized to 100 at scenario start.
+- **Portfolio value**: The monthly growth of each share times its weight, starting at 100. The price of one
+  share does not matter. A share without prices in the period is left out and named, together with the part
+  of the portfolio that the figures cover.
+- **Metrics**: Peak, trough, recovery (first month at 95 % or more of the peak before the crisis) and volatility.
+  When a crisis has no prices at all, its figures are missing and it is not part of the resilience score.
+- **Resilience score**: The app's own index, not an established measure. See `_calculate_resilience_score`.
 
-### 4.10 Tax and Transaction Costs
+### 4.10 Quality Score
 
-- **Tax**: Swedish rules (ISK, KF, AF) with parameters as documented in `swedish_tax_calculator.py` (year-specific).
-- **Transaction costs**: Avanza courtage tiers and rebalancing frequency (e.g. quarterly) as in `avanza_courtage_calculator.py`.
+The app's own index from 0 to 100 (`calculate_quality_score`), from the real monthly returns of the portfolio:
+risk profile match 40 %, Sortino ratio 30 % (2 or more gives full points), diversification 20 % and
+consistency 10 %.
+
+- **Sortino ratio**: `(average yearly return - 3.8 %) / downside risk`. Downside risk is the root of the mean of
+  `min(monthly return - 3.8 % / 12, 0)^2` over all months, times the root of 12.
+- **Consistency**: `100 * exp(-risk / average yearly return)`, and 0 when the average return is not positive.
+
+### 4.11 Monte Carlo Simulation
+
+- **Model**: geometric Brownian motion. The yearly growth rate is `ln(1 + r)`, where r is the **average** yearly return.
+  One month: `value * exp((ln(1 + r) - risk^2 / 2) / 12 + risk * sqrt(1 / 12) * Z)`.
+- **Check**: the average of all outcomes after n years is `value * (1 + r)^n`, the same as ordinary compounding.
+  The median is lower, because losses weigh more than gains.
+- **Why not the compound return**: it is already reduced by the ups and downs, so they would count twice.
+- **Five year projection**: 5 000 paths. Buying costs are deducted at the start. Rebalancing costs and, for ISK and KF,
+  the standard tax are deducted from every path at the end of each year. AF values are shown as if everything is sold
+  at that date.
+- **Shock scenarios**: replace the average return and the risk during the months of the shock. The other months are the same.
+- **Hypothetical scenarios**: the stated loss for the period is turned into a yearly rate, so the simulated average
+  ends at the stated loss. The sector falls are assumptions, not measured figures.
+- **Errors**: an impossible figure (for example a return of minus 100 % or a missing risk) gives an error. There are no substitute results.
+
+### 4.12 Tax and Transaction Costs
+
+- **Tax**: Swedish rules for ISK, KF and AF. All rates are in `backend/config/swedish_tax_rates.json` with source and check
+  date. After the last confirmed year the projection uses the latest confirmed rates and says so.
+- **Return used**: tax examples and the comparison between accounts use the compound yearly return.
+- **Transaction costs**: Avanza courtage classes and quarterly rebalancing of 10 % of each position, in `transaction_cost_calculator.py`.
 
 ---
 
@@ -192,7 +232,7 @@ Applied in `enhanced_data_fetcher.py` (`_validate_price_data` and `_validate_and
 ## 6. Assumptions and Limitations
 
 - **Risk-free rate**: Standardized at 3.8% (0.038) across port_analytics, MVO optimizer, portfolio router, and strategy optimizer for Sharpe ratio calculations.
-- **Annualization**: Compound annual return `(1 + monthly_return)^12 - 1` is used consistently in port_analytics, enhanced_data_fetcher, batch metrics scripts, and portfolio_stock_selector. Historical performance does not predict future results.
+- **Two returns**: The compound yearly return describes the past, and the average yearly return is used in models. See Section 4.1. Historical performance does not predict future results.
 - **FX**: Conversion uses historical spot-style rates from Yahoo, not transaction rates; suitable for analysis, not execution.
 - **Data quality**: Yahoo Finance data may contain gaps or inaccuracies; validation rules (Section 3.2) reduce but do not eliminate bad data.
 - **Rate limits**: Yahoo Finance is subject to rate limits and may throttle or fail; the system is designed to minimize calls via Redis-first caching.

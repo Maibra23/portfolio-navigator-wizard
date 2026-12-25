@@ -28,7 +28,7 @@ from reportlab.platypus import (
 )
 from reportlab.platypus.tableofcontents import TableOfContents
 
-from .report_model import build_report_model, fmt_num, fmt_pct, fmt_sek, group
+from .report_model import MISSING, build_report_model, fmt_num, fmt_pct, fmt_sek, group
 from . import report_charts
 
 logger = logging.getLogger(__name__)
@@ -306,10 +306,10 @@ class PDFReportGenerator:
         asof = f" · Prices as of {meta['data_asof']}" if meta.get("data_asof") else ""
         s.append(self._p(_t(f"Generated {meta['timestamp']}{asof}"), "small"))
         s.append(Spacer(1, 10 * mm))
-        kpis = [("Amount invested", fmt_sek(m["capital"])), ("Expected return / year", fmt_pct(mt["expected_return"])),
+        kpis = [("Amount invested", fmt_sek(m["capital"])), ("Compound return / year", fmt_pct(mt["compound_return"])),
                 ("Volatility / year", fmt_pct(mt["volatility"])), ("Sharpe ratio", fmt_num(mt["sharpe"], 2))]
         cells = [[self._p(_t(l), "kpi_label") for l, _ in kpis], [self._p(_t(v), "kpi_value") for _, v in kpis]]
-        t = Table(cells, colWidths=[CONTENT_W / 4] * 4, hAlign="LEFT")
+        t = Table(cells, colWidths=[CONTENT_W * share for share in (0.31, 0.27, 0.22, 0.2)], hAlign="LEFT")
         t.setStyle(TableStyle([("LINEABOVE", (0, 0), (-1, 0), 1.2, ACCENT), ("TOPPADDING", (0, 0), (-1, -1), 5),
                                ("LEFTPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
         s.append(t)
@@ -317,7 +317,7 @@ class PDFReportGenerator:
         facts = [
             ("Risk profile", m["risk_profile"]["label"]),
             ("Portfolio in this report", f"{m['selection']['label']} ({m['selection']['explain']})"),
-            ("Holdings", ", ".join(h["ticker"] for h in m["holdings"]) or "—"),
+            ("Holdings", ", ".join(h["ticker"] for h in m["holdings"]) or MISSING),
             ("Account type / tax year", f"{m['account']} / {m['tax_year']}"),
             ("Courtage class", m["costs"]["class_label"]),
         ]
@@ -348,23 +348,26 @@ class PDFReportGenerator:
         self._h1(s, "1. Summary")
         s.append(self._p(_t(
             f"This report covers the {m['selection']['label'].lower()} portfolio ({m['selection']['explain']}) of "
-            f"{fmt_sek(m['capital'])} for an investor with a {m['risk_profile']['label'].lower()} risk profile, held in "
-            f"{m['account']} for tax year {m['tax_year']}. Based on history, it has an expected return of "
-            f"{fmt_pct(mt['expected_return'])} per year with a volatility of {fmt_pct(mt['volatility'])} "
-            f"({mt['volatility_label'].lower()}).")))
-        rows = [["Expected return per year", fmt_pct(mt["expected_return"]), "Historical average (assumption)"],
+            f"{fmt_sek(m['capital'])}"
+            + (f" for an investor with a {m['risk_profile']['label'].lower()} risk profile" if m["risk_profile"]["key"] else "")
+            + f", held in {m['account']} for tax year {m['tax_year']}. "
+            + ("Its return is missing, so no tax comparison is shown." if mt["compound_return"] is None else
+               f"In the past the portfolio changed by {fmt_pct(mt['compound_return'])} per year (compound yearly return) "
+               f"with a volatility of {fmt_pct(mt['volatility'])} ({mt['volatility_label'].lower()}). "
+               "The past says little about the future."))))
+        rows = [["Compound yearly return", fmt_pct(mt["compound_return"]), "What the money did in the past"],
+                ["Average yearly return", fmt_pct(mt["average_return"]), "The average month repeated twelve times, used in simulations"],
                 ["Volatility per year", fmt_pct(mt["volatility"]), mt["volatility_label"]],
                 ["Sharpe ratio", fmt_num(mt["sharpe"], 2), f"{mt['sharpe_label']} (risk-free rate {fmt_pct(mt['risk_free_rate'])})"],
-                ["Diversification score", fmt_num(mt["diversification_score"], 0) if mt["diversification_score"] is not None else "—",
+                ["Diversification score", fmt_num(mt["diversification_score"], 0) if mt["diversification_score"] is not None else MISSING,
                  "Holdings move fairly independently, but see concentration in section 3" if m["concentration_notes"] else mt["diversification_rating"]]]
         if proj:
-            p5 = proj["pct"]["p5"][-1] if proj["pct"].get("p5") else None
             rows += [["Median value after 5 years", fmt_sek(proj["pct"]["p50"][-1]), "Half of simulations ended higher"],
-                     ["25th percentile after 5 years", fmt_sek(proj["pct"]["p25"][-1]), "1 in 4 simulations ended lower"]]
-            if p5 is not None:
-                rows.append(["5th percentile after 5 years", fmt_sek(p5), "1 in 20 simulations ended lower"])
-            if proj.get("prob_loss") is not None:
-                rows.append(["Chance of ending below the amount invested", f"{fmt_num(proj['prob_loss'], 1)}%", "After 5 years, in the simulation"])
+                     ["25th percentile after 5 years", fmt_sek(proj["pct"]["p25"][-1]), "1 in 4 simulations ended lower"],
+                     ["5th percentile after 5 years", fmt_sek(proj["pct"]["p5"][-1]), "1 in 20 simulations ended lower"],
+                     ["Chance of ending below the amount invested", f"{fmt_num(proj['prob_loss'], 1)}%", "After 5 years, in the simulation"]]
+        else:
+            rows.append(["Median value after 5 years", MISSING, m["projection_missing"]])
         st = m.get("stress") or {}
         worst = min((sc["max_drawdown"] for sc in st.get("scenarios") or [] if sc.get("max_drawdown") is not None), default=None)
         if worst is not None:
@@ -380,8 +383,9 @@ class PDFReportGenerator:
         s.append(self._p(_t(f"Your risk profile is {rp['label']}. {rp['text']}")))
         s.append(self._p(_t(
             f"This report analyses the {m['selection']['label'].lower()} portfolio: {m['selection']['explain']}. "
-            f"Its volatility of {fmt_pct(mt['volatility'])} is rated {mt['volatility_label'].lower()}; compare it with how "
-            "large a temporary fall you could accept without selling.")))
+            + ("Its volatility is missing." if mt["volatility"] is None else
+               f"Its volatility of {fmt_pct(mt['volatility'])} is rated {mt['volatility_label'].lower()}; compare it with how "
+               "large a temporary fall you could accept without selling."))))
 
     def _composition(self, s: List, m: Dict[str, Any], charts):
         self._h1(s, "3. Portfolio composition")
@@ -409,43 +413,32 @@ class PDFReportGenerator:
         proj = m.get("projection")
         self._h1(s, "4. Five-year projection")
         if not proj:
-            s.append(self._p("A projection was not available for this portfolio."))
+            s.append(self._p(_t(m["projection_missing"])))
             return
         s.append(self._p(_t(
             "Values after tax and costs at the end of each year, from the same simulation shown in the app. "
             "Each column is a percentile of the simulated outcomes: the 25th percentile means 1 in 4 outcomes ended lower, "
             "the median means half ended higher and half lower.")))
         pc = proj["pct"]
-        has5 = bool(pc.get("p5"))
-        header = ["Year"] + (["5th"] if has5 else []) + ["25th", "Median", "75th"] + (["95th"] if pc.get("p95") else [])
-        rows = []
-        for i, y in enumerate(proj["years"]):
-            r = [str(y)]
-            if has5:
-                r.append(fmt_sek(pc["p5"][i]))
-            r += [fmt_sek(pc["p25"][i]), fmt_sek(pc["p50"][i]), fmt_sek(pc["p75"][i])]
-            if pc.get("p95"):
-                r.append(fmt_sek(pc["p95"][i]))
-            rows.append(r)
+        header = ["Year", "5th", "25th", "Median", "75th", "95th"]
+        rows = [[str(y)] + [fmt_sek(pc[k][i]) for k in ("p5", "p25", "p50", "p75", "p95")] for i, y in enumerate(proj["years"])]
         w = 0.12
         rest = (1 - w) / (len(header) - 1)
-        note = []
-        if proj.get("prob_loss") is not None:
-            note.append(f"{fmt_num(proj['prob_loss'], 1)}% of simulated outcomes ended below the amount invested after 5 years"
-                        + (f" and {fmt_num(proj['prob_loss_20'], 1)}% more than 20% below." if proj.get("prob_loss_20") is not None else "."))
-        if proj.get("setup_cost"):
+        note = [f"{fmt_num(proj['prob_loss'], 1)}% of simulated outcomes ended below the amount invested after 5 years "
+                f"and {fmt_num(proj['prob_loss_20'], 1)}% more than 20% below."]
+        if proj["setup_cost"]:
             note.append(f"Setup cost of {fmt_sek(proj['setup_cost'])} deducted at the start.")
-        if proj.get("af_basis"):
+        if proj["af_basis"]:
             note.append("AF values are shown as if sold at that date (30% tax on the gain).")
-        if proj.get("shock"):
-            note.append(f"Includes the '{proj.get('shock_label') or proj['shock']}' shock scenario selected in the app.")
+        if proj["shock"]:
+            note.append(f"Includes the '{proj['shock_label'] or proj['shock']}' shock scenario selected in the app.")
         self._table(s, "Projected value by year (SEK, after tax and costs)", header, rows, [w] + [rest] * (len(header) - 1),
-                    align_right_from=1, note=" ".join(note) or None)
+                    align_right_from=1, note=" ".join(note))
         self._figure(s, charts.get("five_year_projection"), "Five-year projection: median and percentile bands")
-        er = proj.get("expected_return")
-        if er is not None and er > 0.12:
+        er = proj["average_return"]
+        if er > 0.12:
             s.append(self._p(_t(
-                f"How to read this: the simulation assumes the holdings keep their historical average return of {fmt_pct(er)} "
+                f"How to read this: the simulation assumes the holdings keep their average yearly return of {fmt_pct(er)} "
                 "per year. Broad equity markets have returned roughly 6–8% per year over the long run, so the "
                 "lower percentiles are a more prudent planning basis than the median.")))
 
@@ -463,15 +456,18 @@ class PDFReportGenerator:
             s.append(self._p(_t(
                 "AF (aktie- och fondkonto): 30% tax on realized gains when you sell and on dividends when paid. "
                 "Unrealized gains are not taxed while you hold.")))
+        if not tx["comparison"]:
+            s.append(self._p("The comparison between accounts is missing, because the compound yearly return of this portfolio is not known."))
+            return
         rows = []
         for r in tx["comparison"]:
             mark = " (yours)" if r["account"] == tx["account"] else ""
             rows.append([r["account"] + mark, fmt_sek(r["year1_tax"]) if r["account"] != "AF" else "On sale", fmt_sek(r["tax_5y"]),
                          fmt_sek(r["after_tax_5y"]), r["when"]])
-        self._table(s, "Account comparison over 5 years at the expected return", ["Account", "Tax year 1", "Tax over 5 years",
+        self._table(s, "Account comparison over 5 years at the compound yearly return", ["Account", "Tax year 1", "Tax over 5 years",
                     "Value after 5 years", "When tax is paid"], rows, [0.15, 0.14, 0.16, 0.18, 0.37], right={1, 2, 3},
                     highlight_rows=[i for i, r in enumerate(tx["comparison"]) if r["account"] == tx["account"]],
-                    note=f"Assumes {fmt_pct(m['metrics']['expected_return'])} return per year, no deposits or withdrawals; "
+                    note=f"Assumes that the compound yearly return of {fmt_pct(m['metrics']['compound_return'])} continues, no deposits or withdrawals; "
                          "AF assumes everything is sold after five years and excludes dividend tax. Lowest tax over five years: "
                          f"{tx['lowest_5y']}.")
 
@@ -499,15 +495,15 @@ class PDFReportGenerator:
             return
         rows, hl = [], []
         for i, r in enumerate(opt["rows"]):
-            rows.append([r["label"] + (" (in this report)" if r["selected"] else ""), fmt_pct(r["expected_return"]),
+            rows.append([r["label"] + (" (in this report)" if r["selected"] else ""), fmt_pct(r["compound_return"]), fmt_pct(r["average_return"]),
                          fmt_pct(r["volatility"]), fmt_num(r["sharpe"], 2), ", ".join(r["tickers"][:6]) + ("…" if len(r["tickers"]) > 6 else "")])
             if r["selected"]:
                 hl.append(i)
         rec = opt.get("recommendation")
-        self._table(s, "Portfolio comparison", ["Portfolio", "Expected return", "Volatility", "Sharpe", "Holdings"], rows,
-                    [0.27, 0.15, 0.13, 0.1, 0.35], right={1, 2, 3}, highlight_rows=hl,
+        self._table(s, "Portfolio comparison", ["Portfolio", "Compound return", "Average return", "Volatility", "Sharpe", "Holdings"], rows,
+                    [0.23, 0.13, 0.12, 0.13, 0.1, 0.29], right={1, 2, 3, 4}, highlight_rows=hl,
                     note=(f"The optimizer's recommendation: {dict(current='Current', weights='Weights-optimized', market='Market-optimized').get(rec, rec)}. " if rec else "")
-                         + "A higher Sharpe ratio means more expected return per unit of risk, based on historical data.")
+                         + "A higher Sharpe ratio means a higher average return per unit of risk, based on historical data.")
         self._figure(s, charts.get("efficient_frontier"), "Efficient frontier and the three portfolios")
 
     def _risk(self, s: List, m: Dict[str, Any], charts):
@@ -516,8 +512,8 @@ class PDFReportGenerator:
         if mc:
             self._h2(s, "One-year return distribution")
             rows = [[r["label"], fmt_pct(r["p5"]), fmt_pct(r["p50"]), fmt_pct(r["p95"]),
-                     f"{fmt_num(r['prob_loss_10'], 1)}%" if r["prob_loss_10"] is not None else "—",
-                     f"{fmt_num(r['prob_positive'], 1)}%" if r["prob_positive"] is not None else "—"] for r in mc]
+                     f"{fmt_num(r['prob_loss_10'], 1)}%" if r["prob_loss_10"] is not None else MISSING,
+                     f"{fmt_num(r['prob_positive'], 1)}%" if r["prob_positive"] is not None else MISSING] for r in mc]
             sims = next((r["simulations"] for r in mc if r.get("simulations")), None)
             self._table(s, "Simulated one-year returns", ["Portfolio", "5th percentile", "Median", "95th percentile",
                         "Loss > 10%", "Positive"], rows, [0.24, 0.15, 0.13, 0.16, 0.16, 0.16], align_right_from=1,
@@ -526,7 +522,7 @@ class PDFReportGenerator:
         q = m.get("quality") or []
         if q:
             self._h2(s, "Quality score")
-            rows = [[r["label"], fmt_num(r["score"], 0) if r["score"] is not None else "—", r.get("rating") or ""] for r in q]
+            rows = [[r["label"], fmt_num(r["score"], 0) if r["score"] is not None else MISSING, r.get("rating") or ""] for r in q]
             self._table(s, "Composite quality score (0–100)", ["Portfolio", "Score", "Rating"], rows, [0.4, 0.2, 0.4],
                         right={1}, note="Combines risk-profile fit, downside protection, diversification and return consistency.")
         st = m.get("stress")

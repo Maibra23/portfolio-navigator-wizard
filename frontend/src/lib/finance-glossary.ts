@@ -32,7 +32,7 @@ export const FINANCE_GLOSSARY: Record<string, { title: string; description: stri
   mvo: {
     title: "Mean-Variance Optimization (MVO)",
     description:
-      "A method to find the best mix of investments that balances expected return with the amount of risk you are willing to take.",
+      "A method to find the best mix of investments that balances the average return with the amount of risk you are willing to take.",
   },
   sortino_ratio: {
     title: "Sortino Ratio",

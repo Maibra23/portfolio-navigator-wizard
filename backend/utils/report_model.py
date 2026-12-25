@@ -8,12 +8,9 @@ percentages with a decimal point ("26.7%"), dates ISO 8601 (YYYY-MM-DD, the Swed
 times Europe/Stockholm.
 """
 
-import logging
 import math
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
-
-logger = logging.getLogger(__name__)
 
 try:
     from zoneinfo import ZoneInfo
@@ -21,16 +18,14 @@ try:
 except Exception:  # pragma: no cover - tzdata missing
     _TZ = None
 
-try:
-    from .five_year_projection import run_five_year_projection
-except ImportError:  # pragma: no cover
-    run_five_year_projection = None
-
+from .five_year_projection import YEARS, run_five_year_projection
+from .return_metrics import HISTORY_WARNING, unusual_figures
 from .swedish_tax_calculator import SwedishTaxCalculator
 from .swedish_tax_rates import CHECKED_ON, assumption_text, rate_year, rates_for_year
 from .transaction_cost_calculator import AvanzaCourtageCalculator
 
 RISK_FREE_RATE = 0.038  # same rate the optimizer uses for Sharpe ratios
+MISSING = "missing"  # shown in place of a figure that is not known
 NBSP = " "
 
 PORTFOLIO_LABELS = {
@@ -94,14 +89,14 @@ def group(n: float, decimals: int = 0) -> str:
 
 def fmt_sek(v: Any, decimals: int = 0) -> str:
     n = _num(v)
-    return "—" if n is None else f"{group(n, decimals)}{NBSP}SEK"
+    return MISSING if n is None else f"{group(n, decimals)}{NBSP}SEK"
 
 
 def fmt_pct(fraction: Any, decimals: int = 1, signed: bool = False) -> str:
     """Fraction in, percent out: 0.2666 -> '26.7%'. Minus sign is a true minus."""
     n = _num(fraction)
     if n is None:
-        return "—"
+        return MISSING
     p = n * 100
     sign = ""
     if p < 0 and round(abs(p), decimals) != 0:
@@ -114,7 +109,7 @@ def fmt_pct(fraction: Any, decimals: int = 1, signed: bool = False) -> str:
 def fmt_num(v: Any, decimals: int = 2) -> str:
     n = _num(v)
     if n is None:
-        return "—"
+        return MISSING
     return ("−" if n < 0 else "") + f"{abs(n):.{decimals}f}"
 
 
@@ -155,7 +150,7 @@ def _opt_portfolio(opt: Dict[str, Any], key: str) -> Dict[str, Any]:
 
 def resilience_label(score: Optional[float]) -> str:
     if score is None:
-        return "—"
+        return MISSING
     if score >= 80:
         return "Strong"
     if score >= 60:
@@ -167,7 +162,7 @@ def resilience_label(score: Optional[float]) -> str:
 
 def sharpe_label(s: Optional[float]) -> str:
     if s is None:
-        return "—"
+        return MISSING
     if s >= 1.5:
         return "Very high"
     if s >= 1.0:
@@ -179,7 +174,7 @@ def sharpe_label(s: Optional[float]) -> str:
 
 def volatility_label(v: Optional[float]) -> str:
     if v is None:
-        return "—"
+        return MISSING
     if v < 0.10:
         return "Low"
     if v < 0.18:
@@ -202,13 +197,14 @@ DISCLAIMER = (
 )
 
 GLOSSARY: List[Tuple[str, str]] = [
-    ("Expected return", "Annualized average of the portfolio's historical monthly returns in SEK. An assumption about the future, not a forecast."),
+    ("Compound yearly return", "The yearly growth that takes the first value to the last one: what the money really did. The main return figure in this report."),
+    ("Average yearly return", "The average month repeated twelve times. It is always higher than the compound return when prices swing, and can be positive although money was lost. Used in the optimization, the Sharpe ratio and the simulations."),
     ("Volatility (risk)", "Annualized standard deviation of monthly returns: how much the value typically swings in a year."),
-    ("Sharpe ratio", "Return above the risk-free rate per unit of volatility: (expected return − 3.8%) / volatility."),
+    ("Sharpe ratio", "Return above the risk-free rate per unit of volatility: (average yearly return − 3.8%) / volatility."),
     ("Percentile", "The value below which that share of simulated outcomes falls. The 25th percentile means 1 in 4 simulated outcomes ended lower."),
     ("Median (50th percentile)", "Half of the simulated outcomes ended above it and half below. Not a guaranteed or 'most likely' value."),
     ("Max drawdown", "The largest fall from a peak to a later low within a period."),
-    ("Efficient frontier", "The set of portfolios with the highest expected return for each level of volatility, given the inputs."),
+    ("Efficient frontier", "The set of portfolios with the highest average yearly return for each level of volatility, given the inputs."),
     ("ISK / KF", "Investeringssparkonto and kapitalförsäkring: no tax on gains; instead a yearly standard tax (schablonskatt) on the capital above the tax-free level."),
     ("AF", "Aktie- och fondkonto: 30% tax on realized gains and on dividends; unrealized gains are not taxed."),
     ("Schablonränta", "The standard yield used to compute ISK/KF tax: government borrowing rate + 1 percentage point ({schablonranta} for {tax_year})."),
@@ -222,9 +218,11 @@ GLOSSARY: List[Tuple[str, str]] = [
 # ── model ─────────────────────────────────────────────────────────────────────
 
 def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Normalize request data into the report model. Raises ValueError for a tax year without confirmed rates."""
+    """Normalize request data into the report model. Raises ValueError when a setting is unknown or a part fails."""
     gen = now_local()
-    capital = _num(data.get("portfolioValue")) or 0.0
+    capital = _num(data.get("portfolioValue"))
+    if capital is None or capital <= 0:
+        raise ValueError("The amount invested must be above zero")
     account = (data.get("accountType") or "ISK").upper()
     tax_year = int(data.get("taxYear") or gen.year)
     courtage_class = (data.get("courtageClass") or (data.get("costData") or {}).get("courtageClass") or "start")
@@ -261,13 +259,16 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
     # Metrics of the selected portfolio (prefer optimizer numbers so Sharpe uses the same risk-free rate)
     sel = _opt_portfolio(opt, selected)
     sel_m = sel.get("metrics") or {}
-    pm = data.get("projectionMetrics") or {}
     m = data.get("metrics") or {}
-    exp_ret = _num(_first(sel_m.get("expected_return"), pm.get("expectedReturn"), m.get("expectedReturn")))
-    vol = _num(_first(sel_m.get("risk"), pm.get("risk"), m.get("risk")))
-    sharpe = _num(_first(sel_m.get("sharpe_ratio"), m.get("sharpeRatio")))
-    if sharpe is None and exp_ret is not None and vol:
-        sharpe = (exp_ret - RISK_FREE_RATE) / vol
+    if sel_m.get("expected_return") is None:
+        sel_m = {"expected_return": m.get("expectedReturn"), "compound_return": m.get("compoundReturn"),
+                 "risk": m.get("risk"), "sharpe_ratio": m.get("sharpeRatio")}
+    average_return = _num(sel_m.get("expected_return"))
+    compound_return = _num(sel_m.get("compound_return"))
+    vol = _num(sel_m.get("risk"))
+    sharpe = _num(sel_m.get("sharpe_ratio"))
+    if sharpe is None and average_return is not None and vol:
+        sharpe = (average_return - RISK_FREE_RATE) / vol
     div_score = _num(m.get("diversificationScore"))
 
     # Concentration and currency exposure
@@ -275,7 +276,8 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
     for h in holdings:
         sectors[h["sector"]] = sectors.get(h["sector"], 0.0) + h["weight"]
     sector_list = sorted(sectors.items(), key=lambda kv: -kv[1])
-    top_sector = sector_list[0] if sector_list else ("—", 0.0)
+    unknown_sector = sectors.get("Unknown", 0.0)
+    top_sector = next((s for s in sector_list if s[0] != "Unknown"), (MISSING, 0.0))
     top_holding = holdings[0] if holdings else None
     foreign_share = sum(h["weight"] for h in holdings if h["currency"] != "SEK")
     currencies: Dict[str, float] = {}
@@ -285,12 +287,14 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
     concentration_notes = []
     if top_sector[1] > 0.40:
         concentration_notes.append(f"{fmt_pct(top_sector[1], 0)} in one sector ({top_sector[0]}) is a sector concentration.")
+    if unknown_sector > 0:
+        concentration_notes.append(f"The sector is missing for {fmt_pct(unknown_sector, 0)} of the portfolio.")
     if top_holding and top_holding["weight"] > 0.25:
         concentration_notes.append(f"{top_holding['ticker']} is {fmt_pct(top_holding['weight'], 0)} of the portfolio, a large single-stock position.")
     if len(holdings) and len(holdings) < 5:
         concentration_notes.append(f"{len(holdings)} holdings: company-specific events can move the whole portfolio.")
     if div_score is None:
-        div_rating = "—"
+        div_rating = MISSING
     elif concentration_notes:
         div_rating = "Concentrated"
     elif div_score >= 80:
@@ -307,9 +311,9 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
     data_window_years = round(min(months) / 12, 1) if months else None
     data_window_max = round(max(months) / 12, 1) if months else None
 
-    tax = _build_tax(capital, account, tax_year, exp_ret)
+    tax = _build_tax(capital, account, tax_year, compound_return)
     costs = _build_costs(capital, holdings, courtage_class)
-    projection = _build_projection(data, capital, holdings, exp_ret, vol, account, tax_year, courtage_class)
+    projection = _build_projection(data, capital, holdings, average_return, vol, account, tax_year, courtage_class)
     stress = _build_stress(data.get("stressTestResults"))
     monte_carlo = _build_monte_carlo(opt)
     quality = _build_quality(opt)
@@ -318,14 +322,17 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
     risk_key = (data.get("riskProfile") or "").lower().replace("_", "-")
     risk_profile = {
         "key": risk_key or None,
-        "label": RISK_PROFILE_LABELS.get(risk_key, risk_key.title() if risk_key else "—"),
+        "label": RISK_PROFILE_LABELS.get(risk_key, risk_key.title() if risk_key else MISSING),
         "text": RISK_PROFILE_TEXT.get(risk_key, ""),
     }
 
     key_risks = []
-    if exp_ret is not None and exp_ret > 0.12:
+    unusual = unusual_figures({"expected_return": average_return, "compound_return": compound_return, "sharpe_ratio": sharpe})
+    if unusual:
+        key_risks.append(f"{'. '.join(unusual)}. {HISTORY_WARNING}")
+    if average_return is not None and average_return > 0.12:
         key_risks.append(
-            f"The expected return of {fmt_pct(exp_ret)} is the historical average of these holdings. "
+            f"The average yearly return of {fmt_pct(average_return)} comes from past prices. "
             "Broad equity markets have returned roughly 6–8% per year over the long run; "
             "treat projections built on a higher figure as optimistic."
         )
@@ -336,7 +343,7 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
             f"({', '.join(sorted(c for c in currencies if c != 'SEK'))}); exchange-rate moves change the SEK value "
             "and each trade carries a currency-exchange fee."
         )
-    if projection and projection.get("prob_loss") is not None:
+    if projection:
         key_risks.append(
             f"In the 5-year simulation, {fmt_num(projection['prob_loss'], 1)}% of outcomes ended below the amount invested."
         )
@@ -362,7 +369,7 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
         "currencies": sorted(currencies.items(), key=lambda kv: -kv[1]),
         "foreign_share": foreign_share,
         "metrics": {
-            "expected_return": exp_ret, "volatility": vol, "sharpe": sharpe, "risk_free_rate": RISK_FREE_RATE,
+            "compound_return": compound_return, "average_return": average_return, "volatility": vol, "sharpe": sharpe, "risk_free_rate": RISK_FREE_RATE,
             "diversification_score": div_score, "diversification_rating": div_rating,
             "sharpe_label": sharpe_label(sharpe), "volatility_label": volatility_label(vol),
         },
@@ -371,6 +378,8 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
         "tax": tax,
         "costs": costs,
         "projection": projection,
+        "projection_missing": None if projection else (
+            "The projection is missing, because the average yearly return or the risk of this portfolio is not known."),
         "stress": stress,
         "monte_carlo": monte_carlo,
         "quality": quality,
@@ -386,33 +395,30 @@ def build_report_model(data: Dict[str, Any]) -> Dict[str, Any]:
     return model
 
 
-def _build_tax(capital: float, account: str, tax_year: int, exp_ret: Optional[float]) -> Dict[str, Any]:
+def _build_tax(capital: float, account: str, tax_year: int, compound_return: Optional[float]) -> Dict[str, Any]:
     calc = SwedishTaxCalculator()
     rates = rates_for_year(tax_year)
     free_level = rates["tax_free_level"]
     schablon = rates["standard_rate"]
-    r = exp_ret if exp_ret is not None else 0.0
 
-    # Fair 5-year comparison on the expected-return path (no withdrawals): ISK/KF pay yearly standard tax,
-    # AF pays 30% on the gain when sold at year 5 (dividends not modelled).
+    # Five years at the compound return without deposits or withdrawals: ISK and KF pay the standard tax
+    # every year, AF pays 30% of the gain when sold after five years (dividends are not modelled).
     rows = []
-    for kind in ("ISK", "KF", "AF"):
+    for kind in ("ISK", "KF", "AF") if compound_return is not None else ():
         value = capital
         total = 0.0
         year1 = 0.0
-        for y in range(1, 6):
-            value *= (1 + r)
-            if kind in ("ISK", "KF"):
+        for y in range(1, YEARS + 1):
+            value *= (1 + compound_return)
+            if kind != "AF":
                 t = calc.calculate_tax(account_type=kind, tax_year=rate_year(tax_year + y - 1), capital_underlag=value)["annual_tax"]
                 value -= t
                 total += t
                 if y == 1:
                     year1 = t
         if kind == "AF":
-            gain = max(0.0, value - capital)
-            sale_tax = gain * calc.AF_CAPITAL_GAINS_TAX_RATE
-            total = sale_tax
-            value -= sale_tax
+            total = max(0.0, value - capital) * calc.AF_CAPITAL_GAINS_TAX_RATE
+            value -= total
         rows.append({
             "account": kind,
             "year1_tax": year1,
@@ -420,9 +426,7 @@ def _build_tax(capital: float, account: str, tax_year: int, exp_ret: Optional[fl
             "after_tax_5y": value,
             "when": "Every year, on capital above the tax-free level" if kind != "AF" else "When sold (30% of the gain), plus 30% on dividends",
         })
-    lowest = min(rows, key=lambda r_: r_["tax_5y"])["account"] if rows else None
-    selected_row = next((r_ for r_ in rows if r_["account"] == account), rows[0])
-    taxable = max(0.0, capital - free_level) if account in ("ISK", "KF") else None
+    lowest = min((r["tax_5y"] for r in rows), default=None)
     return {
         "account": account,
         "tax_year": tax_year,
@@ -432,104 +436,87 @@ def _build_tax(capital: float, account: str, tax_year: int, exp_ret: Optional[fl
         "source": rates["source"],
         "checked_on": CHECKED_ON,
         "assumption": assumption_text(tax_year),
-        "taxable_capital": taxable,
+        "taxable_capital": max(0.0, capital - free_level) if account in ("ISK", "KF") else None,
         "below_free_level": account in ("ISK", "KF") and capital <= free_level,
-        "year1_tax": selected_row["year1_tax"],
         "comparison": rows,
-        "lowest_5y": lowest,
+        "lowest_5y": ", ".join(r["account"] for r in rows if r["tax_5y"] - lowest < 0.5) if rows else None,
     }
 
 
 def _build_costs(capital: float, holdings: List[Dict[str, Any]], courtage_class: str) -> Dict[str, Any]:
     calc = AvanzaCourtageCalculator()
     positions = [{"ticker": h["ticker"], "value": h["value"]} for h in holdings]
-    try:
-        setup = calc.estimate_setup_cost(positions, courtage_class)
-        rebal = calc.estimate_rebalancing_cost(positions, courtage_class, "quarterly")
-    except Exception as e:
-        logger.warning("Cost estimate failed: %s", e)
-        setup = {"total_setup_cost": 0.0, "total_courtage": 0.0, "total_fx_fee": 0.0, "breakdown": []}
-        rebal = {"annual_cost": 0.0, "annual_courtage": 0.0, "annual_fx_fee": 0.0, "rebalances_per_year": 4}
+    if not positions:
+        raise ValueError("The portfolio has no holdings")
+    setup = calc.estimate_setup_cost(positions, courtage_class)
+    rebal = calc.estimate_rebalancing_cost(positions, courtage_class, "quarterly")
     first_year = setup["total_setup_cost"] + rebal["annual_cost"]
     return {
         "courtage_class": courtage_class,
         "class_label": {"start": "Start", "mini": "Mini", "small": "Small", "medium": "Medium", "fastPris": "Fast Pris"}.get(courtage_class, courtage_class.title()),
         "class_rule": COURTAGE_RULE_TEXT.get(courtage_class, ""),
-        "setup_courtage": setup.get("total_courtage", setup["total_setup_cost"]),
-        "setup_fx_fee": setup.get("total_fx_fee", 0.0),
+        "setup_courtage": setup["total_courtage"],
+        "setup_fx_fee": setup["total_fx_fee"],
         "setup_total": setup["total_setup_cost"],
-        "breakdown": setup.get("breakdown", []),
-        "annual_courtage": rebal.get("annual_courtage", rebal["annual_cost"]),
-        "annual_fx_fee": rebal.get("annual_fx_fee", 0.0),
+        "breakdown": setup["breakdown"],
+        "annual_courtage": rebal["annual_courtage"],
+        "annual_fx_fee": rebal["annual_fx_fee"],
         "annual_total": rebal["annual_cost"],
-        "rebalances_per_year": rebal.get("rebalances_per_year", 4),
+        "rebalances_per_year": rebal["rebalances_per_year"],
         "turnover": calc.REBALANCE_TURNOVER,
         "fx_fee_rate": calc.FX_FEE_RATE,
         "first_year_total": first_year,
-        "first_year_pct": first_year / capital if capital else None,
+        "first_year_pct": first_year / capital,
     }
 
 
-def _annual(series: List[float], monthly: bool) -> List[float]:
-    if not series:
-        return []
-    if not monthly:
-        return list(series[:6])
-    idx = [0, 12, 24, 36, 48, 60]
-    return [series[i] if i < len(series) else series[-1] for i in idx]
+BANDS = ("p5", "p10", "p25", "p50", "p75", "p90", "p95")
 
 
-def _build_projection(data, capital, holdings, exp_ret, vol, account, tax_year, courtage_class) -> Optional[Dict[str, Any]]:
-    """Use the projection the app displayed when provided; otherwise run the same (seeded) projection once."""
+def _is_complete(proj: Any) -> bool:
+    """True when a projection from the app holds every figure the report shows."""
+    if not isinstance(proj, dict):
+        return False
+    bands = proj.get("confidence_bands") or {}
+    series = [bands.get(k) or [] for k in BANDS] + [proj.get("monthly_points") or []]
+    params = proj.get("parameters") or {}
+    single = [proj.get("probability_loss"), proj.get("probability_loss_20pct"), proj.get("setup_cost"),
+              params.get("expected_return"), params.get("risk"), params.get("num_simulations")]
+    return (all(len(s) == YEARS * 12 + 1 for s in series)
+            and all(_num(v) is not None for s in series + [single] for v in s))
+
+
+def _build_projection(data, capital, holdings, average_return, vol, account, tax_year, courtage_class) -> Optional[Dict[str, Any]]:
+    """Use the projection the app displayed when it is complete; otherwise run the same (seeded) projection."""
+    if average_return is None or vol is None or not holdings:
+        return None
+    settings = data.get("projectionSettings") or {}
     proj = data.get("projection")
     source = "app"
-    shock = (data.get("projectionSettings") or {}).get("shockScenario")
-    shock_label = (data.get("projectionSettings") or {}).get("shockLabel")
-    if not (isinstance(proj, dict) and (proj.get("confidence_bands") or proj.get("base"))):
-        proj = None
+    if not _is_complete(proj):
         source = "computed"
-        weights = {h["ticker"]: h["weight"] for h in holdings}
-        if run_five_year_projection and capital > 0 and weights and exp_ret is not None and vol is not None:
-            try:
-                proj = run_five_year_projection(
-                    initial_capital=capital, weights=weights, expected_return=exp_ret, risk=vol,
-                    account_type=account, tax_year=tax_year, courtage_class=courtage_class,
-                    rebalancing_frequency="quarterly", mode="monte_carlo", shock_scenario=shock or None,
-                )
-            except Exception as e:
-                logger.warning("Projection for report failed: %s", e)
-                proj = None
-    if not proj:
-        return None
-
-    bands = proj.get("confidence_bands") or {}
-    if bands.get("p50"):
-        pct = {k: _annual(bands.get(k) or [], True) for k in ("p5", "p25", "p50", "p75", "p95")}
-        monthly = {k: bands.get(k) or [] for k in ("p5", "p10", "p25", "p50", "p75", "p90", "p95")}
-        method = "monte_carlo"
-    else:  # deterministic fallback: only three paths exist
-        pct = {"p5": [], "p25": proj.get("pessimistic") or [], "p50": proj.get("base") or [],
-               "p75": proj.get("optimistic") or [], "p95": []}
-        monthly = {}
-        method = "deterministic"
-    years = list(range(len(pct["p50"])))
-    params = proj.get("parameters") or {}
+        proj = run_five_year_projection(
+            initial_capital=capital, weights={h["ticker"]: h["weight"] for h in holdings},
+            expected_return=average_return, risk=vol, account_type=account, tax_year=tax_year,
+            courtage_class=courtage_class, shock_scenario=settings.get("shockScenario") or None,
+        )
+    bands = proj["confidence_bands"]
+    params = proj["parameters"]
     return {
         "source": source,
-        "method": method,
-        "years": years,
-        "pct": pct,
-        "monthly": monthly,
-        "monthly_points": proj.get("monthly_points") or [],
-        "prob_loss": _num(proj.get("probability_loss")),
-        "prob_loss_20": _num(proj.get("probability_loss_20pct")),
-        "num_simulations": params.get("num_simulations") or proj.get("num_simulations") or 5000,
-        "shock": shock or proj.get("shock_scenario"),
-        "shock_label": shock_label,
-        "setup_cost": _num(proj.get("setup_cost")),
+        "years": list(range(YEARS + 1)),
+        "pct": {k: bands[k][::12] for k in ("p5", "p25", "p50", "p75", "p95")},
+        "monthly": {k: bands[k] for k in BANDS},
+        "monthly_points": proj["monthly_points"],
+        "prob_loss": proj["probability_loss"],
+        "prob_loss_20": proj["probability_loss_20pct"],
+        "num_simulations": params["num_simulations"],
+        "shock": proj.get("shock_scenario"),
+        "shock_label": settings.get("shockLabel"),
+        "setup_cost": proj["setup_cost"],
         "af_basis": account == "AF",
-        "expected_return": _num(params.get("expected_return")) if params.get("expected_return") is not None else exp_ret,
-        "volatility": _num(params.get("risk")) if params.get("risk") is not None else vol,
+        "average_return": params["expected_return"],
+        "volatility": params["risk"],
     }
 
 
@@ -590,7 +577,7 @@ def _build_monte_carlo(opt: Dict[str, Any]) -> List[Dict[str, Any]]:
             "p75": _pct_value(pc.get("p75")), "p95": _pct_value(pc.get("p95")),
             "prob_positive": _num(r.get("probability_positive")),
             "prob_loss_10": _num(loss.get("loss_10pct")), "prob_loss_20": _num(loss.get("loss_20pct")),
-            "simulations": params.get("num_simulations"), "horizon_years": params.get("time_horizon_years") or 1,
+            "simulations": params.get("num_simulations"), "horizon_years": params.get("time_horizon_years"),
         })
     return out
 
@@ -624,7 +611,7 @@ def _build_optimization(opt: Dict[str, Any], selected: str) -> Optional[Dict[str
         w = p.get("weights") or {}
         rows.append({
             "key": key, "label": PORTFOLIO_LABELS[key],
-            "expected_return": _num(mm.get("expected_return")), "volatility": _num(mm.get("risk")),
+            "average_return": _num(mm.get("expected_return")), "compound_return": _num(mm.get("compound_return")), "volatility": _num(mm.get("risk")),
             "sharpe": _num(mm.get("sharpe_ratio")),
             "tickers": list(p.get("tickers") or w.keys()),
             "weights": {k: _frac(v) for k, v in w.items()},
@@ -659,32 +646,31 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
         ("Data", f"Monthly adjusted closing prices from Yahoo Finance, {window}{asof}. "
                  "Prices of foreign listings are converted to SEK with historical exchange rates, so returns and "
                  "volatility include currency movements."),
-        ("Expected return and volatility", "Annualized mean and standard deviation of monthly portfolio returns, "
-                 "using the portfolio weights and the correlations between holdings. These are historical "
-                 "averages used as assumptions, not forecasts."),
-        ("Sharpe ratio", f"(Expected return − {fmt_pct(RISK_FREE_RATE)}) / volatility. The risk-free rate is a fixed "
+        ("Return and volatility", "Calculated from the monthly returns of the whole portfolio in the months its "
+                 "holdings share. The compound yearly return is the yearly growth from the first value to the last one. The "
+                 "average yearly return is the average month repeated twelve times. Volatility is the yearly "
+                 "standard deviation. All describe the past and are not forecasts."),
+        ("Sharpe ratio", f"(Average yearly return − {fmt_pct(RISK_FREE_RATE)}) / volatility. The risk-free rate is a fixed "
                  "assumption close to recent Swedish short-term rates."),
         ("Optimization", "Mean-variance optimization (Markowitz). Weights-optimized keeps your holdings and changes the "
                  "weights; market-optimized may choose other holdings from the eligible universe."),
     ]
     if proj:
-        if proj.get("method") == "monte_carlo":
-            shock = f" A '{proj.get('shock_label') or proj.get('shock')}' shock scenario is applied." if proj.get("shock") else ""
-            items.append(("Five-year projection", f"{group(proj['num_simulations'])} simulated monthly paths (geometric "
-                 f"Brownian motion) with an expected return of {fmt_pct(proj.get('expected_return'))} and volatility of "
-                 f"{fmt_pct(proj.get('volatility'))}. The table shows percentiles of the simulated values: the 25th "
+        shock = f" A '{proj['shock_label'] or proj['shock']}' shock scenario is applied." if proj["shock"] else ""
+        items.append(("Five-year projection", f"{group(proj['num_simulations'])} simulated monthly paths (geometric "
+                 f"Brownian motion) with an average yearly return r of {fmt_pct(proj['average_return'])} and a volatility of "
+                 f"{fmt_pct(proj['volatility'])}. The yearly growth rate is ln(1 + r), so before tax and costs the average of all "
+                 "outcomes agrees with ordinary compounding. The median is lower, because losses weigh more than gains. "
+                 "The table shows percentiles of the simulated values: the 25th "
                  "percentile means 1 in 4 outcomes ended lower. The one-time setup cost is deducted at the start; "
                  "ISK/KF standard tax and rebalancing costs are deducted every year." + shock +
-                 (" For AF, values are shown as if sold at that date (30% tax on the gain)." if proj.get("af_basis") else "") +
+                 (" For AF, values are shown as if sold at that date (30% tax on the gain)." if proj["af_basis"] else "") +
                  " The simulation is reproducible: the same inputs give the same numbers in the app and both exports."))
-        else:
-            items.append(("Five-year projection", "Three paths: expected return ± 0.67 × volatility "
-                 "(approximately the 75th and 25th percentiles of a normal distribution), net of tax and costs."))
     items.append(("Swedish tax", f"Tax year {tax['tax_year']}. ISK and KF: yearly tax = capital above the tax-free level "
                  f"({fmt_sek(tax['free_level'])}) × schablonränta {fmt_pct(tax['schablonranta'], 2)} × 30% "
                  f"= {fmt_pct(tax['effective_rate'], 3)} of that capital. The tax-free level is shared across all of a "
-                 "person's ISK and KF accounts. AF: 30% on realized gains and dividends; the comparison assumes the "
-                 "holdings are sold after five years and does not model dividends. "
+                 "person's ISK and KF accounts. AF: 30% on realized gains and dividends; the comparison uses the "
+                 "compound yearly return, assumes the holdings are sold after five years and does not model dividends. "
                  f"Fund tax is not included, because every holding is treated as a share. {tax['assumption']} "
                  "In the yearly calculations the value at the end of the year stands in for the capital base. "
                  f"Source of the rates: Skatteverket, checked {tax['checked_on']}."))

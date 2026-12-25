@@ -587,9 +587,12 @@ export const MonteCarloCard = ({
         : monteCarloData.market;
 
   const complete = (result: MonteCarloResult | null | undefined) =>
-    ["p5", "p50", "p95"].every((key) =>
+    ["p5", "p25", "p50", "p75", "p95"].every((key) =>
       isFigure(result?.percentiles?.[key as "p5"]),
-    );
+    ) &&
+    isFigure(result?.probability_positive) &&
+    isFigure(result?.probability_loss_thresholds?.loss_10pct) &&
+    isFigure(result?.probability_loss_thresholds?.loss_20pct);
   if (
     !complete(selectedMonteCarlo) ||
     !complete(monteCarloData.current) ||
@@ -698,7 +701,7 @@ export const MonteCarloCard = ({
         </p>
         {selectedMonteCarlo.parameters && (
           <p className="text-xs text-muted-foreground mt-1">
-            Assumptions: expected return{" "}
+            Assumptions: average yearly return{" "}
             {(selectedMonteCarlo.parameters.expected_return * 100).toFixed(1)}%,
             volatility {(selectedMonteCarlo.parameters.risk * 100).toFixed(1)}%
           </p>
@@ -1242,7 +1245,7 @@ export const MonteCarloCard = ({
                 <p>
                   <strong className="text-foreground">How to interpret:</strong>{" "}
                   Each area is the share of simulations in that return range.
-                  The 5th percentile is worse than 5% of outcomes. These
+                  5% of the simulations ended below the 5th percentile. These
                   illustrate uncertainty under the model.
                 </p>
                 {isTriple && (
@@ -1251,11 +1254,11 @@ export const MonteCarloCard = ({
                       <strong className="text-foreground">
                         Why the distributions differ:
                       </strong>{" "}
-                      Each portfolio has a different mix of expected return and
+                      Each portfolio has a different mix of average return and
                       risk (volatility). Current Portfolio uses your actual
                       holdings; Weights-Optimized adjusts weights within your
                       chosen assets; Market-Optimized uses a different asset
-                      mix. A curve shifted right means higher expected return; a
+                      mix. A curve shifted right means a higher return; a
                       wider curve means more volatility and a wider range of
                       outcomes.
                     </p>
@@ -1266,7 +1269,7 @@ export const MonteCarloCard = ({
                       Compare the 5th percentile (downside) and the median to
                       see trade-offs: one portfolio may have higher average
                       return but worse downside, or the opposite. Use this to
-                      see whether optimization improves expected return, reduces
+                      see whether optimization improves the return, reduces
                       risk, or both, relative to your current portfolio.
                     </p>
                   </>
@@ -1437,9 +1440,7 @@ export const MonteCarloCard = ({
                 10% Loss Threshold
               </div>
               <div className="text-2xl font-bold text-loss">
-                {selectedMonteCarlo.probability_loss_thresholds?.loss_10pct?.toFixed(
-                  1,
-                ) ?? 0}
+                {selectedMonteCarlo.probability_loss_thresholds.loss_10pct.toFixed(1)}
                 %
               </div>
               <div className="text-xs text-loss mt-1">
@@ -1451,9 +1452,7 @@ export const MonteCarloCard = ({
                 20% Loss Threshold
               </div>
               <div className="text-2xl font-bold text-loss">
-                {selectedMonteCarlo.probability_loss_thresholds?.loss_20pct?.toFixed(
-                  1,
-                ) ?? 0}
+                {selectedMonteCarlo.probability_loss_thresholds.loss_20pct.toFixed(1)}
                 %
               </div>
               <div className="text-xs text-loss mt-1">
@@ -1474,11 +1473,11 @@ export const MonteCarloCard = ({
                 <p>
                   • Probability of positive returns:{" "}
                   <span className="font-semibold">
-                    {selectedMonteCarlo.probability_positive?.toFixed(1) ?? 0}%
+                    {selectedMonteCarlo.probability_positive.toFixed(1)}%
                   </span>
                 </p>
                 <p>
-                  • Expected return range:{" "}
+                  • Half of the simulated outcomes:{" "}
                   <span className="font-semibold">
                     {(selectedMonteCarlo.percentiles?.p25 * 100).toFixed(
                       1,

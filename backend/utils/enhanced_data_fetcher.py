@@ -549,7 +549,7 @@ class EnhancedDataFetcher:
             monthly_return = returns.mean()
             monthly_risk = returns.std()
             
-            # Annualize return (compound), consistent with port_analytics and docs/DATA_SOURCES_AND_METHODOLOGY.md
+            # Average yearly return, see docs/DATA_SOURCES_AND_METHODOLOGY.md section 4.1
             annual_return = (1 + monthly_return) ** 12 - 1
             
             annual_risk = monthly_risk * (12 ** 0.5)  # Annualized volatility

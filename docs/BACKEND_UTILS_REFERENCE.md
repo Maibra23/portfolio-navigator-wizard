@@ -800,8 +800,8 @@ DEFAULT_EXPIRY_DAYS = 7
 - Tax breakdown:
   - `annual_tax`
   - `effective_tax_rate`
-  - `tax_free_amount`
-  - `taxable_amount`
+  - `tax_free_level`
+  - `taxable_capital`
 
 **Configuration:**
 All rates are in `backend/config/swedish_tax_rates.json`, read by `utils/swedish_tax_rates.py`. The file
@@ -857,13 +857,13 @@ latest confirmed rates after that, and says so in the field `tax_assumption`.
 
 **Configuration:**
 ```python
-COURTAGE_RULES = {
-    'start': {'percentage': 0.0025, 'min': 1, 'max': None},
-    'mini': {'percentage': 0.0015, 'min': 9, 'max': None},
-    'small': {'percentage': 0.0006, 'min': 39, 'max': None},
-    'medium': {'percentage': 0.0004, 'min': 69, 'max': None},
-    'fastPris': {'percentage': 0, 'min': 99, 'max': 99}
-}
+# Per order. The source is COURTAGE_RULES in the code
+start:    0 SEK
+mini:     1 SEK up to 400 SEK, then 0.25 %
+small:    39 SEK up to 26 000 SEK, then 0.15 %
+medium:   69 SEK up to 100 000 SEK, then 0.069 %
+fastPris: 99 SEK
+# Foreign shares also cost 0.25 % currency exchange
 PARAMETERS_AS_OF = "2025-01"
 ```
 
@@ -871,30 +871,32 @@ PARAMETERS_AS_OF = "2025-01"
 
 ---
 
-### 23. five_year_projection.py
+### 23. five_year_projection.py and monte_carlo_projection.py
 
-**Purpose:** Five-year portfolio projection with tax and costs.
+**Purpose:** Five year Monte Carlo projection with Swedish tax and costs. The formulas are in
+`docs/DATA_SOURCES_AND_METHODOLOGY.md`, section 4.11.
 
 **Main Function:** `run_five_year_projection()`
 
 **Inputs:**
-- `initial_capital`: Starting investment
+- `initial_capital`: Amount invested, above zero
 - `weights`: Portfolio weights
-- `expected_return`: Annual return
-- `risk`: Volatility
+- `expected_return`: The **average** yearly return, above minus 100 %
+- `risk`: Volatility, zero or higher
 - `account_type`: ISK, KF, AF
 - `tax_year`: the first year of the projection
 - `courtage_class`: Avanza class
 - `rebalancing_frequency`: annual, quarterly, etc.
+- `shock_scenario`: optional name from `shock_scenarios.py`
 
 **Outputs:**
-- Dictionary with:
-  - `years`: [0, 1, 2, 3, 4, 5]
-  - `optimistic`: Values at 75th percentile
-  - `base`: Values at 50th percentile
-  - `pessimistic`: Values at 25th percentile
+- `years`, and per year `optimistic` (75th percentile), `base` (median) and `pessimistic` (25th percentile)
+- `confidence_bands`: p5 to p95 for each month
+- `probability_loss`, `probability_loss_20pct`, `statistics`, `setup_cost`, `tax_assumption`
 
-**Dependencies:** swedish_tax_calculator, transaction_cost_calculator
+A missing or impossible figure and an unknown scenario give a `ValueError`. There is no substitute projection.
+
+**Dependencies:** return_metrics, swedish_tax_calculator, swedish_tax_rates, transaction_cost_calculator, shock_scenarios
 
 ---
 

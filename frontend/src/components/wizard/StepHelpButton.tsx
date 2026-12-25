@@ -41,7 +41,7 @@ const STEP_HELP: Record<
     title: "Stock Selection",
     points: [
       "Start with the mini-lesson to see how risk and return work, then pick a recommended portfolio or build your own.",
-      "Recommendations are based on your risk profile. You can customize weights and see expected return and diversification.",
+      "Recommendations are based on your risk profile. You can customize weights and see return, risk and diversification.",
     ],
   },
   optimization: {

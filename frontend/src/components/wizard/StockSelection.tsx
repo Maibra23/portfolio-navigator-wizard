@@ -2113,7 +2113,7 @@ export const StockSelection = ({
                       </CardHeader>
                       <CardContent className="pt-0">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Expected Return */}
+                          {/* Average yearly return */}
                           <StatCard
                             label={
                               <span className="inline-flex items-center gap-1">
@@ -2624,7 +2624,7 @@ export const StockSelection = ({
                               Return Maximization
                             </h4>
                             <p className="text-xs text-muted-foreground">
-                              High expected return, growth focus
+                              High average return, growth focus
                             </p>
                           </div>
                         </div>
@@ -2672,7 +2672,7 @@ export const StockSelection = ({
                                       portfolios displayed above
                                     </li>
                                     <li>
-                                      Compare their expected returns, risk
+                                      Compare their average returns, risk
                                       levels, and diversification scores
                                     </li>
                                     <li>

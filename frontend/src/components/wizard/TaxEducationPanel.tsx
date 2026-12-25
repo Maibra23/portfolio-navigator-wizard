@@ -203,8 +203,8 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
 
         {/* Guidance callout */}
         <p className="text-[11px] text-muted-foreground bg-muted/50 rounded px-2.5 py-1.5 border border-border">
-          ISK/KF is generally better when your expected return exceeds the
-          schablonrantan (~{schablonPctDisplay}%). Below the tax-free threshold
+          ISK and KF usually cost less tax when your compound yearly return is higher than the
+          schablonränta ({schablonPctDisplay}%). Below the tax-free threshold
           ({taxFreeDisplay} in {tableTaxYear}), ISK/KF tax is zero.
         </p>
       </TabsContent>

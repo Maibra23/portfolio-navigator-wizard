@@ -3760,6 +3760,8 @@ def run_what_if_scenario(request: Request, body: WhatIfScenarioRequest):
         
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.exception("❌ Error in What-If scenario")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to run What-If scenario"))
@@ -3832,11 +3834,13 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
         # Capital at risk
         capital_at_risk = capital * abs(estimated_loss)
         
-        # Run Monte Carlo with scenario parameters. A total loss has no spread to simulate.
+        # The loss is for the whole period and the simulation needs a yearly figure.
+        # A total loss has no spread to simulate.
+        yearly_return = (1 + estimated_loss) ** (12 / duration_months) - 1
         monte_carlo = None
-        if estimated_loss > -1.0:
+        if yearly_return > -1.0:
             monte_carlo = portfolio_analytics.run_monte_carlo_simulation(
-                expected_return=estimated_loss,
+                expected_return=yearly_return,
                 risk=baseline['risk'] * config['volatility_mult'],
                 num_simulations=5000,
                 time_horizon_years=duration_months / 12.0
@@ -8042,55 +8046,47 @@ async def estimate_transaction_costs(request: TransactionCostRequest):
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to estimate transaction costs"))
 
 
-# Five-year projection (Monte Carlo or deterministic, Sweden tax/costs)
+# Five year projection (Monte Carlo with Swedish tax and costs)
 class FiveYearProjectionRequest(BaseModel):
-    weights: Dict[str, float]  # ticker -> weight (fraction, sum 1)
+    weights: Dict[str, float]  # ticker to weight (fractions that sum to 1)
     capital: float
     accountType: Literal["ISK", "KF", "AF"]
     taxYear: int  # the first year; must have rates confirmed by Skatteverket
     courtageClass: Literal["start", "mini", "small", "medium", "fastPris"]
-    expectedReturn: float  # decimal, e.g. 0.08
+    expectedReturn: float  # AVERAGE yearly return as a decimal (0.08), not the compound return
     risk: float  # decimal, e.g. 0.15
     rebalancingFrequency: Literal["monthly", "quarterly", "semi-annual", "annual"] = "quarterly"
-    mode: Literal["deterministic", "monte_carlo"] = "monte_carlo"  # NEW: simulation mode
-    shockScenario: Optional[str] = None  # NEW: optional shock scenario (e.g., "mild_recession")
+    shockScenario: Optional[str] = None  # e.g. "mild_recession"
 
 
 class FiveYearProjectionResponse(BaseModel):
-    """Response with optional Monte Carlo confidence bands."""
+    """Every field is calculated. When a part can not be calculated, the answer is an error."""
     years: List[int]
-    optimistic: List[float]  # p75 in MC mode
-    base: List[float]  # p50 in MC mode
-    pessimistic: List[float]  # p25 in MC mode
-    # NEW: Optional fields for Monte Carlo mode
-    confidence_bands: Optional[Dict[str, List[float]]] = None  # p5, p10, p25, p50, p75, p90, p95
-    monthly_points: Optional[List[float]] = None  # Time points for smooth charting
-    probability_loss: Optional[float] = None  # % chance of losing money
-    probability_loss_20pct: Optional[float] = None  # % chance of losing 20%+
-    mode: str = "deterministic"
-    shock_scenario: Optional[str] = None
-    statistics: Optional[Dict[str, float]] = None
-    # Reproducibility and assumptions (the export reuses this response)
-    seed: Optional[int] = None
-    setup_cost: Optional[float] = None
-    af_value_basis: Optional[str] = None
-    parameters: Optional[Dict[str, Any]] = None
+    optimistic: List[float]  # 75th percentile per year
+    base: List[float]  # median per year
+    pessimistic: List[float]  # 25th percentile per year
+    confidence_bands: Dict[str, List[float]]  # p5, p10, p25, p50, p75, p90, p95 per month
+    monthly_points: List[float]  # time in years for each month
+    probability_loss: float  # % of outcomes below the amount invested
+    probability_loss_20pct: float  # % of outcomes more than 20 % below
+    shock_scenario: Optional[str]
+    statistics: Dict[str, float]
+    seed: int
+    setup_cost: float
+    af_value_basis: Optional[str]
+    parameters: Dict[str, Any]
     tax_assumption: str  # which years use rates that are not confirmed yet
 
 
 @export_router.post("/projection/five-year", response_model=FiveYearProjectionResponse)
 async def projection_five_year(request: FiveYearProjectionRequest):
     """
-    Five-year portfolio projection with Swedish tax and transaction costs.
+    Simulate the portfolio value over five years after Swedish tax and costs.
 
-    Modes:
-    - monte_carlo (default): GBM-based stochastic simulation with confidence bands
-    - deterministic: Legacy three-scenario projection
-
-    Shock scenarios can be applied to model adverse market conditions.
+    A shock scenario can be added to see a weaker market.
     """
     try:
-        result = run_five_year_projection(
+        return run_five_year_projection(
             initial_capital=request.capital,
             weights=request.weights,
             expected_return=request.expectedReturn,
@@ -8099,26 +8095,7 @@ async def projection_five_year(request: FiveYearProjectionRequest):
             tax_year=request.taxYear,
             courtage_class=request.courtageClass,
             rebalancing_frequency=request.rebalancingFrequency,
-            mode=request.mode,
             shock_scenario=request.shockScenario,
-        )
-        return FiveYearProjectionResponse(
-            years=result["years"],
-            optimistic=result["optimistic"],
-            base=result["base"],
-            pessimistic=result["pessimistic"],
-            confidence_bands=result.get("confidence_bands"),
-            monthly_points=result.get("monthly_points"),
-            probability_loss=result.get("probability_loss"),
-            probability_loss_20pct=result.get("probability_loss_20pct"),
-            mode=result.get("mode", "deterministic"),
-            shock_scenario=result.get("shock_scenario"),
-            statistics=result.get("statistics"),
-            seed=result.get("seed"),
-            setup_cost=result.get("setup_cost"),
-            af_value_basis=result.get("af_value_basis"),
-            parameters=result.get("parameters"),
-            tax_assumption=result["tax_assumption"],
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -8666,9 +8643,10 @@ def _build_export_model(body: PDFExportRequest) -> Dict[str, Any]:
         "projection": body.projection,
         "projectionSettings": body.projectionSettings,
     }
-    model = build_report_model(data)
-    model["__report_model__"] = True
-    return model
+    try:
+        return build_report_model(data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 def _export_filename_stem(model: Dict[str, Any]) -> str:
@@ -8702,10 +8680,7 @@ async def export_csv(request: Request, body: CSVExportRequest):
     try:
         model = _build_export_model(body)
         files = csv_generator.generate_package(model)
-        try:
-            files.extend(pdf_generator.generate_report_plots(model))
-        except Exception as e:
-            logger.warning("Failed to include charts in CSV export: %s", e)
+        files.extend(pdf_generator.generate_report_plots(model))
 
         zip_buffer = BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:

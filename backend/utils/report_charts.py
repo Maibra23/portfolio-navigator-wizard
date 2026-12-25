@@ -107,16 +107,16 @@ def frontier_chart(model: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         pts = sorted(opt["frontier"])
         ax.plot([r for r, _ in pts], [e for _, e in pts], color=C["fg"], linewidth=1.6, label="Efficient frontier")
     for row in opt["rows"]:
-        if row["volatility"] is None or row["expected_return"] is None:
+        if row["volatility"] is None or row["average_return"] is None:
             continue
         color, marker = IDENTITY[row["key"]]
-        ax.scatter([row["volatility"]], [row["expected_return"]], s=150 if marker == "*" else 70, color=color,
+        ax.scatter([row["volatility"]], [row["average_return"]], s=150 if marker == "*" else 70, color=color,
                    marker=marker, edgecolors="white", linewidths=1.2, zorder=5,
                    label=row["label"] + (" (in this report)" if row["selected"] else ""))
     _pct_axis(ax, "x")
     _pct_axis(ax, "y")
     ax.set_xlabel("Volatility (risk)")
-    ax.set_ylabel("Expected return")
+    ax.set_ylabel("Average yearly return")
     ax.set_title("Risk and return of the three portfolios", loc="left")
     ax.legend(loc="lower right")
     return {"key": "efficient_frontier", "title": "Efficient frontier", **_out(fig)}
@@ -128,24 +128,11 @@ def projection_chart(model: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     _style()
     fig, ax = plt.subplots(figsize=(6.2, 3.3))
-    capital = model.get("capital") or 0
-    mon = proj.get("monthly") or {}
-    if mon.get("p50"):
-        t = proj.get("monthly_points") or [i / 12 for i in range(len(mon["p50"]))]
-        n = min(len(t), len(mon["p50"]))
-        t = t[:n]
-        if mon.get("p5") and mon.get("p95"):
-            ax.fill_between(t, mon["p5"][:n], mon["p95"][:n], color=C["info"], alpha=0.12, linewidth=0, label="5th–95th percentile")
-        if mon.get("p25") and mon.get("p75"):
-            ax.fill_between(t, mon["p25"][:n], mon["p75"][:n], color=C["info"], alpha=0.28, linewidth=0, label="25th–75th percentile")
-        ax.plot(t, mon["p50"][:n], color=C["info"], linewidth=1.8, label="Median")
-    else:
-        y = proj["years"]
-        ax.plot(y, proj["pct"]["p75"], color=C["gain"], label="75th percentile (approx.)")
-        ax.plot(y, proj["pct"]["p50"], color=C["info"], label="Median")
-        ax.plot(y, proj["pct"]["p25"], color=C["warning"], label="25th percentile (approx.)")
-    if capital:
-        ax.axhline(capital, color=C["muted"], linestyle="--", linewidth=0.9, label="Amount invested")
+    t, mon = proj["monthly_points"], proj["monthly"]
+    ax.fill_between(t, mon["p5"], mon["p95"], color=C["info"], alpha=0.12, linewidth=0, label="5th–95th percentile")
+    ax.fill_between(t, mon["p25"], mon["p75"], color=C["info"], alpha=0.28, linewidth=0, label="25th–75th percentile")
+    ax.plot(t, mon["p50"], color=C["info"], linewidth=1.8, label="Median")
+    ax.axhline(model["capital"], color=C["muted"], linestyle="--", linewidth=0.9, label="Amount invested")
     ax.set_xlabel("Years")
     ax.set_ylabel("Value (SEK)")
     ax.set_xticks(range(0, 6))
