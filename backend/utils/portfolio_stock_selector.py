@@ -11,6 +11,7 @@ from typing import Dict, List, Tuple, Optional
 from collections import defaultdict
 import random
 from .redis_first_data_service import redis_first_data_service as _rds
+from .return_metrics import cached_average_return
 from .volatility_weighted_sector import get_volatility_weighted_sector_weights
 
 logger = logging.getLogger(__name__)
@@ -96,158 +97,6 @@ class PortfolioStockSelector:
         count = random.randint(count_range[0], count_range[1])
         
         return count
-    
-    def select_stocks_for_risk_profile(self, risk_profile: str) -> List[Dict]:
-        """
-        Select optimal stocks for a given risk profile
-        Returns: List of stock allocations with symbols, names, and percentages
-        """
-        logger.info(f"🔍 Selecting stocks for {risk_profile} risk profile...")
-        
-        try:
-            # Get available stocks with their data
-            available_stocks = self._get_available_stocks_with_metrics()
-            
-            if not available_stocks:
-                logger.error("❌ No stocks available for selection")
-                return self._get_fallback_portfolio(risk_profile)
-            
-            # Filter stocks by volatility range for this risk profile
-            volatility_range = self.RISK_PROFILE_VOLATILITY[risk_profile]
-            filtered_stocks = self._filter_stocks_by_volatility(
-                available_stocks, volatility_range
-            )
-            
-            if len(filtered_stocks) < 3:
-                logger.warning(f"⚠️ Only {len(filtered_stocks)} stocks meet volatility criteria, using fallback")
-                return self._get_fallback_portfolio(risk_profile)
-            
-            # Select stocks ensuring sector diversification
-            selected_stocks = self._select_diversified_stocks(
-                filtered_stocks, risk_profile
-            )
-            
-            # Create portfolio allocations
-            portfolio_size = self.PORTFOLIO_SIZE[risk_profile]
-            allocations = self._create_portfolio_allocations(selected_stocks, portfolio_size)
-            
-            logger.info(f"✅ Selected {len(allocations)} stocks for {risk_profile} profile")
-            return allocations
-            
-        except Exception as e:
-            logger.error(f"❌ Error selecting stocks: {e}")
-            return self._get_fallback_portfolio(risk_profile)
-    
-    def select_stocks_for_risk_profile_deterministic_with_data(self, risk_profile: str, variation_seed: int, variation_id: int, available_stocks: List[Dict], fast_mode: bool = False) -> List[Dict]:
-        """
-        Select optimal stocks for a given risk profile using pre-fetched stock data
-        This eliminates redundant data fetching in parallel generation
-        """
-        logger.info(f"🔍 Selecting stocks deterministically for {risk_profile} risk profile (seed: {variation_seed}) with pre-fetched data...")
-        
-        try:
-            import time
-            t0 = time.time()
-            if not available_stocks:
-                logger.error("❌ No pre-fetched stocks available for selection")
-                fallback_portfolio = self._get_fallback_portfolio(risk_profile, variation_id)
-                return fallback_portfolio.get('allocations', [])
-            
-            # Filter stocks by volatility range for this risk profile
-            volatility_range = self.RISK_PROFILE_VOLATILITY[risk_profile]
-            filtered_stocks = self._filter_stocks_by_volatility(available_stocks, volatility_range)
-
-            # Adaptive widening if pool too small
-            min_needed = 60
-            if len(filtered_stocks) < min_needed:
-                lo, hi = volatility_range
-                width = hi - lo
-                widen = max(0.01, 0.10 * width)
-                lo = max(0.0, lo - widen)
-                hi = min(1.5, hi + widen)
-                logger.info(f"🪄 Adaptive widen volatility to {lo:.2f}-{hi:.2f} due to small pool ({len(filtered_stocks)})")
-                filtered_stocks = self._filter_stocks_by_volatility(available_stocks, (lo, hi))
-            t_filter = time.time() - t0
-            
-            if len(filtered_stocks) < 3:
-                logger.warning(f"⚠️ Only {len(filtered_stocks)} stocks meet volatility criteria, using fallback")
-                fallback_portfolio = self._get_fallback_portfolio(risk_profile, variation_id)
-                return fallback_portfolio.get('allocations', [])
-            
-            # Select stocks ensuring sector diversification with deterministic algorithm
-            t_sel0 = time.time()
-            selected_stocks = self._select_diversified_stocks_deterministic(filtered_stocks, risk_profile, variation_seed, fast_mode)
-            t_select = time.time() - t_sel0
-            
-            # Create portfolio allocations
-            portfolio_size = self.PORTFOLIO_SIZE[risk_profile]
-            allocations = self._create_portfolio_allocations(selected_stocks, portfolio_size, variation_id)
-            logger.debug(f"⏱️ filter_t={t_filter:.3f}s select_t={t_select:.3f}s rp={risk_profile} seed={variation_seed}")
-            
-            logger.info(f"✅ Selected {len(allocations)} stocks deterministically for {risk_profile} profile")
-            return allocations
-            
-        except Exception as e:
-            logger.error(f"❌ Error selecting stocks deterministically: {e}")
-            fallback_portfolio = self._get_fallback_portfolio(risk_profile, variation_id)
-            return fallback_portfolio.get('allocations', [])
-    
-    def select_stocks_for_risk_profile_deterministic(self, risk_profile: str, variation_seed: int, variation_id: int = 0, fast_mode: bool = False) -> List[Dict]:
-        """
-        Select optimal stocks for a given risk profile using deterministic algorithm
-        This method eliminates randomization for consistent portfolio generation
-        """
-        logger.info(f"🔍 Selecting stocks deterministically for {risk_profile} risk profile (seed: {variation_seed})...")
-        
-        try:
-            import time
-            t0 = time.time()
-            # Get available stocks with their data
-            available_stocks = self._get_available_stocks_with_metrics()
-            
-            if not available_stocks:
-                logger.error("❌ No stocks available for selection")
-                fallback_portfolio = self._get_fallback_portfolio(risk_profile, variation_id)
-                return fallback_portfolio.get('allocations', [])
-            
-            # Filter stocks by volatility range for this risk profile
-            volatility_range = self.RISK_PROFILE_VOLATILITY[risk_profile]
-            filtered_stocks = self._filter_stocks_by_volatility(available_stocks, volatility_range)
-
-            # Adaptive widening if pool too small
-            min_needed = 60
-            if len(filtered_stocks) < min_needed:
-                lo, hi = volatility_range
-                width = hi - lo
-                widen = max(0.01, 0.10 * width)
-                lo = max(0.0, lo - widen)
-                hi = min(1.5, hi + widen)
-                logger.info(f"🪄 Adaptive widen volatility to {lo:.2f}-{hi:.2f} due to small pool ({len(filtered_stocks)})")
-                filtered_stocks = self._filter_stocks_by_volatility(available_stocks, (lo, hi))
-            t_filter = time.time() - t0
-            
-            if len(filtered_stocks) < 3:
-                logger.warning(f"⚠️ Only {len(filtered_stocks)} stocks meet volatility criteria, using fallback")
-                fallback_portfolio = self._get_fallback_portfolio(risk_profile, variation_id)
-                return fallback_portfolio.get('allocations', [])
-            
-            # Select stocks ensuring sector diversification with deterministic algorithm
-            t_sel0 = time.time()
-            selected_stocks = self._select_diversified_stocks_deterministic(filtered_stocks, risk_profile, variation_seed, fast_mode)
-            t_select = time.time() - t_sel0
-            
-            # Create portfolio allocations
-            portfolio_size = self.PORTFOLIO_SIZE[risk_profile]
-            allocations = self._create_portfolio_allocations(selected_stocks, portfolio_size, variation_id)
-            logger.debug(f"⏱️ filter_t={t_filter:.3f}s select_t={t_select:.3f}s rp={risk_profile} seed={variation_seed}")
-            
-            logger.info(f"✅ Selected {len(allocations)} stocks deterministically for {risk_profile} profile")
-            return allocations
-            
-        except Exception as e:
-            logger.error(f"❌ Error selecting stocks deterministically: {e}")
-            fallback_portfolio = self._get_fallback_portfolio(risk_profile, variation_id)
-            return fallback_portfolio.get('allocations', [])
     
     def _get_available_stocks_with_metrics(self) -> List[Dict]:
         """Get all available stocks with their metrics from cache - Optimized batch processing."""
@@ -429,7 +278,7 @@ class PortfolioStockSelector:
                     current_price = price_series.iloc[-1] if not price_series.empty else 0
                     returns = price_series.pct_change().dropna()
                     volatility = returns.std() * np.sqrt(12) if len(returns) > 0 else 0
-                    # Compound annualization, consistent with port_analytics and DATA_SOURCES_AND_METHODOLOGY.md
+                    # Average yearly return, consistent with port_analytics and DATA_SOURCES_AND_METHODOLOGY.md
                     annual_return = ((1 + returns.mean()) ** 12 - 1) if len(returns) > 0 else 0
                 else:
                     return None
@@ -464,16 +313,9 @@ class PortfolioStockSelector:
             if metrics_data:
                 metrics_info = json.loads(metrics_data.decode())
 
-            # Normalize return to decimal format.
-            # Redis stores: expected_return=0.1317 (decimal), annualized_return=13.17 (percentage).
-            # Prefer expected_return; fall back to annualized_return / 100; then local annual_return.
-            stock_return = metrics_info.get('expected_return')
+            stock_return = cached_average_return(metrics_info)
             if stock_return is None:
-                raw_return = metrics_info.get('annualized_return')
-                if raw_return is not None:
-                    stock_return = raw_return / 100.0 if abs(raw_return) > 1.0 else raw_return
-                else:
-                    stock_return = annual_return  # Locally computed, already decimal
+                stock_return = annual_return  # Locally computed, already decimal
 
             stock_data = {
                 'symbol': ticker,
@@ -1290,196 +1132,6 @@ class PortfolioStockSelector:
             allocations.append(allocation)
         
         return allocations
-    
-    def _get_fallback_portfolio(self, risk_profile: str, variation_id: int = 0) -> Dict:
-        """Dynamic fallback portfolio from pre-computed pool of high-quality stocks
-        
-        Instead of hardcoded portfolios, this selects from a pool of the top stocks
-        that meet the risk profile criteria, rotating through them based on variation_id
-        to ensure each fallback portfolio is unique.
-        
-        Returns: Complete portfolio object (not just allocations)
-        """
-        logger.warning(f"⚠️ Using fallback portfolio for {risk_profile} (variation {variation_id})")
-
-        # Get fallback pool for this risk profile
-        fallback_pool = self._get_fallback_pool(risk_profile)
-        portfolio_size = self.PORTFOLIO_SIZE.get(risk_profile, 4)
-        
-        if len(fallback_pool) < portfolio_size:
-            # Not enough stocks in pool, use emergency fallback
-            logger.error(f"❌ Fallback pool too small ({len(fallback_pool)} stocks), using emergency fallback")
-            return self._get_emergency_fallback(risk_profile)
-        
-        # Use variation_id to deterministically select stocks from pool
-        # This ensures different fallback portfolios for different variation_ids
-        import random
-        random.seed(f"{risk_profile}_{variation_id}_fallback")
-        
-        # Select stocks ensuring sector diversity
-        selected_stocks = []
-        used_sectors = set()
-        
-        # Shuffle pool for this seed
-        pool_copy = fallback_pool.copy()
-        random.shuffle(pool_copy)
-        
-        # First pass: one stock per sector (for diversity)
-        for stock in pool_copy:
-            if stock['sector'] not in used_sectors:
-                selected_stocks.append(stock)
-                used_sectors.add(stock['sector'])
-                if len(selected_stocks) >= portfolio_size:
-                    break
-        
-        # Second pass: fill remaining slots if needed
-        if len(selected_stocks) < portfolio_size:
-            remaining_stocks = [s for s in pool_copy if s not in selected_stocks]
-            selected_stocks.extend(remaining_stocks[:portfolio_size - len(selected_stocks)])
-        
-        # Create allocations using standard templates
-        allocations = self._create_portfolio_allocations(selected_stocks[:portfolio_size], portfolio_size, variation_id)
-        
-        # Return complete portfolio object (FIXED: was returning just allocations)
-        from datetime import datetime
-        return {
-            'name': f'Fallback Portfolio {variation_id + 1}',
-            'description': f'Fallback portfolio for {risk_profile} risk profile',
-            'allocations': allocations,
-            'expectedReturn': 0.15,  # Conservative estimate
-            'risk': 0.25,  # Conservative estimate
-            'diversificationScore': 60.0,  # Moderate score
-            'sectorBreakdown': self._calculate_sector_breakdown(allocations),
-            'variation_id': variation_id,
-            'risk_profile': risk_profile,
-            'generated_at': datetime.now().isoformat(),
-            'data_dependency_hash': 'fallback_hash'
-        }
-    
-    def _get_fallback_pool(self, risk_profile: str) -> List[Dict]:
-        """Get pre-computed fallback pool of top stocks for a risk profile
-        
-        These pools are based on actual analysis of Redis data and contain
-        the highest-quality stocks that meet each profile's criteria.
-        """
-        # Fallback pools discovered from analyze_volatility_ranges.py
-        # These are real stocks from Redis with appropriate risk characteristics
-        fallback_pools = {
-            'very-conservative': [
-                {'symbol': 'VIG', 'name': 'Vanguard Dividend Appreciation ETF', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'VTV', 'name': 'Vanguard Value Index Fund ETF', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'SPLG', 'name': 'SPDR Portfolio S&P 500 ETF', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'VOO', 'name': 'Vanguard S&P 500 ETF', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'SPY', 'name': 'SPDR S&P 500 ETF', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'JNJ', 'name': 'Johnson & Johnson', 'sector': 'Healthcare', 'assetType': 'stock'},
-                {'symbol': 'PG', 'name': 'Procter & Gamble', 'sector': 'Consumer Defensive', 'assetType': 'stock'},
-                {'symbol': 'KO', 'name': 'Coca-Cola', 'sector': 'Consumer Defensive', 'assetType': 'stock'},
-            ],
-            'conservative': [
-                {'symbol': 'WM', 'name': 'Waste Management Inc.', 'sector': 'Industrials', 'assetType': 'stock'},
-                {'symbol': 'QQQ', 'name': 'Invesco QQQ Trust', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'KMB', 'name': 'Kimberly-Clark Corporation', 'sector': 'Consumer Defensive', 'assetType': 'stock'},
-                {'symbol': 'JNJ', 'name': 'Johnson & Johnson', 'sector': 'Healthcare', 'assetType': 'stock'},
-                {'symbol': 'PG', 'name': 'Procter & Gamble', 'sector': 'Consumer Defensive', 'assetType': 'stock'},
-                {'symbol': 'WMT', 'name': 'Walmart Inc.', 'sector': 'Consumer Defensive', 'assetType': 'stock'},
-                {'symbol': 'VZ', 'name': 'Verizon', 'sector': 'Communication Services', 'assetType': 'stock'},
-                {'symbol': 'T', 'name': 'AT&T Inc.', 'sector': 'Communication Services', 'assetType': 'stock'},
-            ],
-            'moderate': [
-                {'symbol': 'EIX', 'name': 'Edison International', 'sector': 'Utilities', 'assetType': 'stock'},
-                {'symbol': 'ALLE', 'name': 'Allegion plc', 'sector': 'Industrials', 'assetType': 'stock'},
-                {'symbol': 'PNC', 'name': 'PNC Financial Services Group', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'NTRS', 'name': 'Northern Trust Corporation', 'sector': 'Financial Services', 'assetType': 'stock'},
-                {'symbol': 'AAPL', 'name': 'Apple Inc.', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'MSFT', 'name': 'Microsoft', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'GOOGL', 'name': 'Alphabet Inc.', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'AMZN', 'name': 'Amazon.com', 'sector': 'Consumer Cyclical', 'assetType': 'stock'},
-            ],
-            'aggressive': [
-                {'symbol': 'NVDA', 'name': 'NVIDIA', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'TSLA', 'name': 'Tesla Inc.', 'sector': 'Consumer Cyclical', 'assetType': 'stock'},
-                {'symbol': 'AMD', 'name': 'Advanced Micro Devices', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'META', 'name': 'Meta Platforms', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'NFLX', 'name': 'Netflix Inc.', 'sector': 'Communication Services', 'assetType': 'stock'},
-                {'symbol': 'ADBE', 'name': 'Adobe Inc.', 'sector': 'Technology', 'assetType': 'stock'},
-            ],
-            'very-aggressive': [
-                {'symbol': 'TTD', 'name': 'The Trade Desk Inc.', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'MSTR', 'name': 'MicroStrategy Inc', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'PDD', 'name': 'PDD Holdings Inc.', 'sector': 'Consumer Cyclical', 'assetType': 'stock'},
-                {'symbol': 'TSLA', 'name': 'Tesla Inc.', 'sector': 'Consumer Cyclical', 'assetType': 'stock'},
-                {'symbol': 'NVDA', 'name': 'NVIDIA', 'sector': 'Technology', 'assetType': 'stock'},
-                {'symbol': 'AMD', 'name': 'Advanced Micro Devices', 'sector': 'Technology', 'assetType': 'stock'},
-            ]
-        }
-        
-        return fallback_pools.get(risk_profile, fallback_pools['moderate'])
-    
-    def _get_emergency_fallback(self, risk_profile: str) -> Dict:
-        """Ultimate emergency fallback when even the pool fails"""
-        logger.error(f"❌ Using EMERGENCY fallback for {risk_profile}")
-        
-        try:
-            from .risk_profile_config import get_fallback_metrics_for_profile
-            fallback_metrics = get_fallback_metrics_for_profile(risk_profile)
-        except ImportError:
-            # Fallback if import fails (shouldn't happen)
-            fallback_metrics = {
-                'expected_return': 0.12,
-                'risk': 0.30,
-                'diversification_score': 50.0
-            }
-        
-        # Simple, guaranteed-to-work portfolios
-        emergency_fallbacks = {
-            'very-conservative': [
-                {'symbol': 'SPY', 'allocation': 40, 'name': 'SPDR S&P 500 ETF', 'assetType': 'stock'},
-                {'symbol': 'JNJ', 'allocation': 30, 'name': 'Johnson & Johnson', 'assetType': 'stock'},
-                {'symbol': 'PG', 'allocation': 20, 'name': 'Procter & Gamble', 'assetType': 'stock'},
-                {'symbol': 'KO', 'allocation': 10, 'name': 'Coca-Cola', 'assetType': 'stock'}
-            ],
-            'conservative': [
-                {'symbol': 'QQQ', 'allocation': 35, 'name': 'Invesco QQQ Trust', 'assetType': 'stock'},
-                {'symbol': 'WM', 'allocation': 30, 'name': 'Waste Management', 'assetType': 'stock'},
-                {'symbol': 'JNJ', 'allocation': 25, 'name': 'Johnson & Johnson', 'assetType': 'stock'},
-                {'symbol': 'VZ', 'allocation': 10, 'name': 'Verizon', 'assetType': 'stock'}
-            ],
-            'moderate': [
-                {'symbol': 'AAPL', 'allocation': 32, 'name': 'Apple Inc.', 'assetType': 'stock'},
-                {'symbol': 'MSFT', 'allocation': 25, 'name': 'Microsoft', 'assetType': 'stock'},
-                {'symbol': 'GOOGL', 'allocation': 23, 'name': 'Alphabet Inc.', 'assetType': 'stock'},
-                {'symbol': 'AMZN', 'allocation': 20, 'name': 'Amazon.com', 'assetType': 'stock'}
-            ],
-            'aggressive': [
-                {'symbol': 'NVDA', 'allocation': 40, 'name': 'NVIDIA', 'assetType': 'stock'},
-                {'symbol': 'TSLA', 'allocation': 35, 'name': 'Tesla Inc.', 'assetType': 'stock'},
-                {'symbol': 'AMD', 'allocation': 25, 'name': 'Advanced Micro Devices', 'assetType': 'stock'}
-            ],
-            'very-aggressive': [
-                {'symbol': 'TTD', 'allocation': 40, 'name': 'The Trade Desk Inc.', 'assetType': 'stock'},
-                {'symbol': 'TSLA', 'allocation': 35, 'name': 'Tesla Inc.', 'assetType': 'stock'},
-                {'symbol': 'NVDA', 'allocation': 25, 'name': 'NVIDIA', 'assetType': 'stock'}
-            ]
-        }
-        
-        # Get the emergency allocations
-        emergency_allocations = emergency_fallbacks.get(risk_profile, emergency_fallbacks['moderate'])
-        
-        # Return complete portfolio object
-        from datetime import datetime
-        return {
-            'name': f'Emergency Fallback Portfolio',
-            'description': f'Emergency fallback portfolio for {risk_profile} risk profile',
-            'allocations': emergency_allocations,
-            'expectedReturn': fallback_metrics.get('expected_return', 0.12),
-            'risk': fallback_metrics.get('risk', 0.30),
-            'diversificationScore': fallback_metrics.get('diversification_score', 50.0),
-            'sectorBreakdown': self._calculate_sector_breakdown(emergency_allocations),
-            'variation_id': 0,
-            'risk_profile': risk_profile,
-            'generated_at': datetime.now().isoformat(),
-            'data_dependency_hash': 'emergency_fallback_hash'
-        }
     
     def _calculate_sector_breakdown(self, allocations: List[Dict]) -> Dict:
         """Calculate sector breakdown from allocations"""

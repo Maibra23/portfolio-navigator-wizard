@@ -2,7 +2,8 @@
 Portfolio analytics — return, risk, Sharpe, drawdown, diversification, MVO.
 
 Input: monthly adjusted close prices (typically from Redis/cache, ultimately Yahoo Finance).
-Formulas: compound annual return (1+r)^12-1; annualized volatility = monthly_std * sqrt(12);
+Formulas: average yearly return (1+r)^12-1 and compound yearly return, both in utils/return_metrics.py;
+annualized volatility = monthly_std * sqrt(12);
 max drawdown from cumulative returns; Sharpe with risk_free_rate=0.038. Data quality:
 'good' if >= 180 months, else 'limited'. Used for two-asset analysis, risk portfolios,
 efficient frontier, and optimization. Risk-free rate and annualization are documented in
@@ -16,6 +17,17 @@ import pandas as pd
 from typing import Dict, List, Tuple, Optional, Any
 import logging
 
+from utils.return_metrics import (
+    MIN_MONTHS,
+    MissingMarketDataError,
+    aligned_monthly_returns,
+    average_yearly_return,
+    returns_from_prices,
+    sharpe_ratio,
+    summarize_returns,
+    yearly_risk,
+)
+
 logger = logging.getLogger(__name__)
 
 class PortfolioAnalytics:
@@ -25,378 +37,81 @@ class PortfolioAnalytics:
     """
     
     def __init__(self):
-        self.risk_free_rate = 0.038  # 4% risk-free rate
+        self.risk_free_rate = 0.038  # 3.8% assumed risk-free rate
         qs.extend_pandas()  # Extend pandas with QuantStats methods
     
     def calculate_asset_metrics(self, prices: List[float]) -> Dict:
         """
-        Calculate comprehensive metrics for single asset using QuantStats
-        Args:
-            prices: List of monthly adjusted close prices
-        Returns:
-            Dict with comprehensive asset metrics
+        Return and risk for a single asset from monthly adjusted close prices.
+
+        Raises:
+            ValueError: fewer than 12 monthly returns. No default values are used.
         """
-        try:
-            # Convert to pandas Series with datetime index
-            price_series = pd.Series(prices)
-            returns = price_series.pct_change().dropna()
-            
-            if len(returns) < 12:  # Need at least 12 months
-                return self._get_fallback_metrics()
-            
-            # Create datetime index for QuantStats (monthly data)
-            start_date = pd.Timestamp('2020-01-01')
-            date_index = pd.date_range(start=start_date, periods=len(returns), freq='ME')
-            returns.index = date_index
-            
-            # Calculate metrics using numpy/pandas (more reliable than QuantStats for monthly data)
-            # For monthly data: sqrt(12) for annualization
-            annual_factor = np.sqrt(12)
-            
-            # Calculate basic statistics
-            monthly_return = returns.mean()
-            monthly_risk = returns.std()  # Renamed from volatility to risk
-            
-            # Annualize metrics
-            ann_return = (1 + monthly_return) ** 12 - 1  # Compound annual return
-            ann_risk = monthly_risk * annual_factor      # Annualized risk
-            
-            # Calculate max drawdown manually (more reliable than QuantStats)
-            cumulative = (1 + returns).cumprod()
-            rolling_max = cumulative.expanding().max()
-            drawdowns = (cumulative - rolling_max) / rolling_max
-            max_drawdown = drawdowns.min()
-            
-            metrics = {
-                'annualized_return': ann_return,
-                'risk': ann_risk,  # Renamed from volatility to risk
-                'max_drawdown': max_drawdown,
-                'data_points': len(returns),
-                'data_quality': 'good' if len(returns) >= 180 else 'limited'  # 15 years of monthly data
-            }
-            
-            return metrics
-            
-        except Exception as e:
-            logger.error(f"Error calculating asset metrics: {e}")
-            return self._get_fallback_metrics()
+        returns = returns_from_prices(prices or [])
+        if len(returns) < MIN_MONTHS:
+            raise ValueError(f"At least {MIN_MONTHS} months of returns are needed, got {len(returns)}")
+
+        summary = summarize_returns(returns)
+        return {
+            'annualized_return': summary['expected_return'],
+            'compound_return': summary['compound_return'],
+            'risk': summary['risk'],
+            'max_drawdown': summary['max_drawdown'],
+            'data_points': summary['data_points'],
+            'data_quality': 'good' if len(returns) >= 180 else 'limited'  # 15 years of monthly data
+        }
     
-    def two_asset_analysis(self, ticker1: str, prices1: List[float], 
-                          ticker2: str, prices2: List[float]) -> Dict:
+    def two_asset_analysis(self, ticker1: str, data1: Dict,
+                          ticker2: str, data2: Dict) -> Dict:
         """
-        Educational two-asset comparison with comprehensive analysis
+        Educational two-asset comparison.
+
+        Both assets are measured over the months they have in common, so their
+        figures and the correlation describe the same period.
+
         Args:
             ticker1, ticker2: Asset tickers
-            prices1, prices2: Monthly adjusted close prices
-        Returns:
-            Dict with comprehensive two-asset analysis
+            data1, data2: {'prices': [...], 'dates': [...]} with monthly prices
+        Raises:
+            MissingMarketDataError: prices are missing for one of the assets
         """
-        try:
-            # Calculate individual asset metrics
-            asset1_metrics = self.calculate_asset_metrics(prices1)
-            asset2_metrics = self.calculate_asset_metrics(prices2)
-            
-            # Calculate correlation
-            returns1 = pd.Series(prices1).pct_change().dropna()
-            returns2 = pd.Series(prices2).pct_change().dropna()
-            
-            # Align returns for correlation calculation
-            min_length = min(len(returns1), len(returns2))
-            returns1_aligned = returns1.iloc[-min_length:]
-            returns2_aligned = returns2.iloc[-min_length:]
-            
-            correlation = returns1_aligned.corr(returns2_aligned)
-            if pd.isna(correlation):
-                correlation = 0.0
-            
-            # Generate portfolio combinations
-            portfolios = self._generate_portfolio_combinations(
-                asset1_metrics, asset2_metrics, correlation
-            )
-            
+        ticker1, ticker2 = ticker1.upper(), ticker2.upper()
+        returns = aligned_monthly_returns({ticker1: data1, ticker2: data2})[[ticker1, ticker2]]
+        metrics = []
+        for position in (0, 1):
+            summary = summarize_returns(returns.iloc[:, position])
+            metrics.append({
+                'annualized_return': summary['expected_return'],
+                'compound_return': summary['compound_return'],
+                'risk': summary['risk'],
+                'data_points': summary['data_points'],
+                'data_quality': 'good' if summary['data_points'] >= 180 else 'limited'
+            })
+        correlation = returns.iloc[:, 0].corr(returns.iloc[:, 1])
+        if pd.isna(correlation):
+            raise ValueError("The correlation is undefined because one of the prices never changed")
+
+        def stats(ticker, data, asset):
             return {
-                'ticker1': ticker1.upper(),
-                'ticker2': ticker2.upper(),
-                'asset1_stats': {
-                    'ticker': ticker1.upper(),
-                    'annualized_return': asset1_metrics['annualized_return'],
-                    'annualized_volatility': asset1_metrics['risk'],
-                    'price_history': prices1,
-                    'last_price': prices1[-1] if prices1 else 0,
-                    'data_points': asset1_metrics['data_points'],
-                    'data_quality': asset1_metrics['data_quality']
-                },
-                'asset2_stats': {
-                    'ticker': ticker2.upper(),
-                    'annualized_return': asset2_metrics['annualized_return'],
-                    'annualized_volatility': asset2_metrics['risk'],
-                    'price_history': prices2,
-                    'last_price': prices2[-1] if prices2 else 0,
-                    'data_points': asset2_metrics['data_points'],
-                    'data_quality': asset2_metrics['data_quality']
-                },
-                'correlation': correlation,
-                'portfolios': portfolios,
-                'educational_insights': self._generate_educational_insights(
-                    asset1_metrics, asset2_metrics, correlation
-                )
+                'ticker': ticker,
+                'annualized_return': asset['annualized_return'],
+                'compound_return': asset['compound_return'],
+                'annualized_volatility': asset['risk'],
+                'price_history': data['prices'],
+                'last_price': data['prices'][-1],
+                'data_points': asset['data_points'],
+                'data_quality': asset['data_quality']
             }
-            
-        except Exception as e:
-            logger.error(f"Error in two-asset analysis: {e}")
-            return self._get_fallback_two_asset_analysis(ticker1, ticker2)
-    
-    def generate_risk_portfolios(self, risk_profile: str, 
-                                available_assets: List[str]) -> List[Dict]:
-        """
-        Generate risk-based portfolio recommendations (max 4 assets)
-        Args:
-            risk_profile: User's risk profile
-            available_assets: List of available asset tickers
-        Returns:
-            List of portfolio recommendations
-        """
-        try:
-            # Asset classification (stocks only - no bonds)
-            conservative_assets = ['JNJ', 'PG', 'KO', 'VZ', 'WMT', 'JPM', 'UNH']
-            moderate_assets = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'VTI', 'VOO', 'SPY']
-            aggressive_assets = ['NVDA', 'TSLA', 'AMD', 'META', 'XLK', 'VUG', 'QQQ']
-            
-            # Risk-based allocation rules (stocks only)
-            allocation_rules = {
-                'very-conservative': {'low_vol': 70, 'moderate': 25, 'high_growth': 5},
-                'conservative': {'low_vol': 50, 'moderate': 40, 'high_growth': 10},
-                'moderate': {'low_vol': 30, 'moderate': 60, 'high_growth': 10},
-                'aggressive': {'low_vol': 15, 'moderate': 75, 'high_growth': 10},
-                'very-aggressive': {'low_vol': 5, 'moderate': 85, 'high_growth': 10}
-            }
-            
-            rule = allocation_rules.get(risk_profile, allocation_rules['moderate'])
-            
-            # Generate 3 different portfolio options
-            portfolios = []
-            for i in range(3):
-                # Shuffle assets for variety
-                import random
-                shuffled_conservative = conservative_assets.copy()
-                shuffled_moderate = moderate_assets.copy()
-                shuffled_aggressive = aggressive_assets.copy()
-                random.shuffle(shuffled_conservative)
-                random.shuffle(shuffled_moderate)
-                random.shuffle(shuffled_aggressive)
-                
-                portfolio = self._select_assets_by_risk(
-                    rule, shuffled_conservative, shuffled_moderate, shuffled_aggressive
-                )
-                portfolio = portfolio[:4]  # Limit to 4 assets
-                
-                # Calculate portfolio metrics using real data
-                portfolio_metrics = self.calculate_real_portfolio_metrics(portfolio)
-                
-                portfolios.append({
-                    'name': f'Portfolio Option {i+1}',
-                    'description': self._generate_portfolio_description(risk_profile, i),
-                    'allocations': portfolio,
-                    'metrics': portfolio_metrics,
-                    'range_estimates': self.simple_range_estimates(portfolio_metrics)
-                })
-            
-            return portfolios
-            
-        except Exception as e:
-            logger.error(f"Error generating risk portfolios: {e}")
-            return self._get_fallback_portfolios(risk_profile)
-    
-    def calculate_portfolio_metrics(self, weights: List[float], 
-                                  asset_returns: List[pd.Series]) -> Dict:
-        """
-        Calculate portfolio-level metrics using QuantStats
-        Args:
-            weights: Portfolio weights
-            asset_returns: List of return series for each asset
-        Returns:
-            Dict with portfolio metrics
-        """
-        try:
-            # Ensure all return series have datetime index
-            aligned_returns = []
-            for returns in asset_returns:
-                if not isinstance(returns.index, pd.DatetimeIndex):
-                    start_date = pd.Timestamp('2020-01-01')
-                    date_index = pd.date_range(start=start_date, periods=len(returns), freq='ME')
-                    returns.index = date_index
-                aligned_returns.append(returns)
-            
-            # Create portfolio return series
-            portfolio_returns = pd.Series(0.0, index=aligned_returns[0].index)
-            for i, (weight, returns) in enumerate(zip(weights, aligned_returns)):
-                portfolio_returns += weight * returns
-            
-            # Calculate metrics using numpy/pandas (more reliable than QuantStats)
-            annual_factor = np.sqrt(12)  # For monthly data
-            
-            # Calculate basic statistics
-            monthly_return = portfolio_returns.mean()
-            monthly_risk = portfolio_returns.std()
-            
-            # Annualize metrics
-            ann_return = (1 + monthly_return) ** 12 - 1  # Compound annual return
-            ann_risk = monthly_risk * annual_factor      # Annualized risk
-            
-            # Calculate max drawdown manually
-            cumulative = (1 + portfolio_returns).cumprod()
-            rolling_max = cumulative.expanding().max()
-            drawdowns = (cumulative - rolling_max) / rolling_max
-            max_drawdown = drawdowns.min()
-            
-            metrics = {
-                'expected_return': ann_return,
-                'risk': ann_risk,
-                'max_drawdown': max_drawdown,
-                'diversification_score': self._calculate_diversification_score(weights, aligned_returns)
-            }
-            
-            return metrics
-            
-        except Exception as e:
-            logger.error(f"Error calculating portfolio metrics: {e}")
-            return self._get_fallback_portfolio_metrics()
-    
-    def simple_range_estimates(self, portfolio_metrics: Dict) -> Dict:
-        """
-        Generate simple range estimates without mentioning historical data
-        Args:
-            portfolio_metrics: Portfolio metrics dictionary
-        Returns:
-            Dict with range estimates and enhanced color coding
-        """
-        try:
-            expected_return = portfolio_metrics.get('expected_return', 0.10)
-            volatility = portfolio_metrics.get('volatility', 0.15)
-            sharpe_ratio = portfolio_metrics.get('sharpe_ratio', 0.4)
-            max_drawdown = portfolio_metrics.get('max_drawdown', -0.10)
-            diversification_score = portfolio_metrics.get('diversification_score', 50.0)
-            
-            # Enhanced color coding logic
-            def get_return_color(ret):
-                if ret > 0.15: return 'green'  # Excellent
-                elif ret > 0.10: return 'lime'  # Good
-                elif ret > 0.06: return 'yellow'  # Fair
-                else: return 'orange'  # Poor
-            
-            def get_risk_color(risk):
-                if risk < 0.10: return 'green'  # Low risk
-                elif risk < 0.15: return 'lime'  # Moderate risk
-                elif risk < 0.25: return 'yellow'  # High risk
-                else: return 'red'  # Very high risk
-            
-            def get_sharpe_color(sharpe):
-                if sharpe > 1.0: return 'green'  # Excellent
-                elif sharpe > 0.5: return 'lime'  # Good
-                elif sharpe > 0.0: return 'yellow'  # Fair
-                else: return 'red'  # Poor
-            
-            def get_diversification_color(score):
-                if score > 80: return 'green'  # Excellent diversification
-                elif score > 60: return 'lime'  # Good diversification
-                elif score > 40: return 'yellow'  # Fair diversification
-                else: return 'orange'  # Poor diversification
-            
-            # Generate confidence intervals
-            return_variance = volatility * 0.5  # Estimate return variance
-            risk_variance = volatility * 0.2  # Estimate risk variance
-            
-            return {
-                'return_range': f"{max(0, expected_return*100-return_variance*100):.1f}% - {(expected_return*100+return_variance*100):.1f}%",
-                'risk_range': f"{max(0, volatility*100-risk_variance*100):.1f}% - {(volatility*100+risk_variance*100):.1f}%",
-                'confidence': "Based on current market conditions",
-                'detailed_metrics': {
-                    'expected_return': {
-                        'value': f"{expected_return*100:.1f}%",
-                        'color': get_return_color(expected_return),
-                        'label': 'Expected Return'
-                    },
-                    'volatility': {
-                        'value': f"{volatility*100:.1f}%",
-                        'color': get_risk_color(volatility),
-                        'label': 'Risk (Volatility)'
-                    },
-                    'sharpe_ratio': {
-                        'value': f"{sharpe_ratio:.2f}",
-                        'color': get_sharpe_color(sharpe_ratio),
-                        'label': 'Sharpe Ratio'
-                    },
-                    'max_drawdown': {
-                        'value': f"{abs(max_drawdown)*100:.1f}%",
-                        'color': 'green' if max_drawdown > -0.10 else 'yellow' if max_drawdown > -0.20 else 'red',
-                        'label': 'Max Drawdown'
-                    },
-                    'diversification_score': {
-                        'value': f"{diversification_score:.1f}",
-                        'color': get_diversification_color(diversification_score),
-                        'label': 'Diversification Score'
-                    }
-                },
-                'color_coding': {
-                    'return': get_return_color(expected_return),
-                    'risk': get_risk_color(volatility),
-                    'sharpe': get_sharpe_color(sharpe_ratio),
-                    'diversification': get_diversification_color(diversification_score)
-                },
-                'performance_grade': self._calculate_performance_grade(portfolio_metrics)
-            }
-            
-        except Exception as e:
-            logger.error(f"Error generating range estimates: {e}")
-            return {
-                'return_range': "8-12%",
-                'risk_range': "12-18%",
-                'confidence': "Based on current market conditions",
-                'detailed_metrics': {
-                    'expected_return': {'value': '10.0%', 'color': 'lime', 'label': 'Expected Return'},
-                    'volatility': {'value': '15.0%', 'color': 'yellow', 'label': 'Risk (Volatility)'},
-                    'sharpe_ratio': {'value': '0.40', 'color': 'yellow', 'label': 'Sharpe Ratio'},
-                    'max_drawdown': {'value': '10.0%', 'color': 'green', 'label': 'Max Drawdown'},
-                    'diversification_score': {'value': '50.0', 'color': 'yellow', 'label': 'Diversification Score'}
-                },
-                'color_coding': {'return': 'lime', 'risk': 'yellow', 'sharpe': 'yellow', 'diversification': 'yellow'},
-                'performance_grade': 'B'
-            }
-    
-    def _calculate_performance_grade(self, portfolio_metrics: Dict) -> str:
-        """Calculate overall performance grade for portfolio"""
-        try:
-            expected_return = portfolio_metrics.get('expected_return', 0.10)
-            volatility = portfolio_metrics.get('volatility', 0.15)
-            sharpe_ratio = portfolio_metrics.get('sharpe_ratio', 0.4)
-            diversification_score = portfolio_metrics.get('diversification_score', 50.0)
-            
-            # Scoring system (0-100)
-            return_score = min(100, max(0, (expected_return - 0.02) * 500))  # 2% baseline
-            risk_score = min(100, max(0, (0.30 - volatility) * 333))  # Lower risk = higher score
-            sharpe_score = min(100, max(0, sharpe_ratio * 50))  # Sharpe ratio scoring
-            div_score = diversification_score  # Already 0-100
-            
-            # Weighted average
-            overall_score = (return_score * 0.3 + risk_score * 0.3 + sharpe_score * 0.25 + div_score * 0.15)
-            
-            # Convert to letter grade
-            if overall_score >= 90: return 'A+'
-            elif overall_score >= 85: return 'A'
-            elif overall_score >= 80: return 'A-'
-            elif overall_score >= 75: return 'B+'
-            elif overall_score >= 70: return 'B'
-            elif overall_score >= 65: return 'B-'
-            elif overall_score >= 60: return 'C+'
-            elif overall_score >= 55: return 'C'
-            elif overall_score >= 50: return 'C-'
-            elif overall_score >= 45: return 'D+'
-            elif overall_score >= 40: return 'D'
-            else: return 'F'
-            
-        except Exception as e:
-            logger.error(f"Error calculating performance grade: {e}")
-            return 'B'
+
+        return {
+            'ticker1': ticker1,
+            'ticker2': ticker2,
+            'asset1_stats': stats(ticker1, data1, metrics[0]),
+            'asset2_stats': stats(ticker2, data2, metrics[1]),
+            'correlation': float(correlation),
+            'portfolios': self._generate_portfolio_combinations(metrics[0], metrics[1], correlation),
+            'educational_insights': self._generate_educational_insights(metrics[0], metrics[1], correlation)
+        }
     
     def _generate_portfolio_combinations(self, asset1_metrics: Dict, 
                                        asset2_metrics: Dict, correlation: float) -> List[Dict]:
@@ -454,44 +169,27 @@ class PortfolioAnalytics:
         Returns:
             Dict with portfolio metrics
         """
-        try:
-            w1 = weight1
-            w2 = 1.0 - weight1
-            
-            # Portfolio return
-            portfolio_return = w1 * asset1_metrics['annualized_return'] + w2 * asset2_metrics['annualized_return']
-            
-            # Portfolio risk
-            portfolio_risk = np.sqrt(
-                w1**2 * asset1_metrics['risk']**2 + 
-                w2**2 * asset2_metrics['risk']**2 + 
-                2 * w1 * w2 * asset1_metrics['risk'] * 
-                asset2_metrics['risk'] * correlation
+        w1 = weight1
+        w2 = 1.0 - weight1
+
+        portfolio_return = w1 * asset1_metrics['annualized_return'] + w2 * asset2_metrics['annualized_return']
+        portfolio_risk = np.sqrt(
+            w1**2 * asset1_metrics['risk']**2 +
+            w2**2 * asset2_metrics['risk']**2 +
+            2 * w1 * w2 * asset1_metrics['risk'] *
+            asset2_metrics['risk'] * correlation
+        )
+
+        return {
+            "weights": [w1, w2],
+            "return": portfolio_return,
+            "risk": portfolio_risk,
+            "weight_asset1_pct": w1 * 100,
+            "weight_asset2_pct": w2 * 100,
+            "diversification_benefit": self._calculate_diversification_benefit(
+                asset1_metrics, asset2_metrics, correlation, w1, w2
             )
-            
-            return {
-                "weights": [w1, w2],
-                "return": portfolio_return,
-                "risk": portfolio_risk,
-                "sharpe_ratio": 0, # Removed Sharpe ratio calculation
-                "weight_asset1_pct": w1 * 100,
-                "weight_asset2_pct": w2 * 100,
-                "diversification_benefit": self._calculate_diversification_benefit(
-                    asset1_metrics, asset2_metrics, correlation, w1, w2
-                )
-            }
-            
-        except Exception as e:
-            logger.error(f"Error calculating custom portfolio: {e}")
-            return {
-                "weights": [0.5, 0.5],
-                "return": 0.10,
-                "risk": 0.15,
-                "sharpe_ratio": 0.4,
-                "weight_asset1_pct": 50,
-                "weight_asset2_pct": 50,
-                "diversification_benefit": 0.0
-            }
+        }
     
     def _calculate_diversification_benefit(self, asset1_metrics: Dict, asset2_metrics: Dict, 
                                          correlation: float, w1: float, w2: float) -> float:
@@ -549,1070 +247,163 @@ class PortfolioAnalytics:
         
         return insights
     
-    def _select_assets_by_risk(self, rule: Dict, conservative: List[str], 
-                              moderate: List[str], aggressive: List[str]) -> List[Dict]:
-        """Select assets based on risk allocation rules with real data"""
-        def get_ticker_monthly_data(ticker: str) -> Optional[Dict[str, Any]]:
-            """
-            Get monthly data for a ticker using Redis-first approach
-            Returns: Dict with prices, dates, sector, industry, company name
-            """
-            try:
-                from utils.redis_first_data_service import redis_first_data_service
-                return redis_first_data_service.get_monthly_data(ticker)
-            except Exception as e:
-                logger.error(f"Error getting monthly data for {ticker}: {e}")
-                return None
-
-        def get_ticker_cached_metrics(ticker: str) -> Optional[Dict[str, Any]]:
-            """
-            Get cached metrics for a ticker using Redis-first approach
-            Returns: Dict with cached metrics or None
-            """
-            try:
-                from utils.redis_first_data_service import redis_first_data_service
-                return redis_first_data_service.get_cached_metrics(ticker)
-            except Exception as e:
-                logger.error(f"Error getting cached metrics for {ticker}: {e}")
-                return None
-
-        def is_ticker_cached(ticker: str) -> bool:
-            """
-            Check if ticker data is cached using Redis-first approach
-            Returns: True if cached, False otherwise
-            """
-            try:
-                from utils.redis_first_data_service import redis_first_data_service
-                return redis_first_data_service._is_cached(ticker, 'prices')
-            except Exception as e:
-                logger.error(f"Error checking cache for {ticker}: {e}")
-                return False
-        
-        selected_assets = []
-        
-        # Helper function to get asset data
-        def get_asset_info(ticker):
-            try:
-                data = get_ticker_monthly_data(ticker)
-                if data:
-                    return {
-                        'symbol': ticker,
-                        'name': data.get('company_name', ticker),
-                        'sector': data.get('sector', 'Unknown'),
-                        'industry': data.get('industry', 'Unknown')
-                    }
-                return None
-            except:
-                return None
-        
-        # Select conservative assets
-        conservative_count = min(2, max(1, int(rule['low_vol'] / 30)))  # 1-2 assets
-        available_conservative = [asset for asset in conservative 
-                                if is_ticker_cached(asset)][:conservative_count]
-        
-        for ticker in available_conservative:
-            asset_info = get_asset_info(ticker)
-            if asset_info:
-                selected_assets.append({
-                    'symbol': ticker,
-                    'allocation': rule['low_vol'] / len(available_conservative),
-                    'type': 'conservative',
-                    'name': asset_info['name'],
-                    'sector': asset_info['sector']
-                })
-        
-        # Select moderate assets
-        moderate_count = min(2, max(1, int(rule['moderate'] / 30)))
-        available_moderate = [asset for asset in moderate 
-                            if is_ticker_cached(asset)][:moderate_count]
-        
-        for ticker in available_moderate:
-            asset_info = get_asset_info(ticker)
-            if asset_info:
-                selected_assets.append({
-                    'symbol': ticker,
-                    'allocation': rule['moderate'] / len(available_moderate),
-                    'type': 'moderate',
-                    'name': asset_info['name'],
-                    'sector': asset_info['sector']
-                })
-        
-        # Select aggressive assets (if allocation > 0)
-        if rule['high_growth'] > 0:
-            aggressive_count = min(1, max(0, int(rule['high_growth'] / 20)))
-            available_aggressive = [asset for asset in aggressive 
-                                  if is_ticker_cached(asset)][:aggressive_count]
-            
-            for ticker in available_aggressive:
-                asset_info = get_asset_info(ticker)
-                if asset_info:
-                    selected_assets.append({
-                        'symbol': ticker,
-                        'allocation': rule['high_growth'] / len(available_aggressive),
-                        'type': 'aggressive',
-                        'name': asset_info['name'],
-                        'sector': asset_info['sector']
-                    })
-        
-        # Ensure we have exactly 4 assets and allocations sum to 100
-        selected_assets = selected_assets[:4]  # Limit to 4
-        
-        # Normalize allocations to sum to 100
-        total_allocation = sum(asset['allocation'] for asset in selected_assets)
-        if total_allocation > 0:
-            for asset in selected_assets:
-                asset['allocation'] = (asset['allocation'] / total_allocation) * 100
-        
-        return selected_assets
-    
     def calculate_real_portfolio_metrics(self, portfolio_data: Dict, risk_profile: str = None) -> Dict:
-        """Calculate portfolio metrics using real data from portfolio allocations"""
-        def get_ticker_monthly_data(ticker: str) -> Optional[Dict[str, Any]]:
-            """
-            Get monthly data for a ticker using Redis-first approach
-            Returns: Dict with prices, dates, sector, industry, company name
-            """
-            try:
-                from utils.redis_first_data_service import redis_first_data_service
-                return redis_first_data_service.get_monthly_data(ticker)
-            except Exception as e:
-                logger.error(f"Error getting monthly data for {ticker}: {e}")
-                return None
-
-        def get_ticker_cached_metrics(ticker: str) -> Optional[Dict[str, Any]]:
-            """
-            Get cached metrics for a ticker using Redis-first approach
-            Returns: Dict with cached metrics or None
-            """
-            try:
-                from utils.redis_first_data_service import redis_first_data_service
-                return redis_first_data_service.get_cached_metrics(ticker)
-            except Exception as e:
-                logger.error(f"Error getting cached metrics for {ticker}: {e}")
-                return None
-
-        def is_ticker_cached(ticker: str) -> bool:
-            """
-            Check if ticker data is cached using Redis-first approach
-            Returns: True if cached, False otherwise
-            """
-            try:
-                from utils.redis_first_data_service import redis_first_data_service
-                return redis_first_data_service._is_cached(ticker, 'prices')
-            except Exception as e:
-                logger.error(f"Error checking cache for {ticker}: {e}")
-                return False
-        
-        try:
-            allocations = portfolio_data.get('allocations', [])
-            if not allocations:
-                return self._get_fallback_portfolio_metrics(risk_profile)
-
-            # Get real data for each asset
-            raw_returns: list = []  # Can contain either pd.Series or dict with cached metrics
-            raw_weights: list[float] = []
-
-            for allocation in allocations:
-                ticker = allocation['symbol']
-                weight = allocation['allocation'] / 100  # percentage to decimal
-
-                # Get pre-calculated metrics from cache first
-                cached_metrics = get_ticker_cached_metrics(ticker)
-                if cached_metrics:
-                    # Handle different naming conventions for cached metrics
-                    annual_return = None
-                    annual_risk = None
-                    
-                    # Try different possible key names
-                    # Note: annualized_return may be stored as percentage (12) or decimal (0.12)
-                    if cached_metrics.get('annualized_return') is not None:
-                        annual_return = float(cached_metrics['annualized_return'])
-                    elif cached_metrics.get('annual_return') is not None:
-                        annual_return = float(cached_metrics['annual_return'])
-                    elif cached_metrics.get('expected_return') is not None:
-                        annual_return = float(cached_metrics['expected_return'])
-                    # Normalize to decimal: if value > 1, assume percentage format
-                    if annual_return is not None and abs(annual_return) > 1:
-                        annual_return = annual_return / 100.0
-                    
-                    if cached_metrics.get('risk') is not None:
-                        annual_risk = float(cached_metrics['risk'])
-                    elif cached_metrics.get('annual_risk') is not None:
-                        annual_risk = float(cached_metrics['annual_risk'])
-                    elif cached_metrics.get('annualized_risk') is not None:
-                        annual_risk = float(cached_metrics['annualized_risk'])
-                    elif cached_metrics.get('volatility') is not None:
-                        annual_risk = float(cached_metrics['volatility'])
-                    # Normalize to decimal: if value > 1, assume percentage format
-                    if annual_risk is not None and annual_risk > 1:
-                        annual_risk = annual_risk / 100.0
-                    
-                    # Only use cached metrics if both return and risk are available
-                    if annual_return is not None and annual_risk is not None:
-                        # Use cached metrics directly for portfolio calculation
-                        # Store annual metrics for weighted calculation
-                        raw_returns.append({
-                            'annual_return': annual_return,
-                            'annual_risk': annual_risk,
-                            'weight': weight,
-                            'use_cached': True,
-                            'ticker': ticker
-                        })
-                        raw_weights.append(weight)
-                        continue
-
-                # Fallback: get monthly data and calculate
-                data = get_ticker_monthly_data(ticker)
-                if data and data.get('prices'):
-                    prices = np.array(data['prices'], dtype=float)
-                    if prices.size >= 3:
-                        returns = pd.Series(prices).pct_change().dropna()
-                        raw_returns.append(returns)
-                        raw_weights.append(weight)
-                        continue
-
-                # Warm-and-retry: attempt to fetch data via Redis-first service
-                try:
-                    from utils.redis_first_data_service import redis_first_data_service as _rds
-                    _ = _rds.get_monthly_data(ticker)
-                    _ = _rds.get_ticker_info(ticker)
-                    # Re-attempt loading using helpers
-                    data_retry = get_ticker_monthly_data(ticker)
-                    if data_retry and data_retry.get('prices'):
-                        prices = np.array(data_retry['prices'], dtype=float)
-                        if prices.size >= 3:
-                            returns = pd.Series(prices).pct_change().dropna()
-                            raw_returns.append(returns)
-                            raw_weights.append(weight)
-                            continue
-                except Exception:
-                    pass
-
-                # If still unavailable, skip this ticker (do not synthesize)
-                logger.warning(f"Skipping {ticker}: no cached/sourced data available after warm retry")
-
-            if not raw_returns:
-                return self._get_fallback_portfolio_metrics(risk_profile)
-
-            # Separate cached metrics from calculated returns
-            cached_assets = []
-            calculated_assets = []
-            
-            for i, asset_data in enumerate(raw_returns):
-                if isinstance(asset_data, dict) and asset_data.get('use_cached'):
-                    cached_assets.append(asset_data)
-                else:
-                    calculated_assets.append(asset_data)
-            
-            # Debug logging
-            logger.info(f"Portfolio calculation debug: {len(cached_assets)} cached assets, {len(calculated_assets)} calculated assets")
-            logger.info(f"raw_returns length: {len(raw_returns)}")
-            
-            # Calculate portfolio metrics using the appropriate method
-            if cached_assets and calculated_assets:
-                # Mixed case: combine cached and calculated assets
-                # For cached assets, use their annual metrics
-                # For calculated assets, compute from return series
-                
-                # Process calculated assets to get their metrics
-                calculated_returns = []
-                calculated_weights_list = []
-                
-                for i, asset_data in enumerate(raw_returns):
-                    if not (isinstance(asset_data, dict) and asset_data.get('use_cached')):
-                        calculated_returns.append(asset_data)
-                        calculated_weights_list.append(raw_weights[i])
-                
-                if calculated_returns:
-                    # Calculate metrics for calculated assets
-                    min_length = min(len(returns) for returns in calculated_returns)
-                    aligned_calc_returns = [returns.iloc[-min_length:] for returns in calculated_returns]
-                    
-                    # Calculate annual return and risk for each calculated asset
-                    annual_factor = np.sqrt(12)
-                    calculated_metrics = []
-                    for returns in aligned_calc_returns:
-                        monthly_return = returns.mean()
-                        monthly_risk = returns.std()
-                        ann_return = (1 + monthly_return) ** 12 - 1
-                        ann_risk = monthly_risk * annual_factor
-                        calculated_metrics.append({
-                            'annual_return': ann_return,
-                            'annual_risk': ann_risk
-                        })
-                    
-                    # Combine cached and calculated assets
-                    all_assets = []
-                    all_weights = []
-                    
-                    for asset in cached_assets:
-                        all_assets.append({
-                            'annual_return': asset['annual_return'],
-                            'annual_risk': asset['annual_risk'],
-                            'ticker': asset['ticker']
-                        })
-                        all_weights.append(asset['weight'])
-                    
-                    for i, metrics in enumerate(calculated_metrics):
-                        all_assets.append(metrics)
-                        all_weights.append(calculated_weights_list[i])
-                    
-                    # Normalize weights
-                    total_weight = sum(all_weights)
-                    if total_weight <= 0:
-                        return self._get_fallback_portfolio_metrics(risk_profile)
-                    normalized_weights = np.array([w / total_weight for w in all_weights])
-                    
-                    # Calculate portfolio return
-                    weighted_return = sum(asset['annual_return'] * weight for asset, weight in zip(all_assets, normalized_weights))
-                    
-                    # Reject negative returns
-                    if weighted_return <= 0:
-                        logger.warning(
-                            f"Portfolio calculation rejected: Negative return {weighted_return:.2%} "
-                            f"from mixed assets"
-                        )
-                        return self._get_fallback_portfolio_metrics(risk_profile)
-                    
-                    # For risk calculation with mixed assets, use simplified approach
-                    # Try to get correlation matrix for all tickers if possible
-                    try:
-                        tickers = [asset.get('ticker', f'CALC_{i}') for i, asset in enumerate(all_assets)]
-                        # Only use correlation if we have tickers for all assets
-                        if all(t and not t.startswith('CALC_') for t in tickers):
-                            correlation_matrix = self._get_correlation_matrix_for_tickers(tickers)
-                            individual_risks = np.array([asset['annual_risk'] for asset in all_assets])
-                            
-                            portfolio_variance = 0
-                            for i in range(len(normalized_weights)):
-                                for j in range(len(normalized_weights)):
-                                    if i == j:
-                                        portfolio_variance += (normalized_weights[i] ** 2) * (individual_risks[i] ** 2)
-                                    else:
-                                        correlation = correlation_matrix.iloc[i, j] if hasattr(correlation_matrix, 'iloc') else correlation_matrix[i][j]
-                                        if pd.isna(correlation):
-                                            correlation = 0.0
-                                        portfolio_variance += normalized_weights[i] * normalized_weights[j] * correlation * individual_risks[i] * individual_risks[j]
-                            
-                            weighted_risk = np.sqrt(max(portfolio_variance, 0.0))
-                        else:
-                            # Fallback: use diversification factor
-                            simple_weighted_risk = sum(asset['annual_risk'] * weight for asset, weight in zip(all_assets, normalized_weights))
-                            diversification_factor = 0.72
-                            weighted_risk = simple_weighted_risk * diversification_factor
-                    except Exception as e:
-                        logger.warning(f"Could not calculate correlation-based risk for mixed assets, using diversification factor: {e}")
-                        simple_weighted_risk = sum(asset['annual_risk'] * weight for asset, weight in zip(all_assets, normalized_weights))
-                        diversification_factor = 0.72
-                        weighted_risk = simple_weighted_risk * diversification_factor
-                    
-                    ann_return = weighted_return
-                    ann_risk = weighted_risk
-                    
-                    # Calculate diversification score
-                    allocations = portfolio_data.get('allocations', [])
-                    if allocations:
-                        diversification_score = self._calculate_simple_diversification_score(allocations)
-                    else:
-                        diversification_score = min(100, len(all_assets) * 25)
-                    
-                    logger.info(f"Portfolio calculation using mixed assets: {len(cached_assets)} cached, {len(calculated_returns)} calculated")
-                    logger.info(f"  Weighted return: {weighted_return:.2%}, Weighted risk: {weighted_risk:.2%}")
-                    
-                    # Clear calculated_assets to prevent falling through to elif calculated_assets block
-                    calculated_assets = []
-                else:
-                    # No calculated assets after filtering, treat as cached-only
-                    # Set calculated_assets to empty so it falls through to cached-only path
-                    calculated_assets = []
-            
-            if cached_assets and not calculated_assets:
-                # All assets have cached metrics - use proper portfolio theory
-                total_weight = sum(asset['weight'] for asset in cached_assets)
-                if total_weight <= 0:
-                    return self._get_fallback_portfolio_metrics()
-                
-                # Normalize weights
-                normalized_weights = np.array([asset['weight'] / total_weight for asset in cached_assets])
-                
-                # Calculate portfolio return (weighted average is correct for returns)
-                weighted_return = sum(asset['annual_return'] * weight for asset, weight in zip(cached_assets, normalized_weights))
-                
-                # CRITICAL: Reject portfolios with negative returns
-                if weighted_return <= 0:
-                    logger.warning(
-                        f"Portfolio calculation rejected: Negative return {weighted_return:.2%} "
-                        f"from stocks: {[a['ticker'] for a in cached_assets]}"
-                    )
-                    # Return fallback metrics instead
-                    return self._get_fallback_portfolio_metrics(risk_profile)
-                
-                # CRITICAL FIX: Calculate portfolio risk using correlation matrix
-                # Get correlation data for these tickers
-                tickers = [asset['ticker'] for asset in cached_assets]
-                
-                # Try to get correlation matrix from cached data or calculate it
-                try:
-                    correlation_matrix = self._get_correlation_matrix_for_tickers(tickers)
-                    
-                    # Extract individual risks
-                    individual_risks = np.array([asset['annual_risk'] for asset in cached_assets])
-                    
-                    # Calculate portfolio variance using proper formula:
-                    # σ²_portfolio = Σᵢ Σⱼ wᵢ wⱼ σᵢ σⱼ ρᵢⱼ
-                    portfolio_variance = 0
-                    for i in range(len(normalized_weights)):
-                        for j in range(len(normalized_weights)):
-                            if i == j:
-                                # Diagonal: individual asset variance
-                                portfolio_variance += (normalized_weights[i] ** 2) * (individual_risks[i] ** 2)
-                            else:
-                                # Off-diagonal: correlation term
-                                correlation = correlation_matrix.iloc[i, j] if hasattr(correlation_matrix, 'iloc') else correlation_matrix[i][j]
-                                if pd.isna(correlation):
-                                    correlation = 0.0  # Default to no correlation if missing
-                                portfolio_variance += normalized_weights[i] * normalized_weights[j] * correlation * individual_risks[i] * individual_risks[j]
-                    
-                    # Portfolio risk is square root of variance
-                    weighted_risk = np.sqrt(max(portfolio_variance, 0.0))
-                    
-                except Exception as e:
-                    logger.warning(f"Could not calculate correlation-based risk, using diversification factor: {e}")
-                    # Fallback: Use diversification factor (0.72) to approximate correlation effects
-                    # This is better than simple weighted average
-                    simple_weighted_risk = sum(asset['annual_risk'] * weight for asset, weight in zip(cached_assets, normalized_weights))
-                    diversification_factor = 0.72  # Based on typical correlation of ~0.3 for 4 stocks
-                    weighted_risk = simple_weighted_risk * diversification_factor
-                
-                ann_return = weighted_return
-                ann_risk = weighted_risk
-                
-                # Calculate simple diversification score using allocations data
-                # Extract allocations from portfolio data
-                allocations = portfolio_data.get('allocations', [])
-                if allocations:
-                    # Use simple diversification score: stock count + sector count
-                    diversification_score = self._calculate_simple_diversification_score(allocations)
-                else:
-                    diversification_score = min(100, len(cached_assets) * 25)  # Fallback
-                
-                # Debug logging
-                logger.info(f"Portfolio calculation using cached metrics: {len(cached_assets)} assets")
-                for i, asset in enumerate(cached_assets):
-                    logger.info(f"  {asset['ticker']}: {asset['annual_return']:.2%} return, {asset['annual_risk']:.2%} risk, weight={normalized_weights[i]:.2%}")
-                logger.info(f"  Weighted return: {weighted_return:.2%}, Weighted risk: {weighted_risk:.2%}")
-                
-            elif calculated_assets:
-                # Some assets need calculation - use the original method
-                # Filter to only calculated assets (not cached)
-                asset_returns = []
-                calculated_weights = []
-                
-                for i, asset_data in enumerate(raw_returns):
-                    if not (isinstance(asset_data, dict) and asset_data.get('use_cached')):
-                        asset_returns.append(asset_data)
-                        calculated_weights.append(raw_weights[i])
-                
-                if not asset_returns:
-                    return self._get_fallback_portfolio_metrics(risk_profile)
-                
-                # Normalize weights of calculated assets to sum to 1
-                total_weight = sum(calculated_weights)
-                if total_weight <= 0:
-                    return self._get_fallback_portfolio_metrics(risk_profile)
-                weights = [w / total_weight for w in calculated_weights]
-                
-                # Align all return series to same length
-                min_length = min(len(returns) for returns in asset_returns)
-                aligned_returns = [returns.iloc[-min_length:] for returns in asset_returns]
-                
-                # Calculate portfolio return series
-                portfolio_returns = pd.Series(0.0, index=aligned_returns[0].index)
-                for i, (weight, returns) in enumerate(zip(weights, aligned_returns)):
-                    portfolio_returns += weight * returns
-                
-                # Calculate metrics using numpy/pandas
-                annual_factor = np.sqrt(12)  # For monthly data
-                
-                # Calculate basic statistics
-                monthly_return = portfolio_returns.mean()
-                monthly_risk = portfolio_returns.std()
-                
-                # Calculate portfolio risk using proper correlation matrix
-                if len(aligned_returns) > 1:
-                    # Create correlation matrix
-                    returns_df = pd.concat(aligned_returns, axis=1)
-                    corr_matrix = returns_df.corr()
-                    
-                    # Ensure correlation matrix size matches aligned_returns
-                    n_assets = len(aligned_returns)
-                    if corr_matrix.shape[0] != n_assets or corr_matrix.shape[1] != n_assets:
-                        logger.warning(f"Correlation matrix size mismatch: expected {n_assets}x{n_assets}, got {corr_matrix.shape}")
-                        # Fallback to simple risk calculation
-                        monthly_risk = portfolio_returns.std()
-                    else:
-                        # Calculate portfolio variance using weights and correlation
-                        portfolio_variance = 0
-                        for i in range(n_assets):
-                            for j in range(n_assets):
-                                if i == j:
-                                    # Diagonal: individual asset variance
-                                    asset_risk = aligned_returns[i].std()
-                                    portfolio_variance += (weights[i] ** 2) * (asset_risk ** 2)
-                                else:
-                                    # Off-diagonal: correlation term
-                                    correlation = corr_matrix.iloc[i, j] if not pd.isna(corr_matrix.iloc[i, j]) else 0
-                                    asset_i_risk = aligned_returns[i].std()
-                                    asset_j_risk = aligned_returns[j].std()
-                                    portfolio_variance += 2 * weights[i] * weights[j] * correlation * asset_i_risk * asset_j_risk
-                        
-                        # Portfolio risk is square root of variance
-                        monthly_risk = np.sqrt(max(portfolio_variance, 0.0))
-                
-                # Annualize metrics
-                ann_return = (1 + monthly_return) ** 12 - 1  # Compound annual return
-                ann_risk = monthly_risk * annual_factor      # Annualized risk
-                
-                # CRITICAL: Reject portfolios with negative returns
-                if ann_return <= 0:
-                    logger.warning(
-                        f"Portfolio calculation rejected: Negative return {ann_return:.2%} "
-                        f"from calculated assets"
-                    )
-                    # Return fallback metrics instead
-                    return self._get_fallback_portfolio_metrics(risk_profile)
-                
-                # Calculate diversification score
-                diversification_score = self._calculate_portfolio_diversification_score(aligned_returns, weights)
-                
-            else:
-                return self._get_fallback_portfolio_metrics()
-            
-            # Calculate max drawdown - only for calculated assets
-            max_drawdown = -0.10  # Default fallback value
-            if calculated_assets and 'portfolio_returns' in locals():
-                try:
-                    cumulative = (1 + portfolio_returns).cumprod()
-                    rolling_max = cumulative.expanding().max()
-                    drawdowns = (cumulative - rolling_max) / rolling_max
-                    max_drawdown = float(drawdowns.min())
-                except Exception as e:
-                    logger.warning(f"Failed to calculate max drawdown: {e}")
-                    max_drawdown = -0.10
-            
-            # CRITICAL: Final validation - reject negative returns
-            if ann_return <= 0:
-                logger.warning(
-                    f"Portfolio calculation FINAL REJECTION: Negative return {ann_return:.2%} "
-                    f"after all calculations. Using fallback."
-                )
-                return self._get_fallback_portfolio_metrics(risk_profile)
-            
-            # Ensure all metrics are JSON-compliant (no NaN, inf, or -inf)
-            ann_return = self._sanitize_metric_value(ann_return, 0.10)  # Default to 10% if invalid
-            ann_risk = self._sanitize_metric_value(ann_risk, 0.15)      # Default to 15% if invalid
-            max_drawdown = self._sanitize_metric_value(max_drawdown, -0.10)  # Default to -10% if invalid
-            
-            # CRITICAL: Double-check after sanitization
-            if ann_return <= 0:
-                logger.warning(f"Portfolio return still non-positive after sanitization: {ann_return:.2%}")
-                return self._get_fallback_portfolio_metrics(risk_profile)
-            
-            # Calculate diversification score - use consistent method matching recommendation system
-            # Always use sophisticated method for consistency with recommendation generation
-            allocations = portfolio_data.get('allocations', [])
-            if allocations:
-                # Use sophisticated diversification calculation to match recommendation system
-                diversification_score = self._calculate_sophisticated_diversification_score(allocations)
-            elif calculated_assets and 'aligned_returns' in locals() and 'weights' in locals():
-                # Fallback to correlation-based if no allocations but have calculated assets
-                diversification_score = self._calculate_portfolio_diversification_score(aligned_returns, weights)
-            elif cached_assets:
-                # Fallback for cached assets without allocations
-                diversification_score = min(100, len(cached_assets) * 25)
-            else:
-                # Final fallback
-                diversification_score = 50.0
-            
-            diversification_score = self._sanitize_metric_value(diversification_score, 50.0)  # Default to 50 if invalid
-            
-            metrics = {
-                'expected_return': ann_return,
-                'risk': ann_risk,  # Consistent naming: 'risk' not 'volatility'
-                'max_drawdown': max_drawdown,
-                'diversification_score': diversification_score
-            }
-            
-            return metrics
-            
-        except Exception as e:
-            logger.error(f"Error calculating real portfolio metrics: {e}")
-            import traceback
-            logger.error(f"Traceback: {traceback.format_exc()}")
-            return self._get_fallback_portfolio_metrics()
-    
-    def _calculate_allocation_diversification_score(self, weights: List[float]) -> float:
-        """Ultra-simple diversification score: stock count + sector count only"""
-        try:
-            if not weights or len(weights) < 2:
-                return 0.0
-            
-            # This method is now simplified - actual diversification calculation
-            # is done in the main portfolio calculation using allocations data
-            # which includes sector information
-            
-            # For backward compatibility, return a basic score based on stock count
-            num_stocks = len(weights)
-            stock_score = min(60, num_stocks * 12)  # Max 60 points for 5+ stocks
-            
-            # Basic fallback score (will be overridden by actual calculation)
-            return min(100, stock_score + 40)  # Assume 40 points for sector diversity
-            
-        except Exception as e:
-            logger.error(f"Error calculating allocation diversification score: {e}")
-            return 75.0  # Realistic fallback value
-    
-    def _calculate_sophisticated_diversification_score(self, allocations: List[Dict]) -> float:
         """
-        Enhanced diversification score with improved sector diversity, correlation, and variation
-        """
-        try:
-            if not allocations or len(allocations) < 2:
-                return 0.0
-            
-            # Extract weights and tickers
-            weights = [alloc.get('allocation', 0) / 100.0 for alloc in allocations]  # Convert to decimal
-            tickers = [alloc.get('symbol', '') for alloc in allocations]
-            
-            # Get sector info - enrich from Redis if not provided in allocation
-            sectors = []
-            for alloc in allocations:
-                sector = alloc.get('sector')
-                if not sector or sector == 'Unknown':
-                    # Try to get sector from Redis
-                    ticker = alloc.get('symbol', '')
-                    if ticker:
-                        try:
-                            from utils.redis_first_data_service import redis_first_data_service
-                            ticker_info = redis_first_data_service.get_ticker_info(ticker)
-                            if ticker_info:
-                                sector = ticker_info.get('sector', 'Unknown')
-                        except Exception:
-                            sector = 'Unknown'
-                    else:
-                        sector = 'Unknown'
-                sectors.append(sector or 'Unknown')
-            
-            # Calculate concentration metrics
-            weights_array = np.array(weights)
-            max_weight = np.max(weights_array)
-            min_weight = np.min(weights_array)
-            weight_std = np.std(weights_array)
-            
-            # Calculate Herfindahl-Hirschman Index (HHI) - concentration measure
-            hhi = np.sum(weights_array ** 2)
-            
-            # Convert HHI to base diversification score
-            base_diversification = max(0.0, (1 - hhi) * 100)
-            
-            # Stock count adjustment (more stocks = higher potential diversification) - INCREASED
-            n_stocks = len(weights)
-            stock_bonus = min(10.0, (n_stocks - 3) * 2.0)  # Increased from 1.5 to 2.0, max from 8 to 10
-            
-            # Weight distribution evenness (more even = higher diversification) - INCREASED
-            weight_evenness = 1 - (max_weight - min_weight)
-            evenness_bonus = weight_evenness * 5  # Increased from 3 to 5
-            
-            # Weight variance penalty (higher variance = lower diversification) - INCREASED
-            variance_penalty = min(10.0, weight_std * 30)  # Increased from 5 to 10, multiplier from 20 to 30
-            
-            # IMPROVED Sector diversification analysis
-            sector_counts = {}
-            sector_weights = {}
-            
-            for sector, weight in zip(sectors, weights):
-                if sector in sector_counts:
-                    sector_counts[sector] += 1
-                    sector_weights[sector] += weight
-                else:
-                    sector_counts[sector] = 1
-                    sector_weights[sector] = weight
-            
-            # Calculate sector concentration using HHI
-            total_sector_weight = sum(sector_weights.values())
-            sector_hhi = sum((w / total_sector_weight) ** 2 for w in sector_weights.values()) if total_sector_weight > 0 else 1.0
-            
-            # Sector concentration penalty - IMPROVED
-            sector_concentration = max(sector_weights.values()) if sector_weights else 1.0
-            sector_penalty = max(0, (sector_concentration - 0.4) * 15)  # Increased penalty, starts at 40% instead of 50%
-            
-            # Sector diversity bonus - IMPROVED
-            num_unique_sectors = len([s for s in sector_counts.keys() if s != 'Unknown'])
-            # Use sector HHI for more accurate bonus
-            sector_diversity_score = (1 - sector_hhi) * 15  # Up to 15 points (increased from 12)
-            sector_bonus = min(15.0, sector_diversity_score + (num_unique_sectors * 1.5))  # Increased multipliers
-            
-            # ADDED: Correlation factor (if price data available)
-            correlation_penalty = 0.0
-            try:
-                # Try to get correlation from ticker price data
-                from utils.redis_first_data_service import redis_first_data_service
-                
-                returns_data = {}
-                valid_tickers = []
-                
-                for ticker in tickers:
-                    if ticker:
-                        data = redis_first_data_service.get_monthly_data(ticker)
-                        if data and 'prices' in data and len(data['prices']) > 1:
-                            prices = pd.Series(data['prices'])
-                            returns = prices.pct_change().dropna()
-                            if len(returns) >= 3:
-                                returns_data[ticker] = returns
-                                valid_tickers.append(ticker)
-                
-                # Calculate correlation if we have at least 2 valid tickers
-                if len(returns_data) >= 2:
-                    # Align returns to same length
-                    min_length = min(len(returns_data[t]) for t in valid_tickers)
-                    if min_length >= 3:
-                        aligned_returns = {t: returns_data[t][:min_length] for t in valid_tickers}
-                        returns_df = pd.DataFrame(aligned_returns)
-                        corr_matrix = returns_df.corr()
-                        
-                        # Calculate weighted average correlation
-                        total_weight = 0
-                        weighted_corr = 0
-                        for i, ticker1 in enumerate(valid_tickers):
-                            for j, ticker2 in enumerate(valid_tickers):
-                                if i < j:  # Avoid double counting
-                                    weight_pair = weights[i] * weights[j]
-                                    corr_value = abs(corr_matrix.loc[ticker1, ticker2])
-                                    if not pd.isna(corr_value):
-                                        weighted_corr += weight_pair * corr_value
-                                        total_weight += weight_pair
-                        
-                        if total_weight > 0:
-                            avg_correlation = weighted_corr / total_weight
-                            # Align with recommendation system: penalize correlation above 0.3 (same threshold)
-                            # Strategy optimizer uses: (avg_corr - 0.3) * 25, we use similar but adjusted for additional factors
-                            correlation_penalty = max(0, (avg_correlation - 0.3) * 20)  # Penalize above 0.3, up to ~14 points
-                
-            except Exception as e:
-                logger.debug(f"Correlation calculation skipped: {e}")
-                correlation_penalty = 0.0
-            
-            # ADDED: Shannon entropy for weight distribution
-            weight_entropy = -sum(w * np.log(w + 1e-10) for w in weights_array if w > 0)
-            max_entropy = np.log(n_stocks)
-            entropy_ratio = weight_entropy / max_entropy if max_entropy > 0 else 0
-            entropy_bonus = entropy_ratio * 8  # Up to 8 points bonus for high entropy
-            
-            # Calculate final score with all factors
-            final_score = (base_diversification + stock_bonus + evenness_bonus + 
-                          sector_bonus + entropy_bonus - variance_penalty - sector_penalty - correlation_penalty)
-            
-            # REMOVED: Random variation and hash-based variation causes inconsistency
-            # Use deterministic score based on actual portfolio characteristics only
-            # This ensures consistency when same portfolio is calculated multiple times
-            # and matches recommendation system behavior
-            
-            # Normalize to match recommendation system range (0-100)
-            # Strategy optimizer caps at 100, we use same range for consistency
-            return max(0.0, min(100.0, round(final_score, 1)))
-            
-        except Exception as e:
-            logger.error(f"Error calculating sophisticated diversification score: {e}")
-            return 65.0  # Realistic fallback value
-    
-    def _calculate_simple_diversification_score(self, allocations: List[Dict]) -> float:
-        """
-        Ultra-simple diversification score: only sector count + stock count
-        """
-        try:
-            num_stocks = len(allocations)
-            sectors = set(alloc.get('sector', 'Unknown') for alloc in allocations)
-            num_sectors = len(sectors)
-            
-            # Stock count score (max 60 points for 5+ stocks)
-            stock_score = min(60, num_stocks * 12)
-            
-            # Sector count score (max 40 points for 5+ sectors)  
-            sector_score = min(40, num_sectors * 8)
-            
-            # Total score (0-100)
-            total_score = stock_score + sector_score
-            
-            return min(100, max(0, total_score))
-            
-        except Exception as e:
-            logger.error(f"Error calculating simple diversification score: {e}")
-            return 75.0
-    
-    def _calculate_portfolio_diversification_score(self, asset_returns: List[pd.Series], weights: List[float]) -> float:
-        """Calculate diversification score for portfolio"""
-        try:
-            if len(asset_returns) < 2:
-                return 0.0
-            
-            # Create correlation matrix
-            returns_df = pd.concat(asset_returns, axis=1)
-            corr_matrix = returns_df.corr()
-            
-            # Calculate weighted average correlation
-            total_weight_pairs = 0
-            weighted_correlation = 0
-            
-            for i in range(len(weights)):
-                for j in range(i + 1, len(weights)):
-                    weight_pair = weights[i] * weights[j]
-                    correlation = corr_matrix.iloc[i, j]
-                    
-                    if not pd.isna(correlation):
-                        weighted_correlation += weight_pair * abs(correlation)
-                        total_weight_pairs += weight_pair
-            
-            avg_correlation = weighted_correlation / total_weight_pairs if total_weight_pairs > 0 else 0
-            
-            # Convert to diversification score (0-100)
-            diversification_score = max(0, 100 - (avg_correlation * 100))
-            
-            return round(diversification_score, 1)
-            
-        except Exception as e:
-            logger.error(f"Error calculating portfolio diversification score: {e}")
-            return 50.0
-    
-    def _calculate_diversification_score(self, weights: List[float], 
-                                       asset_returns: List[pd.Series]) -> float:
-        """Calculate diversification score based on correlation matrix"""
-        try:
-            # Create correlation matrix
-            returns_df = pd.concat(asset_returns, axis=1)
-            corr_matrix = returns_df.corr()
-            
-            # Calculate average correlation (excluding diagonal)
-            n = len(corr_matrix)
-            total_corr = 0
-            count = 0
-            
-            for i in range(n):
-                for j in range(n):
-                    if i != j:
-                        total_corr += abs(corr_matrix.iloc[i, j])
-                        count += 1
-            
-            avg_correlation = total_corr / count if count > 0 else 0
-            
-            # Convert to diversification score (0-100)
-            diversification_score = max(0, 100 - (avg_correlation * 100))
-            
-            return round(diversification_score, 1)
-            
-        except Exception as e:
-            logger.error(f"Error calculating diversification score: {e}")
-            return 50.0  # Default score
-    
-    def _generate_portfolio_description(self, risk_profile: str, option: int) -> str:
-        """Generate portfolio description based on risk profile and option"""
-        descriptions = {
-            'very-conservative': [
-                'Maximum capital preservation with stable dividend stocks',
-                'Conservative growth with low volatility assets',
-                'Income-focused portfolio with defensive positioning'
-            ],
-            'conservative': [
-                'Balanced conservative approach with steady growth',
-                'Dividend growth strategy with moderate risk',
-                'Stable portfolio with defensive characteristics'
-            ],
-            'moderate': [
-                'Balanced growth and value approach',
-                'Moderate risk with diversified exposure',
-                'Growth-oriented with risk management'
-            ],
-            'aggressive': [
-                'Growth-focused with higher return potential',
-                'Sector rotation strategy for maximum growth',
-                'High-growth portfolio with calculated risk'
-            ],
-            'very-aggressive': [
-                'Maximum growth potential with highest risk tolerance',
-                'Technology and growth-focused strategy',
-                'High-conviction growth portfolio'
-            ]
-        }
-        
-        profile_descriptions = descriptions.get(risk_profile, descriptions['moderate'])
-        return profile_descriptions[option % len(profile_descriptions)]
-    
-    def _get_fallback_metrics(self) -> Dict:
-        """Fallback metrics when calculation fails"""
-        return {
-            'annualized_return': 0.10,
-            'risk': 0.15,
-            'max_drawdown': -0.10,
-            'data_points': 0,
-            'data_quality': 'limited'
-        }
-    
-    def _get_fallback_two_asset_analysis(self, ticker1: str, ticker2: str) -> Dict:
-        """Fallback two-asset analysis when calculation fails"""
-        return {
-            'ticker1': ticker1.upper(),
-            'ticker2': ticker2.upper(),
-            'asset1_stats': {
-                'ticker': ticker1.upper(),
-                'annualized_return': 0.12,
-                'annualized_volatility': 0.20,
-                'sharpe_ratio': 0.4,
-                'price_history': [],
-                'last_price': 0,
-                'data_points': 0,
-                'data_quality': 'limited'
-            },
-            'asset2_stats': {
-                'ticker': ticker2.upper(),
-                'annualized_return': 0.10,
-                'annualized_volatility': 0.15,
-                'sharpe_ratio': 0.4,
-                'price_history': [],
-                'last_price': 0,
-                'data_points': 0,
-                'data_quality': 'limited'
-            },
-            'correlation': 0.3,
-            'portfolios': [],
-            'educational_insights': {
-                'risk_comparison': 'Unable to calculate risk comparison',
-                'return_comparison': 'Unable to calculate return comparison',
-                'diversification_benefit': 'Unable to calculate diversification benefits',
-                'recommendation': 'Please try again with different assets'
-            }
-        }
-    
-    def _get_fallback_portfolios(self, risk_profile: str) -> List[Dict]:
-        """Fallback portfolios when calculation fails"""
-        return [
-            {
-                'name': 'Fallback Portfolio',
-                'description': 'Conservative fallback portfolio',
-                'allocations': [
-                    {'symbol': 'AAPL', 'allocation': 25, 'type': 'moderate'},
-                    {'symbol': 'MSFT', 'allocation': 25, 'type': 'moderate'},
-                    {'symbol': 'GOOGL', 'allocation': 25, 'type': 'moderate'},
-                    {'symbol': 'AMZN', 'allocation': 25, 'type': 'moderate'}
-                ],
-                'metrics': self._get_fallback_portfolio_metrics(),
-                'range_estimates': {
-                    'return_range': '8-12%',
-                    'risk_range': '12-18%',
-                    'confidence': 'Based on current market conditions',
-                    'color_coding': {'return': 'green', 'risk': 'orange', 'sharpe': 'blue'}
-                }
-            }
-        ]
-    
-    def _get_correlation_matrix_for_tickers(self, tickers: List[str]) -> pd.DataFrame:
-        """Get correlation matrix for given tickers"""
-        try:
-            from utils.redis_first_data_service import redis_first_data_service
-            
-            # Get monthly returns for all tickers
-            returns_data = {}
-            for ticker in tickers:
-                data = redis_first_data_service.get_monthly_data(ticker)
-                if data and data.get('prices'):
-                    prices = pd.Series(data['prices'])
-                    returns = prices.pct_change().dropna()
-                    if len(returns) >= 12:  # Need at least 12 months
-                        returns_data[ticker] = returns
-            
-            if len(returns_data) < 2:
-                # Not enough data, return identity matrix (no correlation)
-                return pd.DataFrame(np.eye(len(tickers)), index=tickers, columns=tickers)
-            
-            # Align returns to same time period
-            returns_df = pd.DataFrame(returns_data)
-            returns_df = returns_df.dropna()  # Remove rows with missing data
-            
-            if len(returns_df) < 12:
-                # Not enough overlapping data
-                return pd.DataFrame(np.eye(len(tickers)), index=tickers, columns=tickers)
-            
-            # Calculate correlation matrix
-            correlation_matrix = returns_df.corr().fillna(0.0)
-            
-            # Ensure all tickers are in the matrix (add missing ones with zero correlation)
-            for ticker in tickers:
-                if ticker not in correlation_matrix.index:
-                    correlation_matrix.loc[ticker] = 0.0
-                    correlation_matrix[ticker] = 0.0
-                if ticker not in correlation_matrix.columns:
-                    correlation_matrix[ticker] = 0.0
-            
-            # Reorder to match ticker order
-            correlation_matrix = correlation_matrix.loc[tickers, tickers]
-            
-            return correlation_matrix
-            
-        except Exception as e:
-            logger.warning(f"Error calculating correlation matrix: {e}")
-            # Return identity matrix (no correlation) as fallback
-            return pd.DataFrame(np.eye(len(tickers)), index=tickers, columns=tickers)
-    
-    def _get_fallback_portfolio_metrics(self, risk_profile: str = None) -> Dict:
-        """Fallback portfolio metrics when calculation fails"""
-        try:
-            from .risk_profile_config import get_fallback_metrics_for_profile
-            # Default to moderate if no profile provided
-            profile = risk_profile if risk_profile else 'moderate'
-            fallback_metrics = get_fallback_metrics_for_profile(profile)
-            
-            # CRITICAL: Ensure fallback has positive return
-            if fallback_metrics.get('expected_return', 0) <= 0:
-                logger.warning(f"Fallback metrics have non-positive return, using default")
-                fallback_metrics['expected_return'] = 0.10
-            
-            logger.warning(f"🔴 Using fallback metrics for {profile}: return={fallback_metrics.get('expected_return', 0)*100:.2f}%")
-            return fallback_metrics
-        except Exception as e:
-            logger.warning(f"Error getting fallback metrics for {risk_profile}: {e}")
-        
-        # Final fallback with guaranteed positive return
-        return {
-            'expected_return': 0.10,  # Guaranteed positive
-            'risk': 0.15,
-            'diversification_score': 50.0,
-            'sharpe_ratio': 0.0,
-            'max_drawdown': -0.10,
-            'data_quality': 'fallback'
-        }
-    
-    def _sanitize_metric_value(self, value: float, default_value: float) -> float:
-        """
-        Ensure metric values are JSON-compliant by replacing NaN, inf, -inf with default values
-        
+        Portfolio return, risk, drawdown and diversification from real monthly prices.
+
+        Weights are kept constant by monthly rebalancing. All holdings are measured
+        over the months they have in common.
+
         Args:
-            value: The metric value to sanitize
-            default_value: The default value to use if the metric is invalid
-            
+            portfolio_data: {'allocations': [{'symbol', 'allocation' in percent}, ...]}
+            risk_profile: accepted for older callers. It never changes the figures.
         Returns:
-            A JSON-compliant float value
+            expected_return (average yearly return), compound_return, risk,
+            max_drawdown, sharpe_ratio and diversification_score. A loss is a negative number.
+        Raises:
+            MissingMarketDataError: names the holdings without usable prices.
+            ValueError: the portfolio is empty or the weights are not usable.
         """
-        import math
+        weights: Dict[str, float] = {}
+        for allocation in portfolio_data.get('allocations') or []:
+            weight = float(allocation['allocation'])
+            if not np.isfinite(weight) or weight < 0:
+                raise ValueError(f"The weight of {allocation['symbol']} is not usable: {weight}")
+            if weight > 0:
+                weights[allocation['symbol']] = weights.get(allocation['symbol'], 0.0) + weight
+        total = sum(weights.values())
+        if total <= 0:
+            raise ValueError("The portfolio has no holdings")
+
+        returns = self._load_monthly_returns(list(weights))
+        shares = pd.Series(weights) / total
+        summary = summarize_returns(returns[list(weights)] @ shares)
+        summary['sharpe_ratio'] = sharpe_ratio(summary['expected_return'], summary['risk'], self.risk_free_rate)
+        summary['diversification_score'] = self._calculate_sophisticated_diversification_score(
+            portfolio_data['allocations'], returns
+        )
+        return summary
+
+    def _load_monthly_returns(self, tickers: List[str]) -> pd.DataFrame:
+        """Monthly returns over the shared months. Raises MissingMarketDataError for missing prices."""
+        from utils.redis_first_data_service import redis_first_data_service
+
+        return aligned_monthly_returns(
+            {ticker: redis_first_data_service.get_monthly_data(ticker) for ticker in tickers}
+        )
+    
+    def _calculate_sophisticated_diversification_score(self, allocations: List[Dict],
+                                                       returns: Optional[pd.DataFrame] = None) -> float:
+        """
+        Diversification score from 0 to 100: weights, sectors and correlation.
+
+        This is the app's own index, not an established measure. The formula is in
+        docs/DATA_SOURCES_AND_METHODOLOGY.md.
+
+        Args:
+            allocations: [{'symbol', 'allocation' in percent, 'sector' optional}]
+            returns: monthly returns per symbol. Loaded when not given.
+        Raises:
+            MissingMarketDataError: prices are missing, so correlation is unknown.
+        """
+        allocations = [a for a in allocations if float(a.get('allocation') or 0) > 0]
+        if len(allocations) < 2:
+            return 0.0
+
+        tickers = [a['symbol'] for a in allocations]
+        weights_array = np.array([float(a['allocation']) for a in allocations])
+        weights_array = weights_array / weights_array.sum()
+        weights = weights_array.tolist()
+        if returns is None:
+            returns = self._load_monthly_returns(list(dict.fromkeys(tickers)))
+
+        sectors = [a.get('sector') or 'Unknown' for a in allocations]
+        if 'Unknown' in sectors:
+            from utils.redis_first_data_service import redis_first_data_service
+            for position, sector in enumerate(sectors):
+                if sector == 'Unknown':
+                    info = redis_first_data_service.get_ticker_info(tickers[position]) or {}
+                    sectors[position] = info.get('sector') or 'Unknown'
+
+        # Calculate concentration metrics
+        max_weight = np.max(weights_array)
+        min_weight = np.min(weights_array)
+        weight_std = np.std(weights_array)
         
-        # Check for NaN, inf, or -inf
-        if math.isnan(value) or math.isinf(value):
-            logger.warning(f"Invalid metric value detected: {value}, using default: {default_value}")
-            return default_value
+        # Calculate Herfindahl-Hirschman Index (HHI) - concentration measure
+        hhi = np.sum(weights_array ** 2)
         
-        # Ensure the value is a finite number
-        if not isinstance(value, (int, float)):
-            logger.warning(f"Non-numeric metric value detected: {type(value)}, using default: {default_value}")
-            return default_value
-            
-        return float(value)
+        # Convert HHI to base diversification score
+        base_diversification = max(0.0, (1 - hhi) * 100)
+        
+        # Stock count adjustment (more stocks = higher potential diversification) - INCREASED
+        n_stocks = len(weights)
+        stock_bonus = min(10.0, (n_stocks - 3) * 2.0)  # Increased from 1.5 to 2.0, max from 8 to 10
+        
+        # Weight distribution evenness (more even = higher diversification) - INCREASED
+        weight_evenness = 1 - (max_weight - min_weight)
+        evenness_bonus = weight_evenness * 5  # Increased from 3 to 5
+        
+        # Weight variance penalty (higher variance = lower diversification) - INCREASED
+        variance_penalty = min(10.0, weight_std * 30)  # Increased from 5 to 10, multiplier from 20 to 30
+        
+        # IMPROVED Sector diversification analysis
+        sector_counts = {}
+        sector_weights = {}
+        
+        for sector, weight in zip(sectors, weights):
+            if sector in sector_counts:
+                sector_counts[sector] += 1
+                sector_weights[sector] += weight
+            else:
+                sector_counts[sector] = 1
+                sector_weights[sector] = weight
+        
+        # Calculate sector concentration using HHI
+        total_sector_weight = sum(sector_weights.values())
+        sector_hhi = sum((w / total_sector_weight) ** 2 for w in sector_weights.values()) if total_sector_weight > 0 else 1.0
+        
+        # Sector concentration penalty - IMPROVED
+        sector_concentration = max(sector_weights.values()) if sector_weights else 1.0
+        sector_penalty = max(0, (sector_concentration - 0.4) * 15)  # Increased penalty, starts at 40% instead of 50%
+        
+        # Sector diversity bonus - IMPROVED
+        num_unique_sectors = len([s for s in sector_counts.keys() if s != 'Unknown'])
+        # Use sector HHI for more accurate bonus
+        sector_diversity_score = (1 - sector_hhi) * 15  # Up to 15 points (increased from 12)
+        sector_bonus = min(15.0, sector_diversity_score + (num_unique_sectors * 1.5))  # Increased multipliers
+        
+        # Weighted average correlation between the holdings
+        correlations = returns.corr()
+        weighted_corr = 0.0
+        total_weight = 0.0
+        for i, first in enumerate(tickers):
+            for j in range(i + 1, len(tickers)):
+                value = correlations.loc[first, tickers[j]]
+                if not pd.isna(value):  # undefined when a price never moved
+                    weighted_corr += weights[i] * weights[j] * abs(value)
+                    total_weight += weights[i] * weights[j]
+        avg_correlation = weighted_corr / total_weight if total_weight > 0 else 0.0
+        correlation_penalty = max(0, (avg_correlation - 0.3) * 20)  # Penalize above 0.3
+
+        # ADDED: Shannon entropy for weight distribution
+        weight_entropy = -sum(w * np.log(w + 1e-10) for w in weights_array if w > 0)
+        max_entropy = np.log(n_stocks)
+        entropy_ratio = weight_entropy / max_entropy if max_entropy > 0 else 0
+        entropy_bonus = entropy_ratio * 8  # Up to 8 points bonus for high entropy
+        
+        # Calculate final score with all factors
+        final_score = (base_diversification + stock_bonus + evenness_bonus + 
+                      sector_bonus + entropy_bonus - variance_penalty - sector_penalty - correlation_penalty)
+        
+        # REMOVED: Random variation and hash-based variation causes inconsistency
+        # Use deterministic score based on actual portfolio characteristics only
+        # This ensures consistency when same portfolio is calculated multiple times
+        # and matches recommendation system behavior
+        
+        # Normalize to match recommendation system range (0-100)
+        # Strategy optimizer caps at 100, we use same range for consistency
+        return max(0.0, min(100.0, round(final_score, 1)))
 
     # NEW: Dynamic Portfolio Generation Methods
     def generate_dynamic_portfolios(self, risk_profile: str, available_assets: List[str], 
@@ -1638,7 +429,7 @@ class PortfolioAnalytics:
             asset_metrics = self._get_asset_metrics_batch(available_assets)
             if not asset_metrics:
                 logger.warning("No asset metrics available for dynamic portfolio generation")
-                return self._get_fallback_portfolios(risk_profile)
+                raise ValueError("No asset metrics available")
             
             # Apply risk profile constraints
             filtered_assets = self._filter_assets_by_risk_profile(asset_metrics, risk_profile)
@@ -1686,7 +477,7 @@ class PortfolioAnalytics:
             
         except Exception as e:
             logger.error(f"Error generating dynamic portfolios: {e}")
-            return self._get_fallback_portfolios(risk_profile)
+            raise
 
     def _get_asset_metrics_batch(self, tickers: List[str]) -> Dict[str, Dict]:
         """Get metrics for multiple assets efficiently"""
@@ -2164,109 +955,29 @@ class PortfolioAnalytics:
 
     # ==================== NEW: Quality Score Metrics ====================
     
-    def calculate_sortino_ratio(self, 
-                               returns: Optional[pd.Series] = None,
-                               expected_return: float = 0.0,
-                               risk: float = 0.0,
-                               risk_free_rate: float = 0.038) -> float:
+    def calculate_sortino_ratio(self, returns: pd.Series) -> Optional[float]:
         """
-        Calculate Sortino Ratio (risk-adjusted return using downside deviation)
-        
-        The Sortino ratio is similar to Sharpe but only penalizes downside volatility,
-        making it more appropriate for investors who care more about losses than gains.
-        
-        Args:
-            returns: Optional time series of returns (if available)
-            expected_return: Annual expected return (used if returns not available)
-            risk: Annual volatility (used to estimate downside deviation if returns not available)
-            risk_free_rate: Risk-free rate (default 3.8%)
-            
-        Returns:
-            Sortino ratio as float
+        Return above the risk free rate per unit of downside risk.
+
+        Only months below the risk free rate count as risk. All months are in the
+        denominator, which is the standard definition. None when no month fell below.
         """
-        try:
-            if returns is not None and len(returns) > 12:
-                # Calculate from actual returns
-                excess_returns = returns - (risk_free_rate / 12)  # Monthly risk-free rate
-                downside_returns = excess_returns[excess_returns < 0]
-                
-                if len(downside_returns) > 0:
-                    downside_deviation = np.sqrt(np.mean(downside_returns ** 2)) * np.sqrt(12)  # Annualize
-                else:
-                    downside_deviation = risk * 0.5  # Estimate if no negative returns
-                
-                annual_return = (1 + returns.mean()) ** 12 - 1
-                sortino = (annual_return - risk_free_rate) / downside_deviation if downside_deviation > 0 else 0
-            else:
-                # Estimate from expected return and risk
-                # Assume downside deviation is roughly 70% of total volatility
-                downside_deviation = risk * 0.7
-                sortino = (expected_return - risk_free_rate) / downside_deviation if downside_deviation > 0 else 0
-            
-            return round(float(sortino), 3)
-            
-        except Exception as e:
-            logger.error(f"Error calculating Sortino ratio: {e}")
-            return 0.0
+        below_target = np.minimum(returns - self.risk_free_rate / 12, 0)
+        downside_deviation = float(np.sqrt((below_target ** 2).mean()) * np.sqrt(12))
+        if downside_deviation < 1e-12:
+            return None
+        return round((average_yearly_return(returns) - self.risk_free_rate) / downside_deviation, 3)
     
-    def calculate_consistency_score(self, 
-                                   returns: Optional[pd.Series] = None,
-                                   expected_return: float = 0.0,
-                                   risk: float = 0.0) -> float:
+    def calculate_consistency_score(self, returns: pd.Series) -> float:
         """
-        Calculate Consistency Score based on coefficient of variation
-        
-        Lower CV means more consistent returns relative to the mean.
-        Uses improved formula: score = 100 * exp(-cv) for better scaling.
-        
-        Args:
-            returns: Optional time series of returns
-            expected_return: Annual expected return
-            risk: Annual volatility
-            
-        Returns:
-            Consistency score (0-100)
+        Score from 0 to 100 for how steady the growth is: 100 * exp(-risk / return).
+
+        This is the app's own index. A portfolio that does not grow on average gets 0.
         """
-        try:
-            import math
-            
-            if returns is not None and len(returns) > 12:
-                # Calculate from actual returns
-                mean_return = returns.mean()
-                std_return = returns.std()
-                
-                if abs(mean_return) > 1e-6:  # Avoid division by zero
-                    cv = abs(std_return / mean_return)
-                else:
-                    # If mean is near zero, use risk-based estimate
-                    if risk > 0:
-                        cv = risk / 0.15  # Assume 15% typical return for normalization
-                    else:
-                        return 50.0  # Default if no data
-            else:
-                # Estimate from expected return and risk
-                if abs(expected_return) > 1e-6:  # Avoid division by zero
-                    cv = abs(risk / expected_return)
-                else:
-                    # If expected return is zero/negative, use risk-based estimate
-                    if risk > 0:
-                        cv = risk / 0.15  # Assume 15% typical return for normalization
-                    else:
-                        return 50.0  # Default if no data
-            
-            # Improved formula: exponential decay for better scaling
-            # CV of 0 = 100, CV of 0.5 = ~61, CV of 1 = ~37, CV of 2 = ~14
-            # This gives non-zero scores even for high CV values
-            consistency_score = 100 * math.exp(-min(cv, 3.0))  # Cap CV at 3 for stability
-            
-            # Ensure score is in valid range
-            consistency_score = max(0.0, min(100.0, consistency_score))
-            
-            return round(float(consistency_score), 1)
-            
-        except Exception as e:
-            logger.error(f"Error calculating consistency score: {e}")
-            return 50.0
+        average = average_yearly_return(returns)
+        if average <= 0:
+            return 0.0
+        return round(float(100 * np.exp(-yearly_risk(returns) / average)), 1)
     
     def calculate_risk_profile_compliance(self, 
                                          portfolio_risk: float, 
@@ -2284,149 +995,127 @@ class PortfolioAnalytics:
         Returns:
             Compliance score (0-100), where 100 means perfect match
         """
-        try:
-            # Import unified configuration (single source of truth)
-            from .risk_profile_config import get_quality_risk_range_for_profile
+        # Import unified configuration (single source of truth)
+        from .risk_profile_config import get_quality_risk_range_for_profile
+        
+        # Get risk ranges from unified config (returns tuple: (min_risk, max_risk))
+        min_risk, max_risk = get_quality_risk_range_for_profile(risk_profile)
+        
+        # Calculate ideal risk as midpoint of the range
+        ideal_risk = (min_risk + max_risk) / 2.0
+        
+        # Perfect score if within ideal range
+        if min_risk <= portfolio_risk <= max_risk:
+            # Calculate how close to ideal
+            distance_from_ideal = abs(portfolio_risk - ideal_risk)
+            range_width = max_risk - min_risk
             
-            # Get risk ranges from unified config (returns tuple: (min_risk, max_risk))
-            min_risk, max_risk = get_quality_risk_range_for_profile(risk_profile)
-            
-            # Calculate ideal risk as midpoint of the range
-            ideal_risk = (min_risk + max_risk) / 2.0
-            
-            # Perfect score if within ideal range
-            if min_risk <= portfolio_risk <= max_risk:
-                # Calculate how close to ideal
-                distance_from_ideal = abs(portfolio_risk - ideal_risk)
-                range_width = max_risk - min_risk
-                
-                # Score based on distance from ideal (closer = higher)
-                compliance = 100 - (distance_from_ideal / range_width * 50)
+            # Score based on distance from ideal (closer = higher)
+            compliance = 100 - (distance_from_ideal / range_width * 50)
+        else:
+            # Outside acceptable range - penalize
+            if portfolio_risk < min_risk:
+                distance = min_risk - portfolio_risk
             else:
-                # Outside acceptable range - penalize
-                if portfolio_risk < min_risk:
-                    distance = min_risk - portfolio_risk
-                else:
-                    distance = portfolio_risk - max_risk
-                
-                # Penalize based on how far outside
-                range_width = max_risk - min_risk
-                penalty = min(50, (distance / range_width) * 100)
-                compliance = 50 - penalty
+                distance = portfolio_risk - max_risk
             
-            return round(max(0, min(100, float(compliance))), 1)
-            
-        except Exception as e:
-            logger.error(f"Error calculating risk profile compliance: {e}")
-            return 50.0
+            # Penalize based on how far outside
+            range_width = max_risk - min_risk
+            penalty = min(50, (distance / range_width) * 100)
+            compliance = 50 - penalty
+        
+        return round(max(0, min(100, float(compliance))), 1)
     
     def calculate_quality_score(self,
-                               expected_return: float,
-                               risk: float,
                                risk_profile: str,
                                diversification_score: float,
-                               returns: Optional[pd.Series] = None) -> Dict[str, Any]:
+                               returns: pd.Series) -> Dict[str, Any]:
         """
-        Calculate composite Multi-Factor Quality Score
-        
-        Weights:
-        - Risk Profile Compliance: 40%
-        - Sortino Ratio: 30%
-        - Diversification Score: 20%
-        - Consistency Score: 10%
-        
+        The app's own score from 0 to 100, from the portfolio's real monthly returns.
+
+        Weights: risk profile match 40 %, Sortino ratio 30 %, diversification 20 %
+        and consistency 10 %.
+
         Args:
-            expected_return: Annual expected return
-            risk: Annual volatility
             risk_profile: User's risk profile
             diversification_score: Pre-calculated diversification score (0-100)
-            returns: Optional time series of returns
-            
-        Returns:
-            Dict with overall score and factor breakdown
+            returns: Monthly returns of the portfolio
+        Raises:
+            ValueError: fewer than twelve months of returns.
         """
-        try:
-            # Calculate individual factors
-            sortino = self.calculate_sortino_ratio(returns, expected_return, risk)
-            consistency = self.calculate_consistency_score(returns, expected_return, risk)
-            risk_compliance = self.calculate_risk_profile_compliance(risk, risk_profile)
-            
-            # Normalize Sortino to 0-100 scale
-            # Sortino of 0 = 0, Sortino of 2+ = 100
-            sortino_normalized = min(100, max(0, sortino * 50))
-            
-            # Calculate weighted composite score
-            weights = {
-                'risk_profile_compliance': 0.40,
-                'sortino_ratio': 0.30,
-                'diversification': 0.20,
-                'consistency': 0.10
+        if returns is None:
+            raise ValueError("The quality score needs monthly returns")
+        risk = summarize_returns(returns)['risk']
+        sortino = self.calculate_sortino_ratio(returns)
+        consistency = self.calculate_consistency_score(returns)
+        risk_compliance = self.calculate_risk_profile_compliance(risk, risk_profile)
+        
+        # Normalize Sortino to 0-100 scale
+        # Sortino of 0 = 0, Sortino of 2+ = 100
+        sortino_normalized = 100 if sortino is None else min(100, max(0, sortino * 50))
+        
+        # Calculate weighted composite score
+        weights = {
+            'risk_profile_compliance': 0.40,
+            'sortino_ratio': 0.30,
+            'diversification': 0.20,
+            'consistency': 0.10
+        }
+        
+        composite_score = (
+            risk_compliance * weights['risk_profile_compliance'] +
+            sortino_normalized * weights['sortino_ratio'] +
+            diversification_score * weights['diversification'] +
+            consistency * weights['consistency']
+        )
+        
+        # Factor breakdown for UI
+        factor_breakdown = {
+            'risk_profile_compliance': {
+                'score': risk_compliance,
+                'weight': weights['risk_profile_compliance'] * 100,
+                'label': 'Risk Profile Match',
+                'description': 'How well risk matches your profile'
+            },
+            'sortino_ratio': {
+                'score': sortino_normalized,
+                'raw_value': sortino,
+                'weight': weights['sortino_ratio'] * 100,
+                'label': 'Downside Protection',
+                'description': 'Risk-adjusted return focusing on losses'
+            },
+            'diversification': {
+                'score': diversification_score,
+                'weight': weights['diversification'] * 100,
+                'label': 'Diversification',
+                'description': 'Spread across sectors and correlations'
+            },
+            'consistency': {
+                'score': consistency,
+                'weight': weights['consistency'] * 100,
+                'label': 'Return Consistency',
+                'description': 'Stability of returns over time'
             }
-            
-            composite_score = (
-                risk_compliance * weights['risk_profile_compliance'] +
-                sortino_normalized * weights['sortino_ratio'] +
-                diversification_score * weights['diversification'] +
-                consistency * weights['consistency']
-            )
-            
-            # Factor breakdown for UI
-            factor_breakdown = {
-                'risk_profile_compliance': {
-                    'score': risk_compliance,
-                    'weight': weights['risk_profile_compliance'] * 100,
-                    'label': 'Risk Profile Match',
-                    'description': 'How well risk matches your profile'
-                },
-                'sortino_ratio': {
-                    'score': sortino_normalized,
-                    'raw_value': sortino,
-                    'weight': weights['sortino_ratio'] * 100,
-                    'label': 'Downside Protection',
-                    'description': 'Risk-adjusted return focusing on losses'
-                },
-                'diversification': {
-                    'score': diversification_score,
-                    'weight': weights['diversification'] * 100,
-                    'label': 'Diversification',
-                    'description': 'Spread across sectors and correlations'
-                },
-                'consistency': {
-                    'score': consistency,
-                    'weight': weights['consistency'] * 100,
-                    'label': 'Return Consistency',
-                    'description': 'Stability of returns over time'
-                }
-            }
-            
-            # Generate quality rating
-            if composite_score >= 85:
-                rating = 'Excellent'
-                rating_color = 'green'
-            elif composite_score >= 70:
-                rating = 'Good'
-                rating_color = 'blue'
-            elif composite_score >= 55:
-                rating = 'Fair'
-                rating_color = 'yellow'
-            else:
-                rating = 'Needs Improvement'
-                rating_color = 'red'
-            
-            return {
-                'composite_score': round(composite_score, 1),
-                'rating': rating,
-                'rating_color': rating_color,
-                'factor_breakdown': factor_breakdown,
-                'weights_used': weights
-            }
-            
-        except Exception as e:
-            logger.error(f"Error calculating quality score: {e}")
-            return {
-                'composite_score': 50.0,
-                'rating': 'Unknown',
-                'rating_color': 'gray',
-                'factor_breakdown': {},
-                'weights_used': {}
-            }
+        }
+        
+        # Generate quality rating
+        if composite_score >= 85:
+            rating = 'Excellent'
+            rating_color = 'green'
+        elif composite_score >= 70:
+            rating = 'Good'
+            rating_color = 'blue'
+        elif composite_score >= 55:
+            rating = 'Fair'
+            rating_color = 'yellow'
+        else:
+            rating = 'Needs Improvement'
+            rating_color = 'red'
+        
+        return {
+            'composite_score': round(composite_score, 1),
+            'rating': rating,
+            'rating_color': rating_color,
+            'factor_breakdown': factor_breakdown,
+            'weights_used': weights
+        }

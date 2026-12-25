@@ -11,6 +11,8 @@ import random
 # Add backend to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from utils import portfolio_cache_keys as cache_keys
+
 from utils.redis_first_data_service import redis_first_data_service as _rds
 
 def get_random_portfolio_from_redis(risk_profile: str):
@@ -19,7 +21,7 @@ def get_random_portfolio_from_redis(risk_profile: str):
         print("❌ Redis client not available")
         return None
     
-    bucket_key = f"portfolio_bucket:{risk_profile}"
+    bucket_key = cache_keys.portfolio_bucket(risk_profile)
     available_portfolios = []
     
     # Load all portfolios from Redis

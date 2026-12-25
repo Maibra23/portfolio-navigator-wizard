@@ -48,7 +48,7 @@ def _portfolio(symbol: str, allocation: float, variation_id: int) -> dict:
 
 def _bucket_store(risk_profile: str, portfolios: list) -> dict:
     return {
-        f"portfolio_bucket:{risk_profile}:{i}": json.dumps(p).encode()
+        f"portfolio_bucket:v2:{risk_profile}:{i}": json.dumps(p).encode()
         for i, p in enumerate(portfolios)
     }
 
@@ -90,7 +90,7 @@ class TestGetPortfolioBucket:
 
     def test_undecodable_slot_is_skipped_not_fatal(self):
         store = _bucket_store('moderate', [_portfolio('AAPL', 100.0, 0)])
-        store['portfolio_bucket:moderate:1'] = b'{not valid json'
+        store['portfolio_bucket:v2:moderate:1'] = b'{not valid json'
         manager = RedisPortfolioManager(_FakeRedis(store))
 
         result = manager.get_portfolio_bucket('moderate')

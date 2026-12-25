@@ -14,6 +14,8 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
+from utils import portfolio_cache_keys as cache_keys
+
 from utils.redis_first_data_service import redis_first_data_service
 from utils.port_analytics import PortfolioAnalytics
 from utils.enhanced_portfolio_generator import EnhancedPortfolioGenerator
@@ -50,7 +52,7 @@ def main():
     print("Step 1: Deleting existing portfolios for 'moderate' risk profile")
     print("=" * 80)
     
-    moderate_keys = redis_client.keys('portfolio_bucket:moderate:*')
+    moderate_keys = redis_client.keys(f"{cache_keys.portfolio_bucket('moderate')}:*")
     if moderate_keys:
         print(f"Found {len(moderate_keys)} keys for moderate profile")
         success = portfolio_manager.clear_portfolio_bucket('moderate')
@@ -62,7 +64,7 @@ def main():
         print("ℹ️  No existing portfolios found for 'moderate' profile")
     
     # Also delete top_pick if it exists
-    top_pick_key = 'portfolio:top_pick:moderate'
+    top_pick_key = cache_keys.top_pick('moderate')
     if redis_client.exists(top_pick_key):
         redis_client.delete(top_pick_key)
         print("✅ Deleted moderate top_pick")

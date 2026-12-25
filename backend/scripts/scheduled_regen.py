@@ -15,6 +15,7 @@ from datetime import datetime
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
 from utils.redis_first_data_service import redis_first_data_service
+from utils import portfolio_cache_keys as cache_keys
 from utils.port_analytics import PortfolioAnalytics
 from utils.enhanced_portfolio_generator import EnhancedPortfolioGenerator
 from collections import Counter
@@ -56,7 +57,7 @@ def generate_and_store_stats(profile: str):
         return float(p.get('expectedReturn', 0.0))
     top = max(portfolios, key=score) if portfolios else None
     if top:
-        r.setex(f"portfolio:top_pick:{profile}", ttl, json.dumps(top))
+        r.setex(cache_keys.top_pick(profile), ttl, json.dumps(top))
     return portfolios, stats
 
 def main():

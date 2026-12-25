@@ -100,16 +100,16 @@ def test_enhanced_data_fetcher_uses_compound():
     )
 
 
-def test_port_analytics_uses_compound():
-    """port_analytics.py must use compound annualization."""
-    import inspect
+def test_port_analytics_average_return_formula():
+    """The average yearly return of one asset is (1 + average month) ** 12 - 1."""
     cls = _try_import("utils.port_analytics", "PortfolioAnalytics")
     if cls is None:
         pytest.skip("Cannot import PortfolioAnalytics (Redis unavailable)")
-    src = inspect.getsource(cls.calculate_asset_metrics)
-    assert "(1 + monthly_return) ** 12 - 1" in src, (
-        "port_analytics.calculate_asset_metrics must use compound annualization"
-    )
+    prices = [100.0]
+    for month in [0.03, -0.01] * 12:
+        prices.append(prices[-1] * (1 + month))
+    answer = cls().calculate_asset_metrics(prices)
+    assert answer["annualized_return"] == pytest.approx(1.01 ** 12 - 1)
 
 
 def test_portfolio_stock_selector_uses_compound():

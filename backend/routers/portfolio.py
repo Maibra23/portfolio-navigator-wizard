@@ -15,6 +15,8 @@ import redis
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
 from utils.redis_first_data_service import redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
+from utils import portfolio_cache_keys as cache_keys
+from utils.return_metrics import aligned_monthly_returns, cached_average_return, sharpe_ratio, summarize_returns
 from utils.redis_portfolio_manager import RedisPortfolioManager
 from utils.portfolio_bucket_policy import RECOMMENDATIONS_COUNT, should_regenerate_bucket
 from utils.portfolio_stock_selector import PortfolioStockSelector
@@ -91,18 +93,45 @@ def _sanitize_number(value: Any, default: Optional[float] = None) -> Optional[fl
     except Exception:
         return default
 
+def _real_metrics_or_error(allocations: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Real portfolio figures, or HTTP 422 with a message that names what is missing."""
+    try:
+        return portfolio_analytics.calculate_real_portfolio_metrics({'allocations': allocations})
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+def _portfolio_response(allocations: List[Dict[str, Any]], name: str, description: str,
+                        metrics: Dict[str, Any], is_top_pick: bool = False) -> PortfolioResponse:
+    """Build the answer for one portfolio. Raises ValueError when a figure is missing."""
+    figures = {}
+    for field in ('expected_return', 'compound_return', 'risk', 'diversification_score'):
+        figures[field] = _sanitize_number(metrics.get(field))
+        if figures[field] is None:
+            raise ValueError(f"{name} has no value for {field}")
+    return PortfolioResponse(
+        portfolio=[PortfolioAllocation(**a) for a in allocations],
+        name=name,
+        description=description,
+        expectedReturn=figures['expected_return'],
+        compoundReturn=figures['compound_return'],
+        risk=figures['risk'],
+        diversificationScore=figures['diversification_score'],
+        isTopPick=is_top_pick,
+    )
+
 @portfolios_router.get("/top-pick/{risk_profile}")
 def get_top_pick(risk_profile: str):
     """Return the precomputed Top Pick for a given risk profile or compute if missing."""
     try:
         r = _rds.redis_client
-        key = f"portfolio:top_pick:{risk_profile}"
+        key = cache_keys.top_pick(risk_profile)
         raw = r.get(key)
         if raw:
             return JSONResponse({"status": "ok", "risk_profile": risk_profile, "top_pick": json.loads(raw)})
         # Compute now from a fresh generation
         pa = PortfolioAnalytics()
         # Use conservative approach + Strategy 5 for aggressive profiles
+        from utils.enhanced_portfolio_generator import EnhancedPortfolioGenerator
         eg = EnhancedPortfolioGenerator(_rds, pa, use_conservative_approach=True)
         portfolios = eg.generate_portfolio_bucket(risk_profile, use_parallel=True)
         # Score by expectedReturn (fallback to risk-adjusted if needed)
@@ -122,10 +151,11 @@ class PortfolioMetricsRequest(BaseModel):
 
 # New model for portfolio metrics response
 class PortfolioMetricsResponse(BaseModel):
-    expectedReturn: float
+    expectedReturn: float  # average yearly return, for optimization and simulation
+    compoundReturn: float  # what the money really did per year, the main figure shown
     risk: float
     diversificationScore: float
-    sharpeRatio: float
+    sharpeRatio: Optional[float] = None  # missing when the risk is zero
     totalAllocation: float
     stockCount: int
     validation: Dict
@@ -151,131 +181,55 @@ class PortfolioOptimizationResponse(BaseModel):
 @limiter.limit(RateLimits.CALCULATE)
 async def calculate_portfolio_metrics(request: Request, body: PortfolioMetricsRequest):
     """
-    Calculate real-time portfolio metrics based on current allocations
+    Portfolio figures for the current allocations, from real prices.
+
+    Answers 422 and names the holdings when prices are missing.
     """
+    allocations = body.allocations
+    if not allocations:
+        raise HTTPException(status_code=400, detail="Portfolio allocations required")
+
+    symbols = list({a.symbol for a in allocations if a.symbol})
     try:
-        allocations = body.allocations
-        risk_profile = body.riskProfile
-        
-        if not allocations:
-            raise HTTPException(status_code=400, detail="Portfolio allocations required")
-        
-        # Try to return metrics identical to precomputed ones by using the same cache key as generator
-        cached_metrics = None
-        try:
-            # Build cache key: risk_profile|SYMBOL:ALLOCATION(1-decimal)|... -> md5
-            rounded_parts = []
-            for a in sorted(({ 'symbol': a.symbol, 'allocation': a.allocation } for a in allocations), key=lambda x: x['symbol']):
-                try:
-                    rounded_alloc = float(f"{float(a['allocation']):.1f}")
-                except Exception:
-                    rounded_alloc = 0.0
-                rounded_parts.append(f"{a['symbol']}:{rounded_alloc:.1f}")
-            key_raw = f"{risk_profile}|" + "|".join(rounded_parts)
-            cache_key = f"portfolio:metrics:{hashlib.md5(key_raw.encode()).hexdigest()}"
-            # Read from Redis
-            r = _rds.redis_client
-            if r is not None:
-                raw = r.get(cache_key)
-                if raw:
-                    cached_metrics = json.loads(raw)
-        except Exception:
-            cached_metrics = None
-
-        if cached_metrics is not None:
-            # Use cached metrics (already in analytics format: expected_return, risk, diversification_score)
-            metrics = cached_metrics
-        else:
-            # Warm cache for all symbols in allocations to ensure consistent metrics
-            try:
-                symbols = list({a.symbol for a in allocations if getattr(a, 'symbol', None)})
-                if symbols:
-                    try:
-                        # Only trigger smart refresh when at least one symbol is missing or stale (avoids "Smart refresh triggered" when all in Redis)
-                        need_refresh = _rds.tickers_needing_refresh(symbols)
-                        if need_refresh:
-                            _ = _rds.smart_refresh_tickers(symbols)
-                    except Exception:
-                        pass
-                    # Force-load into Redis cache via Redis-first getters
-                    for s in symbols:
-                        try:
-                            _ = _rds.get_monthly_data(s)
-                            _ = _rds.get_ticker_info(s)
-                        except Exception:
-                            continue
-            except Exception:
-                pass
-
-            # Calculate metrics using cached data (after warm)
-        portfolio_data = {
-            'allocations': [{'symbol': a.symbol, 'allocation': a.allocation} for a in allocations]
-        }
-        
-        # Calculate portfolio metrics
-        metrics = portfolio_analytics.calculate_real_portfolio_metrics(portfolio_data)
-
-        # Store computed metrics under the same cache key for future alignment
-        try:
-            if 'cache_key' not in locals():
-                # Ensure cache_key exists (recompute if needed)
-                rounded_parts = []
-                for a in sorted(({ 'symbol': a.symbol, 'allocation': a.allocation } for a in allocations), key=lambda x: x['symbol']):
-                    try:
-                        rounded_alloc = float(f"{float(a['allocation']):.1f}")
-                    except Exception:
-                        rounded_alloc = 0.0
-                    rounded_parts.append(f"{a['symbol']}:{rounded_alloc:.1f}")
-                key_raw = f"{risk_profile}|" + "|".join(rounded_parts)
-                cache_key = f"portfolio:metrics:{hashlib.md5(key_raw.encode()).hexdigest()}"
-            ttl_days = getattr(redis_manager, 'PORTFOLIO_TTL_DAYS', 28) if redis_manager else 28
-            _rds.redis_client.setex(cache_key, ttl_days * 24 * 3600, json.dumps(metrics))
-        except Exception:
-            pass
-
-        # Use analytics result as-is to match recommendation pipeline
-        
-        # Calculate validation data
-        total_allocation = sum(a.allocation for a in allocations)
-        stock_count = len(allocations)
-        
-        # Generate validation warnings (allow rounding e.g. 99.5-100.5)
-        warnings = []
-        if abs(total_allocation - 100) > 0.5:
-            warnings.append(f"Total allocation is {total_allocation:.1f}%. Must equal 100%.")
-        
-        if stock_count < 3:
-            warnings.append(f"Portfolio must have at least 3 stocks. Currently: {stock_count}")
-        
-        for allocation in allocations:
-            if allocation.allocation < 5:
-                warnings.append(f"{allocation.symbol} allocation ({allocation.allocation:.1f}%) is very low")
-            if allocation.allocation > 50:
-                warnings.append(f"{allocation.symbol} allocation ({allocation.allocation:.1f}%) is very high")
-        
-        is_valid = total_allocation == 100 and stock_count >= 3 and len(warnings) == 0
-        can_proceed = stock_count >= 3
-        
-        return PortfolioMetricsResponse(
-            expectedReturn=float(metrics.get('expected_return', 0.0)),
-            risk=float(metrics.get('risk', 0.0)),
-            diversificationScore=float(metrics.get('diversification_score', 0.0)),
-            sharpeRatio=0.0,  # Always 0 as requested
-            totalAllocation=total_allocation,
-            stockCount=stock_count,
-            validation={
-                "isValid": is_valid,
-                "canProceed": can_proceed,
-                "warnings": warnings
-            }
-        )
-        
+        if _rds.tickers_needing_refresh(symbols):
+            _rds.smart_refresh_tickers(symbols)
     except Exception as e:
-        logger.error(f"Error calculating portfolio metrics: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=safe_error_message(e, "Failed to calculate portfolio metrics")
-        )
+        # Older prices are still real prices. Missing prices are reported below.
+        logger.warning(f"Could not refresh prices before calculating: {e}")
+
+    metrics = _real_metrics_or_error([{'symbol': a.symbol, 'allocation': a.allocation} for a in allocations])
+
+    total_allocation = sum(a.allocation for a in allocations)
+    stock_count = len(allocations)
+
+    # Generate validation warnings (allow rounding e.g. 99.5-100.5)
+    warnings = []
+    if abs(total_allocation - 100) > 0.5:
+        warnings.append(f"Total allocation is {total_allocation:.1f}%. Must equal 100%.")
+
+    if stock_count < 3:
+        warnings.append(f"Portfolio must have at least 3 stocks. Currently: {stock_count}")
+
+    for allocation in allocations:
+        if allocation.allocation < 5:
+            warnings.append(f"{allocation.symbol} allocation ({allocation.allocation:.1f}%) is very low")
+        if allocation.allocation > 50:
+            warnings.append(f"{allocation.symbol} allocation ({allocation.allocation:.1f}%) is very high")
+
+    return PortfolioMetricsResponse(
+        expectedReturn=metrics['expected_return'],
+        compoundReturn=metrics['compound_return'],
+        risk=metrics['risk'],
+        diversificationScore=metrics['diversification_score'],
+        sharpeRatio=metrics['sharpe_ratio'],
+        totalAllocation=total_allocation,
+        stockCount=stock_count,
+        validation={
+            "isValid": total_allocation == 100 and stock_count >= 3 and len(warnings) == 0,
+            "canProceed": stock_count >= 3,
+            "warnings": warnings
+        }
+    )
 
 @portfolios_router.post("/optimize", response_model=PortfolioOptimizationResponse)
 @limiter.limit(RateLimits.OPTIMIZE_SINGLE)
@@ -295,31 +249,15 @@ async def optimize_portfolio(request: Request, body: PortfolioOptimizationReques
             raise HTTPException(status_code=400, detail="Portfolio must have at least 3 stocks")
         
         # Calculate original portfolio metrics
-        original_metrics = portfolio_analytics.calculate_real_portfolio_metrics({
-            'allocations': [{'symbol': a.symbol, 'allocation': a.allocation} for a in allocations]
-        })
+        original_metrics = _real_metrics_or_error(
+            [{'symbol': a.symbol, 'allocation': a.allocation} for a in allocations]
+        )
         
         # Get ticker symbols for optimization
         tickers = [a.symbol for a in allocations]
         
-        # Get historical data from Redis cache
-        try:
-            price_data = get_price_data_from_redis(tickers)
-            if not price_data or len(price_data) < 3:
-                raise HTTPException(status_code=400, detail="Insufficient historical data for optimization")
-        except Exception as e:
-            logger.error(f"Error getting price data: {e}")
-            raise HTTPException(status_code=400, detail="Unable to retrieve historical data for optimization")
-        
-        # Calculate returns for optimization
-        returns_data = {}
-        for ticker, prices in price_data.items():
-            if len(prices) > 1:
-                returns = prices.pct_change(fill_method=None).dropna()
-                returns_data[ticker] = returns
-        
-        if len(returns_data) < 3:
-            raise HTTPException(status_code=400, detail="Insufficient return data for optimization")
+        # Monthly returns for the months all holdings share
+        returns_data = _aligned_returns_or_error(tickers)
         
         # Run optimization based on type
         if optimization_type == "mean-variance":
@@ -341,60 +279,60 @@ async def optimize_portfolio(request: Request, body: PortfolioOptimizationReques
                 ))
         
         # Calculate optimized metrics
-        optimized_metrics = portfolio_analytics.calculate_real_portfolio_metrics({
-            'allocations': [{'symbol': a.symbol, 'allocation': a.allocation} for a in optimized_allocations]
-        })
+        optimized_metrics = _real_metrics_or_error(
+            [{'symbol': a.symbol, 'allocation': a.allocation} for a in optimized_allocations]
+        )
         
         # Generate efficient frontier points
         efficient_frontier = generate_efficient_frontier_points(returns_data, allocations, 20)
         
-        # Calculate improvements
-        return_improvement = ((optimized_metrics.get('expected_return', 0) - original_metrics.get('expected_return', 0)) / 
-                            max(original_metrics.get('expected_return', 0.01), 0.01)) * 100
-        risk_improvement = ((original_metrics.get('risk', 0) - optimized_metrics.get('risk', 0)) / 
-                          max(original_metrics.get('risk', 0.01), 0.01)) * 100
+        # Improvements in percentage points. A share of the original return has no
+        # meaning when that return is zero or negative.
+        return_improvement = (optimized_metrics['expected_return'] - original_metrics['expected_return']) * 100
+        risk_improvement = (original_metrics['risk'] - optimized_metrics['risk']) * 100
+        diversification_improvement = (
+            optimized_metrics['diversification_score'] - original_metrics['diversification_score']
+        )
         
-        # Generate recommendations
         recommendations = []
-        if return_improvement > 5:
-            recommendations.append(f"Expected return improved by {return_improvement:.1f}%")
-        if risk_improvement > 5:
-            recommendations.append(f"Risk reduced by {risk_improvement:.1f}%")
-        if optimized_metrics.get('diversification_score', 0) > original_metrics.get('diversification_score', 0):
+        if return_improvement > 0:
+            recommendations.append(f"Average yearly return is {return_improvement:.1f} percentage points higher")
+        if risk_improvement > 0:
+            recommendations.append(f"Risk is {risk_improvement:.1f} percentage points lower")
+        if diversification_improvement > 0:
             recommendations.append("Diversification improved")
-        
         if not recommendations:
-            recommendations.append("Portfolio is already well-optimized for your risk profile")
+            recommendations.append("The other weights did not improve the portfolio")
+        
+        def metrics_response(metrics, count):
+            return PortfolioMetricsResponse(
+                expectedReturn=metrics['expected_return'],
+                compoundReturn=metrics['compound_return'],
+                risk=metrics['risk'],
+                diversificationScore=metrics['diversification_score'],
+                sharpeRatio=metrics['sharpe_ratio'],
+                totalAllocation=100.0,
+                stockCount=count,
+                validation={"isValid": True, "canProceed": True, "warnings": []}
+            )
         
         return PortfolioOptimizationResponse(
-            originalMetrics=PortfolioMetricsResponse(
-                expectedReturn=original_metrics.get('expected_return', 0.0),
-                risk=original_metrics.get('risk', 0.0),
-                diversificationScore=original_metrics.get('diversification_score', 0.0),
-                sharpeRatio=0.0,
-                totalAllocation=100.0,
-                stockCount=len(allocations),
-                validation={"isValid": True, "canProceed": True, "warnings": []}
-            ),
-            optimizedMetrics=PortfolioMetricsResponse(
-                expectedReturn=optimized_metrics.get('expected_return', 0.0),
-                risk=optimized_metrics.get('risk', 0.0),
-                diversificationScore=optimized_metrics.get('diversification_score', 0.0),
-                sharpeRatio=0.0,
-                totalAllocation=100.0,
-                stockCount=len(optimized_allocations),
-                validation={"isValid": True, "canProceed": True, "warnings": []}
-            ),
+            originalMetrics=metrics_response(original_metrics, len(allocations)),
+            optimizedMetrics=metrics_response(optimized_metrics, len(optimized_allocations)),
             optimizedAllocations=optimized_allocations,
             efficientFrontier=efficient_frontier,
             improvement={
                 "returnImprovement": return_improvement,
                 "riskImprovement": risk_improvement,
-                "diversificationImprovement": optimized_metrics.get('diversification_score', 0) - original_metrics.get('diversification_score', 0)
+                "diversificationImprovement": diversification_improvement
             },
             recommendations=recommendations
         )
         
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         logger.error(f"Error optimizing portfolio: {e}")
         raise HTTPException(
@@ -402,128 +340,84 @@ async def optimize_portfolio(request: Request, body: PortfolioOptimizationReques
             detail=safe_error_message(e, "Failed to optimize portfolio")
         )
 
-def optimize_mean_variance_weights(returns_data: Dict[str, pd.Series], risk_profile: str) -> List[float]:
+def optimize_mean_variance_weights(returns_data: pd.DataFrame, risk_profile: str) -> List[float]:
     """
-    Optimize portfolio weights using mean-variance optimization
-    """
-    try:
-        # Convert returns to DataFrame
-        returns_df = pd.DataFrame(returns_data)
-        returns_df = returns_df.dropna()
-        
-        if len(returns_df) < 30:  # Need sufficient data
-            return [1.0/len(returns_data)] * len(returns_data)
-        
-        # Calculate expected returns and covariance matrix
-        expected_returns = returns_df.mean() * 252  # Annualized
-        cov_matrix = returns_df.cov() * 252  # Annualized
-        
-        # Risk profile constraints - using centralized config
-        from utils.risk_profile_config import get_max_risk_for_profile
-        max_risk = get_max_risk_for_profile(risk_profile)
-        
-        # Simple optimization: minimize variance subject to return constraint
-        n_assets = len(expected_returns)
-        
-        # Use equal weight as starting point
-        weights = np.array([1.0/n_assets] * n_assets)
-        
-        # Simple iterative optimization
-        for _ in range(100):
-            portfolio_return = np.sum(weights * expected_returns)
-            portfolio_risk = np.sqrt(np.dot(weights.T, np.dot(cov_matrix, weights)))
-            
-            if portfolio_risk <= max_risk:
-                break
-            
-            # Reduce weights of highest risk assets
-            risk_contributions = np.dot(cov_matrix, weights)
-            high_risk_indices = np.argsort(risk_contributions)[-3:]  # Top 3 risk contributors
-            weights[high_risk_indices] *= 0.95
-            weights = weights / np.sum(weights)  # Renormalize
-        
-        return weights.tolist()
-        
-    except Exception as e:
-        logger.error(f"Error in mean-variance optimization: {e}")
-        # Return equal weights as fallback
-        return [1.0/len(returns_data)] * len(returns_data)
+    Lower the weight of the riskiest holdings until the profile's risk limit is met.
 
-def optimize_risk_parity_weights(returns_data: Dict[str, pd.Series], risk_profile: str) -> List[float]:
+    Raises ValueError when there is too little shared history. Equal weights are
+    never returned as if they were a result.
     """
-    Optimize portfolio weights using risk parity approach
-    """
-    try:
-        # Convert returns to DataFrame
-        returns_df = pd.DataFrame(returns_data)
-        returns_df = returns_df.dropna()
-        
-        if len(returns_df) < 30:
-            return [1.0/len(returns_data)] * len(returns_data)
-        
-        # Calculate covariance matrix
-        cov_matrix = returns_df.cov() * 252
-        
-        # Risk parity: equal risk contribution from each asset
-        n_assets = len(returns_data)
-        weights = np.array([1.0/n_assets] * n_assets)
-        
-        # Iterative optimization to achieve risk parity
-        for _ in range(50):
-            portfolio_risk = np.sqrt(np.dot(weights.T, np.dot(cov_matrix, weights)))
-            risk_contributions = np.dot(cov_matrix, weights) / portfolio_risk
-            
-            # Adjust weights to equalize risk contributions
-            target_risk_contribution = portfolio_risk / n_assets
-            adjustments = (target_risk_contribution - risk_contributions) / risk_contributions
-            adjustments = np.clip(adjustments, -0.1, 0.1)  # Limit adjustment size
-            
-            weights *= (1 + adjustments)
-            weights = weights / np.sum(weights)  # Renormalize
-        
-        return weights.tolist()
-        
-    except Exception as e:
-        logger.error(f"Error in risk parity optimization: {e}")
-        return [1.0/len(returns_data)] * len(returns_data)
+    returns_df = returns_data.dropna()
+    if len(returns_df) < 30:
+        raise ValueError("The holdings share fewer than 30 months of prices, so they can not be optimized")
 
-def optimize_custom_weights(returns_data: Dict[str, pd.Series], risk_profile: str, 
+    cov_matrix = returns_df.cov() * 12  # monthly to yearly
+
+    # Risk profile constraints - using centralized config
+    from utils.risk_profile_config import get_max_risk_for_profile
+    max_risk = get_max_risk_for_profile(risk_profile)
+
+    n_assets = len(returns_df.columns)
+    weights = np.array([1.0/n_assets] * n_assets)
+
+    for _ in range(100):
+        portfolio_risk = np.sqrt(np.dot(weights.T, np.dot(cov_matrix, weights)))
+        if portfolio_risk <= max_risk:
+            break
+
+        # Reduce weights of highest risk assets
+        risk_contributions = np.dot(cov_matrix, weights)
+        high_risk_indices = np.argsort(risk_contributions)[-3:]  # Top 3 risk contributors
+        weights[high_risk_indices] *= 0.95
+        weights = weights / np.sum(weights)  # Renormalize
+
+    return weights.tolist()
+
+def optimize_risk_parity_weights(returns_data: pd.DataFrame, risk_profile: str) -> List[float]:
+    """
+    Weights where every holding contributes equally to the risk.
+
+    Raises ValueError when there is too little shared history.
+    """
+    returns_df = returns_data.dropna()
+    if len(returns_df) < 30:
+        raise ValueError("The holdings share fewer than 30 months of prices, so they can not be optimized")
+
+    cov_matrix = (returns_df.cov() * 12).values  # monthly to yearly
+    n_assets = len(returns_df.columns)
+    weights = np.array([1.0/n_assets] * n_assets)
+
+    for _ in range(50):
+        portfolio_risk = np.sqrt(weights @ cov_matrix @ weights)
+        contributions = weights * (cov_matrix @ weights) / portfolio_risk
+        target = portfolio_risk / n_assets
+        adjustments = np.clip((target - contributions) / contributions, -0.1, 0.1)
+        weights = weights * (1 + adjustments)
+        weights = weights / np.sum(weights)  # Renormalize
+
+    return weights.tolist()
+
+def optimize_custom_weights(returns_data: pd.DataFrame, risk_profile: str, 
                            target_return: Optional[float] = None, max_risk: Optional[float] = None) -> List[float]:
     """
-    Custom optimization with specific return/risk targets
+    Move the weights one step towards a wanted return or risk.
+
+    Raises ValueError when there is too little shared history.
     """
-    try:
-        # Use mean-variance as base, then apply custom constraints
-        weights = optimize_mean_variance_weights(returns_data, risk_profile)
-        
-        if target_return is not None or max_risk is not None:
-            # Apply additional constraints
-            returns_df = pd.DataFrame(returns_data)
-            returns_df = returns_df.dropna()
-            expected_returns = returns_df.mean() * 252
-            cov_matrix = returns_df.cov() * 252
-            
-            # Adjust weights to meet constraints
-            current_return = np.sum(weights * expected_returns)
-            current_risk = np.sqrt(np.dot(weights.T, np.dot(cov_matrix, weights)))
-            
-            if target_return is not None and current_return < target_return:
-                # Increase weights of higher return assets
-                high_return_indices = np.argsort(expected_returns)[-3:]
-                weights[high_return_indices] *= 1.1
-                weights = weights / np.sum(weights)
-            
-            if max_risk is not None and current_risk > max_risk:
-                # Reduce weights of higher risk assets
-                high_risk_indices = np.argsort(np.diag(cov_matrix))[-3:]
-                weights[high_risk_indices] *= 0.9
-                weights = weights / np.sum(weights)
-        
-        return weights
-        
-    except Exception as e:
-        logger.error(f"Error in custom optimization: {e}")
-        return [1.0/len(returns_data)] * len(returns_data)
+    weights = np.array(optimize_mean_variance_weights(returns_data, risk_profile))
+    returns_df = returns_data.dropna()
+    expected_returns = ((1 + returns_df.mean()) ** 12 - 1).values
+    cov_matrix = (returns_df.cov() * 12).values
+
+    if target_return is not None and weights @ expected_returns < target_return:
+        weights[np.argsort(expected_returns)[-3:]] *= 1.1
+        weights = weights / np.sum(weights)
+
+    if max_risk is not None and np.sqrt(weights @ cov_matrix @ weights) > max_risk:
+        weights[np.argsort(np.diag(cov_matrix))[-3:]] *= 0.9
+        weights = weights / np.sum(weights)
+
+    return weights.tolist()
 
 _SEARCH_TICKERS_CACHE_TTL = 90  # seconds
 
@@ -1197,7 +1091,7 @@ def _compute_eligible_tickers_internal(
                 volatility = None
                 
                 if metrics and isinstance(metrics, dict):
-                    expected_return = metrics.get('annualized_return')
+                    expected_return = cached_average_return(metrics)
                     volatility = metrics.get('risk')
                 
                 # Validate cached metrics
@@ -1555,37 +1449,10 @@ def _calculate_metrics_safely_optimization(prices: pd.Series, ticker: str, min_p
         # Calculate returns
         returns = prices.pct_change(fill_method=None).dropna()
         
-        if len(returns) < 3:
-            return None
-        
-        # Filter out extreme returns (likely data errors)
-        # Remove returns > 500% or < -90% (likely data errors)
-        returns_clean = returns[(returns > -0.90) & (returns < 5.0)]
-        
-        if len(returns_clean) < 3:
-            # If too many outliers, use original but cap extreme values
-            returns_clean = returns.clip(-0.90, 5.0)
-        
-        # Calculate monthly metrics
-        monthly_return = returns_clean.mean()
-        monthly_vol = returns_clean.std()
-        
-        # Annualize with safeguards
-        # Use compound formula but cap extreme values
-        if monthly_return > 0.5:  # >50% monthly return is suspicious
-            monthly_return = min(monthly_return, 0.5)
-        if monthly_return < -0.5:  # < -50% monthly return is suspicious
-            monthly_return = max(monthly_return, -0.5)
-        
-        # Annualized return: (1 + monthly) ^ 12 - 1
-        # But use simpler formula if compound would be extreme
-        if abs(monthly_return) < 0.1:  # Small returns, compound is fine
-            expected_return = (1 + monthly_return) ** 12 - 1
-        else:  # Large returns, use simple multiplication to avoid extreme values
-            expected_return = monthly_return * 12
-        
-        # Annualized volatility
-        volatility = monthly_vol * np.sqrt(12)
+        # No month is removed or limited. A stock whose prices look damaged is left out
+        # of the list by the two validation functions instead.
+        summary = summarize_returns(returns)
+        expected_return, volatility = summary['expected_return'], summary['risk']
         
         # Validate calculated metrics
         if not _validate_calculated_metrics_optimization(expected_return, volatility, ticker):
@@ -2334,7 +2201,7 @@ def optimize_portfolio_mvo(request: MVOOptimizationRequest):
         if request.current_portfolio:
             try:
                 current_weights = request.current_portfolio.get('weights', {})
-                current_metrics = optimizer.calculate_portfolio_metrics(tickers, current_weights)
+                current_metrics = _portfolio_metrics_for_weights(_scenario_weights(tickers, current_weights))
                 current_portfolio = {
                     "weights": current_weights,
                     "metrics": current_metrics
@@ -2430,11 +2297,7 @@ def optimize_portfolio_mvo(request: MVOOptimizationRequest):
                 "tickers": optimized_result.get('tickers', tickers),
                 "weights": optimized_result.get('weights', {}),
                 "weights_list": optimized_result.get('weights_list', []),
-                "metrics": {
-                    "expected_return": optimized_result.get('expected_return', 0),
-                    "risk": optimized_result.get('risk', 0),
-                    "sharpe_ratio": optimized_result.get('sharpe_ratio', 0)
-                }
+                "metrics": _portfolio_metrics_for_weights(optimized_result['weights'])
             },
             current_portfolio=current_portfolio,
             efficient_frontier=efficient_frontier,
@@ -2520,188 +2383,47 @@ def _postprocess_weights(weights: Dict[str, float], max_assets: int = 10, min_we
     if total <= 0:
         return trimmed
     return {k: v / total for k, v in trimmed.items()}
-def compute_portfolio_metrics_with_weights(tickers: List[str], weights: Dict[str, float],
-                                          optimizer, min_overlap_months: int = 24,
-                                          risk_profile: str = "moderate",
-                                          _recursion_depth: int = 0) -> Dict[str, Any]:
-    """Compute portfolio metrics using actual weights."""
-    # Prevent infinite recursion
-    if _recursion_depth > 0:
-        logger.error(f"❌ Maximum recursion depth reached in compute_portfolio_metrics_with_weights")
-        # Return fallback values instead of recursing
-        return {
-            "expected_return": 0.0,
-            "risk": 0.0,
-            "sharpe_ratio": 0.0
-        }
-    
-    try:
-        # Get ticker metrics
-        mu_dict, sigma_df = optimizer.get_ticker_metrics(
-            tickers=tickers,
-            annualize=True,
-            min_overlap_months=min_overlap_months,
-            strict_overlap=False
-        )
-        
-        # CRITICAL: Ensure tickers match between weights and metrics
-        # get_ticker_metrics may filter out tickers with insufficient data
-        # So we need to align weights with the actual tickers returned
-        available_tickers = list(sigma_df.index) if hasattr(sigma_df, 'index') else list(mu_dict.keys())
-        
-        # Filter to only tickers that exist in both weights and metrics
-        valid_tickers = [t for t in tickers if t in available_tickers and t in weights]
-        
-        if len(valid_tickers) < 2:
-            raise ValueError(f"Insufficient valid tickers: {len(valid_tickers)} (need at least 2)")
-        
-        # Normalize weights for valid tickers only
-        total_weight = sum(weights.get(t, 0.0) for t in valid_tickers)
-        if total_weight <= 0:
-            raise ValueError("Weights sum to zero or negative")
-        
-        # Create aligned arrays - ensure order matches sigma_df
-        w_array = np.array([weights.get(t, 0.0) / total_weight for t in available_tickers])
-        mu_array = np.array([mu_dict.get(t, 0.0) for t in available_tickers])
-        
-        # Ensure sigma_matrix matches the order
-        sigma_matrix = sigma_df.loc[available_tickers, available_tickers].values
-        
-        # Verify dimensions match
-        if len(w_array) != len(mu_array) or len(w_array) != sigma_matrix.shape[0]:
-            raise ValueError(
-                f"Dimension mismatch: w_array={len(w_array)}, mu_array={len(mu_array)}, "
-                f"sigma_matrix={sigma_matrix.shape}"
-            )
-        
-        # Calculate portfolio metrics
-        expected_return = float(w_array @ mu_array)
-        portfolio_variance = float(w_array @ sigma_matrix @ w_array)
-        risk = float(np.sqrt(max(portfolio_variance, 0.0)))
-
-        sharpe_ratio = (expected_return - optimizer.risk_free_rate) / risk if risk > 0 else 0.0
-
-        # Cap extreme returns at the profile's realistic upper bound.
-        # Current-portfolio weights are user-defined (not optimizer output), but
-        # a holding in a stock with an exceptional historical year can still produce
-        # an inflated portfolio return.  We apply the same profile-level cap used
-        # in optimize_weights_only() for a consistent comparison table.
-        from utils.risk_profile_config import get_max_realistic_return_for_profile
-        max_return = get_max_realistic_return_for_profile(risk_profile)
-        if expected_return > max_return:
-            logger.debug(
-                f"Capping current portfolio return {expected_return:.2%} → {max_return:.2%} "
-                f"for profile '{risk_profile}'"
-            )
-            expected_return = max_return
-            sharpe_ratio = (expected_return - optimizer.risk_free_rate) / risk if risk > 0 else 0.0
-
-        return {
-            "expected_return": expected_return,
-            "risk": risk,
-            "sharpe_ratio": sharpe_ratio
-        }
-    except Exception as e:
-        logger.warning(f"⚠️ Error computing portfolio metrics with weights: {e}")
-        # Fallback to equal weights with recursion guard
-        if len(tickers) >= 2:
-            equal_weight = 1.0 / len(tickers)
-            return compute_portfolio_metrics_with_weights(
-                tickers,
-                {t: equal_weight for t in tickers},
-                optimizer,
-                min_overlap_months,
-                risk_profile,
-                _recursion_depth + 1
-            )
-        else:
-            # Can't compute with less than 2 tickers
-            return {
-                "expected_return": 0.0,
-                "risk": 0.0,
-                "sharpe_ratio": 0.0
-            }
-
-def find_matching_portfolio_in_redis(user_tickers: List[str], user_weights: Dict[str, float], 
-                                     risk_profile: str) -> Optional[Dict[str, Any]]:
+def _portfolio_metrics_for_weights(weights: Dict[str, float]) -> Dict[str, Any]:
     """
-    Find a matching portfolio in Redis and return its precomputed metrics.
-    
-    Returns:
-        Dict with precomputed metrics if match found, None otherwise
+    Real figures for exactly the weights shown to the user (0 to 1 per ticker).
+
+    Current, reweighted and market portfolios all use this function, so they can
+    be compared. Raises HTTP 422 and names the holding when prices are missing.
     """
+    metrics = _real_metrics_or_error([{'symbol': t, 'allocation': w * 100} for t, w in weights.items()])
+    return {
+        "expected_return": metrics['expected_return'],
+        "compound_return": metrics['compound_return'],
+        "risk": metrics['risk'],
+        "sharpe_ratio": metrics['sharpe_ratio'],
+        "max_drawdown": metrics['max_drawdown'],
+        "data_points": metrics['data_points'],
+    }
+
+def _simulation_and_quality(weights: Dict[str, float], metrics: Dict[str, Any],
+                            risk_profile: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """One year simulation and quality score for exactly the weights shown to the user."""
+    monte_carlo = portfolio_analytics.run_monte_carlo_simulation(
+        expected_return=metrics['expected_return'],
+        risk=metrics['risk'],
+        num_simulations=10000
+    )
+    held = {t: w for t, w in weights.items() if w > 0}
+    returns = _aligned_returns_or_error(list(held))
+    diversification = portfolio_analytics._calculate_sophisticated_diversification_score(
+        [{'symbol': t, 'allocation': w * 100} for t, w in held.items()], returns
+    )
+    total = sum(held.values())
+    portfolio_returns = sum(returns[t] * (w / total) for t, w in held.items())
+    quality = portfolio_analytics.calculate_quality_score(risk_profile, diversification, portfolio_returns)
+    return monte_carlo, quality
+
+def _aligned_returns_or_error(tickers: List[str]) -> pd.DataFrame:
+    """Monthly returns for the months all tickers share, or HTTP 422 that names what is missing."""
     try:
-        r = _rds.redis_client
-        if not r:
-            return None
-        
-        bucket_key = f"portfolio_bucket:{risk_profile}"
-        
-        # Check up to 60 portfolios (standard bucket size)
-        for i in range(60):
-            portfolio_key = f"{bucket_key}:{i}"
-            portfolio_data = r.get(portfolio_key)
-            
-            if not portfolio_data:
-                continue
-            
-            try:
-                portfolio = json.loads(portfolio_data)
-                allocations = portfolio.get('allocations', [])
-                
-                if not allocations:
-                    continue
-                
-                # Check if tickers match
-                portfolio_tickers = {a.get('symbol', '').upper() for a in allocations}
-                user_tickers_set = {t.upper() for t in user_tickers}
-                
-                if portfolio_tickers != user_tickers_set:
-                    continue
-                
-                # Check if allocations match (within 1% tolerance)
-                portfolio_allocations = {a.get('symbol', '').upper(): a.get('allocation', 0) for a in allocations}
-                matches = True
-                for ticker in user_tickers_set:
-                    user_alloc = user_weights.get(ticker.upper(), 0) * 100  # Convert to percentage
-                    portfolio_alloc = portfolio_allocations.get(ticker.upper(), 0)
-                    if abs(user_alloc - portfolio_alloc) > 1.0:  # 1% tolerance
-                        matches = False
-                        break
-                
-                if matches:
-                    # Found matching portfolio - return precomputed metrics
-                    # Handle both percentage (0-100) and decimal (0-1) formats
-                    expected_return = portfolio.get('expectedReturn', 0)
-                    if expected_return > 1.0:  # If > 1, it's a percentage, convert to decimal
-                        expected_return = expected_return / 100.0
-                    
-                    risk = portfolio.get('risk', 0)
-                    if risk > 1.0:  # If > 1, it's a percentage, convert to decimal
-                        risk = risk / 100.0
-                    
-                    sharpe_ratio = portfolio.get('sharpeRatio', None)
-                    # If sharpeRatio is missing, calculate it
-                    if sharpe_ratio is None or sharpe_ratio == 0:
-                        from utils.portfolio_mvo_optimizer import PortfolioMVOptimizer
-                        optimizer_temp = PortfolioMVOptimizer()
-                        risk_free_rate = optimizer_temp.risk_free_rate
-                        sharpe_ratio = (expected_return - risk_free_rate) / risk if risk > 0 else 0.0
-                    
-                    logger.info(f"✅ Found matching portfolio in Redis for {risk_profile}, using precomputed metrics (Return: {expected_return:.2%}, Risk: {risk:.2%}, Sharpe: {sharpe_ratio:.2f})")
-                    return {
-                        "expected_return": expected_return,
-                        "risk": risk,
-                        "sharpe_ratio": sharpe_ratio
-                    }
-            except Exception as e:
-                logger.debug(f"Error checking portfolio {i}: {e}")
-                continue
-        
-        return None
-    except Exception as e:
-        logger.debug(f"Error searching Redis for matching portfolio: {e}")
-        return None
+        return aligned_monthly_returns({t: _rds.get_monthly_data(t) for t in tickers})
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 def optimize_weights_only(tickers: List[str], risk_profile: str, optimizer, 
                          optimization_type: str = "max_sharpe") -> Dict[str, Any]:
@@ -2710,7 +2432,7 @@ def optimize_weights_only(tickers: List[str], risk_profile: str, optimizer,
     
     D1: Uses the same risk-constrained engine as Market-Opt (optimizer.optimize_portfolio
     with risk_profile) so Weights-Opt and Market-Opt share profile risk enforcement.
-    D2: Profile return cap is applied after optimization (Winsorization-equivalent output cap).
+    The figures are calculated from the final weights, with no upper limit.
     """
     try:
         # D1: Route through risk-constrained optimizer (same as Market-Opt). This enforces
@@ -2734,88 +2456,16 @@ def optimize_weights_only(tickers: List[str], risk_profile: str, optimizer,
         for ticker in tickers:
             if ticker not in optimized_weights:
                 optimized_weights[ticker] = 0.0
-        expected_return = float(result.get("expected_return", 0.0))
-        risk = float(result.get("risk", 0.0))
-        sharpe_ratio = float(result.get("sharpe_ratio", 0.0))
-        # D2: Profile return cap (safety-net output cap)
-        from utils.risk_profile_config import get_max_realistic_return_for_profile
-        max_stock_return = get_max_realistic_return_for_profile(risk_profile)
-        if expected_return > max_stock_return:
-            logger.warning(
-                f"⚠️ Weights-optimised return {expected_return:.2%} still exceeds "
-                f"profile cap {max_stock_return:.2%}; capping."
-            )
-            expected_return = max_stock_return
-            sharpe_ratio = (expected_return - optimizer.risk_free_rate) / risk if risk > 0 else 0.0
         return {
             "tickers": valid_tickers,
             "weights": optimized_weights,
-            "metrics": {
-                "expected_return": expected_return,
-                "risk": risk,
-                "sharpe_ratio": sharpe_ratio
-            }
+            "metrics": _portfolio_metrics_for_weights(optimized_weights)
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"❌ Error in weights-only optimization: {e}")
         raise
-
-def decide_best_portfolio(current: Dict[str, Any], weights_opt: Dict[str, Any], 
-                         market_opt: Optional[Dict[str, Any]], risk_profile: str) -> str:
-    """
-    Decision framework: determine which portfolio to recommend.
-    
-    Updated rule (user intent):
-    - Only recommend MARKET when:
-        Sharpe_market >= Sharpe_weights + 0.10
-        AND Risk_market <= Risk_weights + RISK_BUFFER (profile-specific)
-    - Otherwise fall back to WEIGHTS vs CURRENT comparison.
-    
-    Risk buffers are profile-specific to account for:
-    - Conservative profiles: tighter risk tolerance, small buffer
-    - Aggressive profiles: more risk tolerance, larger buffer
-    """
-    EPS_SHARPE_SMALL = 0.05  # For weights vs current
-    MARKET_SHARPE_MARGIN = 0.10
-    
-    # Profile-specific risk buffer: allows market portfolio to have slightly higher risk
-    # This improves acceptance rate while maintaining risk-appropriate recommendations
-    # Optimized based on comprehensive testing across all portfolios
-    RISK_BUFFER_BY_PROFILE = {
-        'very-conservative': 0.02,  # +2% buffer (slightly relaxed for better acceptance)
-        'conservative': 0.03,       # +3% buffer
-        'moderate': 0.03,           # +3% buffer
-        'aggressive': 0.04,         # +4% buffer (more tolerance for higher risk profiles)
-        'very-aggressive': 0.01     # +1% buffer (small buffer, already has good risk profile)
-    }
-    risk_buffer = RISK_BUFFER_BY_PROFILE.get(risk_profile, 0.03)
-    
-    current_sharpe = current.get("sharpe_ratio", 0.0)
-    weights_sharpe = weights_opt.get("metrics", {}).get("sharpe_ratio", 0.0)
-    weights_risk = weights_opt.get("metrics", {}).get("risk", 0.0)
-    current_risk = current.get("risk", 0.0)
-    
-    weights_vs_current = weights_sharpe - current_sharpe
-    weights_risk_change = weights_risk - current_risk
-    
-    # If market optimization was attempted, apply acceptance rule with risk buffer
-    if market_opt:
-        market_sharpe = market_opt.get("metrics", {}).get("sharpe_ratio", 0.0)
-        market_risk = market_opt.get("metrics", {}).get("risk", 0.0)
-        market_vs_weights = market_sharpe - weights_sharpe
-        
-        # Recommend market when:
-        # 1. Sharpe is at least 0.10 better than weights
-        # 2. Risk is not worse than weights + profile-specific buffer
-        if (market_vs_weights >= MARKET_SHARPE_MARGIN) and (market_risk <= weights_risk + risk_buffer):
-            return "market"
-    
-    # Is weights better than current?
-    if weights_vs_current >= EPS_SHARPE_SMALL and weights_risk_change <= 0.0:
-        return "weights"
-    
-    # Current is best
-    return "current"
 
 def decide_best_portfolio_v2(current: Dict[str, Any], weights_opt: Dict[str, Any], 
                              market_opt: Optional[Dict[str, Any]], risk_profile: str) -> str:
@@ -2987,63 +2637,13 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
         
         optimizer = get_mvo_optimizer()
         
-        # Step 1: Calculate current portfolio metrics (user's tickers with equal weights for comparison)
-        logger.info(f"🔧 Step 1: Calculating current portfolio metrics from {len(user_tickers)} tickers...")
-        current_weights = {}
-        if user_tickers:
-            # Equal weights for current portfolio (or could use provided weights if available)
-            equal_weight = 1.0 / len(user_tickers)
-            current_weights = {ticker: equal_weight for ticker in user_tickers}
-        
-        # Calculate current portfolio metrics
-        current_data_quality_warnings = []
-        try:
-            current_mvo_result = optimizer.optimize_portfolio(
-            tickers=user_tickers,
-            optimization_type=request.optimization_type,
-            risk_profile=request.risk_profile,
-                min_overlap_months=24,
-                strict_overlap=False
-            )
-            current_expected_return = current_mvo_result.get('expected_return', 0)
-            current_risk = current_mvo_result.get('risk', 0)
-            current_sharpe = current_mvo_result.get('sharpe_ratio', 0)
-            
-            # Validate metrics for data quality issues
-            # Flag unrealistic returns (>50% annual is suspicious for most portfolios)
-            if current_expected_return > 0.50:
-                current_data_quality_warnings.append(
-                    f"Current portfolio shows {current_expected_return*100:.1f}% expected return, which may indicate limited historical data or data quality issues"
-                )
-                logger.warning(f"⚠️ Suspiciously high return for current portfolio: {current_expected_return*100:.1f}%")
-            
-            # Flag unrealistic risk (>60% annual volatility is very high)
-            if current_risk > 0.60:
-                current_data_quality_warnings.append(
-                    f"Current portfolio shows {current_risk*100:.1f}% volatility, which is extremely high"
-                )
-            
-            # Flag unrealistic Sharpe ratio (>3.0 is very rare, >5.0 is almost certainly data error)
-            if current_sharpe > 3.0:
-                current_data_quality_warnings.append(
-                    f"Current portfolio Sharpe ratio of {current_sharpe:.2f} is unusually high and may indicate data quality issues"
-                )
-                logger.warning(f"⚠️ Suspiciously high Sharpe ratio for current portfolio: {current_sharpe:.2f}")
-            
-            current_metrics = {
-                "expected_return": current_expected_return,
-                "risk": current_risk,
-                "sharpe_ratio": current_sharpe,
-                "data_quality_warnings": current_data_quality_warnings
-            }
-        except Exception as e:
-            logger.warning(f"⚠️ Could not calculate current portfolio metrics: {e}, using fallback")
-            current_metrics = {
-                "expected_return": 0.10,
-                "risk": 0.20,
-                "sharpe_ratio": 0.50,
-                "data_quality_warnings": ["Could not calculate metrics from historical data - using fallback values"]
-            }
+        # Step 1: the current portfolio with the user's weights, or equal weights when none are given
+        given = {t.upper().strip(): w for t, w in (request.current_portfolio_weights or {}).items()}
+        current_weights = (
+            _scenario_weights(user_tickers, given) if given
+            else {ticker: 1.0 / len(user_tickers) for ticker in user_tickers}
+        )
+        current_metrics = _portfolio_metrics_for_weights(current_weights)
         
         # Step 2: Get eligible tickers for risk profile
         logger.info(f"🔧 Step 2: Getting eligible tickers for {request.risk_profile} risk profile...")
@@ -3475,11 +3075,7 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
                     "tickers": final_tickers,
                     "weights": optimized_weights,
                     "weights_list": optimized_result.get('weights_list', []),
-                    "metrics": {
-                        "expected_return": optimized_result.get('expected_return', 0),
-                        "risk": optimized_result.get('risk', 0),
-                        "sharpe_ratio": optimized_result.get('sharpe_ratio', 0)
-                    }
+                    "metrics": _portfolio_metrics_for_weights(optimized_weights)
                 },
                 current_portfolio={
                     "tickers": user_tickers,
@@ -3556,48 +3152,11 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
         
         # ==================== NEW: Add Monte Carlo and Quality Score ====================
         try:
-            from utils.port_analytics import PortfolioAnalytics
-            analytics = PortfolioAnalytics()
-            
-            # Get diversification scores
-            # For current portfolio, estimate diversification
-            current_diversification = 50.0  # Default
-            if current_weights:
-                allocations = [{'symbol': t, 'allocation': w * 100, 'sector': 'Unknown'} for t, w in current_weights.items()]
-                current_diversification = analytics._calculate_sophisticated_diversification_score(allocations)
-            
-            # For optimized portfolio
-            optimized_diversification = 50.0
-            if optimized_weights:
-                allocations = [{'symbol': t, 'allocation': w * 100, 'sector': 'Unknown'} for t, w in optimized_weights.items()]
-                optimized_diversification = analytics._calculate_sophisticated_diversification_score(allocations)
-            
-            # Monte Carlo simulations
-            current_monte_carlo = analytics.run_monte_carlo_simulation(
-                expected_return=current_return,
-                risk=current_risk,
-                num_simulations=10000
+            current_monte_carlo, current_quality = _simulation_and_quality(
+                current_weights, current_metrics, request.risk_profile
             )
-            
-            optimized_monte_carlo = analytics.run_monte_carlo_simulation(
-                expected_return=optimized_return,
-                risk=optimized_risk,
-                num_simulations=10000
-            )
-            
-            # Quality scores
-            current_quality = analytics.calculate_quality_score(
-                expected_return=current_return,
-                risk=current_risk,
-                risk_profile=request.risk_profile,
-                diversification_score=current_diversification
-            )
-            
-            optimized_quality = analytics.calculate_quality_score(
-                expected_return=optimized_return,
-                risk=optimized_risk,
-                risk_profile=request.risk_profile,
-                diversification_score=optimized_diversification
+            optimized_monte_carlo, optimized_quality = _simulation_and_quality(
+                optimized_weights, optimized_metrics, request.risk_profile
             )
             
             # Add to comparison
@@ -3665,27 +3224,8 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
         
         optimizer = get_mvo_optimizer()
         
-        # Step 1: Calculate current portfolio metrics using ACTUAL weights
-        # First, try to find matching portfolio in Redis with precomputed metrics
-        logger.info(f"🔧 Step 1: Checking Redis for precomputed metrics for current portfolio...")
-        current_metrics = find_matching_portfolio_in_redis(
-            user_tickers=user_tickers,
-            user_weights=request.user_weights,
-            risk_profile=request.risk_profile
-        )
-        
-        if current_metrics is None:
-            # No match found in Redis - calculate metrics from live data
-            logger.info(f"🔧 Step 1: No matching portfolio in Redis, calculating metrics with actual weights from {len(user_tickers)} tickers...")
-            current_metrics = compute_portfolio_metrics_with_weights(
-                tickers=user_tickers,
-                weights=request.user_weights,
-                optimizer=optimizer,
-                min_overlap_months=24,
-                risk_profile=request.risk_profile
-            )
-        else:
-            logger.info(f"✅ Step 1: Using precomputed metrics from Redis (Return: {current_metrics['expected_return']:.2%}, Risk: {current_metrics['risk']:.2%}, Sharpe: {current_metrics['sharpe_ratio']:.2f})")
+        # Step 1: the current portfolio with the user's own weights
+        current_metrics = _portfolio_metrics_for_weights(_scenario_weights(user_tickers, request.user_weights))
         
         current_portfolio_data = {
             "tickers": user_tickers,
@@ -4011,11 +3551,7 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                                 "tickers": final_tickers,
                                 "weights": optimized_weights,
                                 "weights_list": list(optimized_weights.values()),
-                                "metrics": {
-                                    "expected_return": optimized_result.get('expected_return', 0),
-                                    "risk": optimized_result.get('risk', 0),
-                                    "sharpe_ratio": optimized_result.get('sharpe_ratio', 0)
-                                }
+                                "metrics": _portfolio_metrics_for_weights(optimized_weights)
                             },
                             current_portfolio=current_portfolio_data,
                             efficient_frontier=efficient_frontier,
@@ -4053,9 +3589,6 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
         
         # ==================== NEW: Add Monte Carlo and Quality Score for all portfolios ====================
         try:
-            from utils.port_analytics import PortfolioAnalytics
-            analytics = PortfolioAnalytics()
-            
             # Helper for safe weight extraction
             def get_weights_safe(response_obj):
                 if not response_obj or not response_obj.optimized_portfolio:
@@ -4081,71 +3614,18 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                     return metrics.dict()
                 return metrics if isinstance(metrics, dict) else {}
 
-            # Get diversification scores for all portfolios
-            current_diversification = 50.0
-            if request.user_weights:
-                allocations = [{'symbol': t, 'allocation': w * 100, 'sector': 'Unknown'} for t, w in request.user_weights.items()]
-                current_diversification = analytics._calculate_sophisticated_diversification_score(allocations)
-            
-            weights_diversification = 50.0
-            w_weights = get_weights_safe(weights_optimized_response)
-            if w_weights:
-                allocations = [{'symbol': t, 'allocation': w * 100, 'sector': 'Unknown'} for t, w in w_weights.items()]
-                weights_diversification = analytics._calculate_sophisticated_diversification_score(allocations)
-            
-            market_diversification = 50.0
-            m_weights = get_weights_safe(market_optimized_response)
-            if m_weights:
-                allocations = [{'symbol': t, 'allocation': w * 100, 'sector': 'Unknown'} for t, w in m_weights.items()]
-                market_diversification = analytics._calculate_sophisticated_diversification_score(allocations)
-            
-            # Monte Carlo simulations for all portfolios
-            current_monte_carlo = analytics.run_monte_carlo_simulation(
-                expected_return=current_metrics.get('expected_return', 0),
-                risk=current_metrics.get('risk', 0),
-                num_simulations=10000
+            current_monte_carlo, current_quality = _simulation_and_quality(
+                _scenario_weights(user_tickers, request.user_weights), current_metrics, request.risk_profile
             )
-            
-            # Use safe metric extraction for weights
-            w_metrics = get_metrics_safe(weights_optimized_response)
-            weights_monte_carlo = analytics.run_monte_carlo_simulation(
-                expected_return=w_metrics.get('expected_return', 0),
-                risk=w_metrics.get('risk', 0),
-                num_simulations=10000
+            weights_monte_carlo, weights_quality = _simulation_and_quality(
+                get_weights_safe(weights_optimized_response), get_metrics_safe(weights_optimized_response),
+                request.risk_profile
             )
-            
-            market_monte_carlo = None
+            market_monte_carlo = market_quality = None
             if market_optimized_response:
-                m_metrics = get_metrics_safe(market_optimized_response)
-                market_monte_carlo = analytics.run_monte_carlo_simulation(
-                    expected_return=m_metrics.get('expected_return', 0),
-                    risk=m_metrics.get('risk', 0),
-                    num_simulations=10000
-                )
-            
-            # Quality scores for all portfolios
-            current_quality = analytics.calculate_quality_score(
-                expected_return=current_metrics.get('expected_return', 0),
-                risk=current_metrics.get('risk', 0),
-                risk_profile=request.risk_profile,
-                diversification_score=current_diversification
-            )
-            
-            weights_quality = analytics.calculate_quality_score(
-                expected_return=w_metrics.get('expected_return', 0),
-                risk=w_metrics.get('risk', 0),
-                risk_profile=request.risk_profile,
-                diversification_score=weights_diversification
-            )
-            
-            market_quality = None
-            if market_optimized_response:
-                m_metrics = get_metrics_safe(market_optimized_response)
-                market_quality = analytics.calculate_quality_score(
-                    expected_return=m_metrics.get('expected_return', 0),
-                    risk=m_metrics.get('risk', 0),
-                    risk_profile=request.risk_profile,
-                    diversification_score=market_diversification
+                market_monte_carlo, market_quality = _simulation_and_quality(
+                    get_weights_safe(market_optimized_response), get_metrics_safe(market_optimized_response),
+                    request.risk_profile
                 )
             
             # Add to comparison - structure matches what frontend expects
@@ -4296,132 +3776,46 @@ def run_stress_test(request: Request, body: StressTestRequest):
 def run_what_if_scenario(request: Request, body: WhatIfScenarioRequest):
     """
     Run What-If scenario simulation. If scenario_type is set, runs hypothetical scenario instead.
-    Request body validated via WhatIfScenarioRequest.
+
+    The starting point is the portfolio's own return and risk from real prices.
+    Answers 422 and names the holdings when prices are missing.
     """
     import time
     start_time = time.time()
     
     try:
-        from utils.port_analytics import PortfolioAnalytics
-        
         if body.scenario_type:
             return _handle_hypothetical_scenario(body.model_dump(exclude_none=True), start_time)
         
         tickers = body.tickers
-        weights_raw = body.weights
-        volatility_multiplier = float(body.volatility_multiplier)
-        return_adjustment = float(body.return_adjustment)
-        time_horizon_months = float(body.time_horizon_months)
-        capital = body.capital
+        weights = _scenario_weights(tickers, body.weights)
+        baseline = _real_metrics_or_error([{'symbol': t, 'allocation': w * 100} for t, w in weights.items()])
+
+        adjusted_expected_return = baseline['expected_return'] + body.return_adjustment
+        adjusted_volatility = baseline['risk'] * body.volatility_multiplier
         
-        # Normalize weights
-        weights = {}
-        for ticker in tickers:
-            weight = weights_raw.get(ticker, weights_raw.get(ticker.lower(), weights_raw.get(ticker.upper(), 0.0)))
-            if weight > 0:
-                weights[ticker] = float(weight)
-        
-        total_weight = sum(weights.values())
-        if total_weight <= 0:
-            logger.warning(f"⚠️ No valid weights provided, using equal weights")
-            weights = {t: 1.0 / len(tickers) for t in tickers}
-        elif abs(total_weight - 1.0) > 0.1:
-            logger.warning(f"⚠️ Weights sum to {total_weight}, normalizing...")
-            weights = {t: w / total_weight for t, w in weights.items()}
-        
-        # Calculate baseline portfolio metrics
-        try:
-            from utils.redis_first_data_service import redis_first_data_service
-            data_service = redis_first_data_service
-            
-            # Optimized: Batch retrieve price data (Redis-first approach handles caching)
-            # Sequential loop is fine here as Redis cache makes subsequent calls instant
-            all_prices = {}
-            import time as time_module
-            data_start = time_module.time()
-            
-            for ticker in tickers:
-                try:
-                    # Redis-first approach: get_monthly_data uses cached data when available
-                    ticker_data = data_service.get_monthly_data(ticker)
-                    if ticker_data and ticker_data.get('prices'):
-                        prices = ticker_data['prices']
-                        # Convert to dict format if needed
-                        if isinstance(prices, pd.Series):
-                            prices_dict = {str(date): float(price) for date, price in prices.items()}
-                        elif isinstance(prices, dict):
-                            prices_dict = prices
-                        else:
-                            continue
-                        # Get last 12 months of data
-                        sorted_dates = sorted(prices_dict.keys(), reverse=True)[:12]
-                        all_prices[ticker] = {date: prices_dict[date] for date in sorted_dates}
-                except Exception as e:
-                    logger.warning(f"⚠️ Could not fetch prices for {ticker}: {e}")
-            
-            data_time = time_module.time() - data_start
-            if data_time > 1.0:  # Log if data retrieval takes more than 1 second
-                logger.debug(f"⏱️ Price data retrieval: {data_time:.3f}s for {len(tickers)} tickers")
-            
-            if not all_prices:
-                raise HTTPException(status_code=500, detail="Could not fetch price data for portfolio")
-            
-            # Calculate portfolio returns
-            analytics = PortfolioAnalytics()
-            portfolio_returns = []
-            dates = sorted(set([d for ticker_prices in all_prices.values() for d in ticker_prices.keys()]))
-            
-            if len(dates) < 2:
-                raise HTTPException(status_code=500, detail="Insufficient price data for analysis")
-            
-            for i in range(1, len(dates)):
-                portfolio_return = 0.0
-                for ticker, weight in weights.items():
-                    if ticker in all_prices and dates[i] in all_prices[ticker] and dates[i-1] in all_prices[ticker]:
-                        price_change = (all_prices[ticker][dates[i]] - all_prices[ticker][dates[i-1]]) / all_prices[ticker][dates[i-1]]
-                        portfolio_return += weight * price_change
-                portfolio_returns.append(portfolio_return)
-            
-            # Calculate baseline metrics
-            baseline_expected_return = float(np.mean(portfolio_returns) * 12) if portfolio_returns else 0.12  # Annualized
-            baseline_volatility = float(np.std(portfolio_returns) * np.sqrt(12)) if len(portfolio_returns) > 1 else 0.20  # Annualized
-            
-        except Exception as e:
-            logger.warning(f"⚠️ Could not calculate baseline metrics, using defaults: {e}")
-            baseline_expected_return = 0.12  # 12% default
-            baseline_volatility = 0.20  # 20% default
-        
-        # Apply adjustments
-        adjusted_expected_return = baseline_expected_return + return_adjustment
-        adjusted_volatility = baseline_volatility * volatility_multiplier
-        time_horizon_years = time_horizon_months / 12.0
-        
-        # Run Monte Carlo simulation
-        analytics = PortfolioAnalytics()
         # Optimized: reduced from 10,000 to 5,000 iterations for better performance
-        monte_carlo = analytics.run_monte_carlo_simulation(
+        monte_carlo = portfolio_analytics.run_monte_carlo_simulation(
             expected_return=adjusted_expected_return,
             risk=adjusted_volatility,
-            num_simulations=5000,  # Optimized: reduced from 10,000 to 5,000
-            time_horizon_years=time_horizon_years
+            num_simulations=5000,
+            time_horizon_years=body.time_horizon_months / 12.0
         )
         
-        # Calculate summary metrics
-        simulated_returns = monte_carlo.get('simulated_returns', [])
-        percentiles = monte_carlo.get('percentiles', {})
-        
+        losses = monte_carlo['probability_loss_thresholds']
         metrics = {
             'expected_return': adjusted_expected_return,
             'volatility': adjusted_volatility,
-            'baseline_expected_return': baseline_expected_return,
-            'baseline_volatility': baseline_volatility,
-            'return_adjustment': return_adjustment,
-            'volatility_multiplier': volatility_multiplier,
-            'time_horizon_months': time_horizon_months,
-            'probability_positive': monte_carlo.get('probability_positive', 0.5),
-            'probability_loss_10pct': monte_carlo.get('probability_loss_thresholds', {}).get('loss_10pct', 0.0),
-            'probability_loss_20pct': monte_carlo.get('probability_loss_thresholds', {}).get('loss_20pct', 0.0),
-            'percentiles': percentiles
+            'baseline_expected_return': baseline['expected_return'],
+            'baseline_compound_return': baseline['compound_return'],
+            'baseline_volatility': baseline['risk'],
+            'return_adjustment': body.return_adjustment,
+            'volatility_multiplier': body.volatility_multiplier,
+            'time_horizon_months': body.time_horizon_months,
+            'probability_positive': monte_carlo['probability_positive'],
+            'probability_loss_10pct': losses['loss_10pct'],
+            'probability_loss_20pct': losses['loss_20pct'],
+            'percentiles': monte_carlo['percentiles']
         }
         
         processing_time = time.time() - start_time
@@ -4431,13 +3825,13 @@ def run_what_if_scenario(request: Request, body: WhatIfScenarioRequest):
             'portfolio_summary': {
                 'tickers': tickers,
                 'weights': weights,
-                'capital': capital
+                'capital': body.capital
             },
             'scenario_name': 'Custom What-If Scenario',
             'parameters': {
-                'volatility_multiplier': volatility_multiplier,
-                'return_adjustment': return_adjustment,
-                'time_horizon_months': time_horizon_months
+                'volatility_multiplier': body.volatility_multiplier,
+                'return_adjustment': body.return_adjustment,
+                'time_horizon_months': body.time_horizon_months
             },
             'monte_carlo': monte_carlo,
             'metrics': metrics,
@@ -4447,20 +3841,31 @@ def run_what_if_scenario(request: Request, body: WhatIfScenarioRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"❌ Error in What-If scenario: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.exception("❌ Error in What-If scenario")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to run What-If scenario"))
 
+def _scenario_weights(tickers: List[str], weights_raw: Dict[str, float]) -> Dict[str, float]:
+    """Weights per ticker that sum to 1. Raises 400 when no weights are given."""
+    by_ticker = {t.upper(): float(w) for t, w in weights_raw.items()}
+    weights = {t: by_ticker.get(t, 0.0) for t in tickers}
+    weights = {t: w for t, w in weights.items() if w > 0}
+    total = sum(weights.values())
+    if total <= 0:
+        raise HTTPException(status_code=400, detail="The weight of each holding is required")
+    return {t: w / total for t, w in weights.items()}
+
 def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
-    """Handle hypothetical scenario logic (called from what-if endpoint)"""
+    """
+    Handle hypothetical scenario logic (called from what-if endpoint).
+
+    The sector falls and the risk multipliers are assumptions that define each
+    scenario. They are returned under 'assumptions' so the page can say so. The
+    portfolio's own risk comes from real prices.
+    """
     import time
     try:
-        from utils.port_analytics import PortfolioAnalytics
-        
         # Parse request
         tickers = [t.upper().strip() for t in request.get('tickers', [])]
-        weights_raw = request.get('weights', {})
         scenario_type = request.get('scenario_type', 'tech_crash')
         market_decline = float(request.get('market_decline', -0.30))
         duration_months = int(request.get('duration_months', 6))
@@ -4474,18 +3879,8 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
         if market_decline > 0 or market_decline < -1:
             raise HTTPException(status_code=400, detail="Market decline must be between -100% and 0%")
         
-        # Normalize weights
-        weights = {}
-        for ticker in tickers:
-            weight = weights_raw.get(ticker, weights_raw.get(ticker.lower(), weights_raw.get(ticker.upper(), 0.0)))
-            if weight > 0:
-                weights[ticker] = float(weight)
-        
-        total_weight = sum(weights.values())
-        if total_weight <= 0:
-            weights = {t: 1.0 / len(tickers) for t in tickers}
-        elif abs(total_weight - 1.0) > 0.1:
-            weights = {t: w / total_weight for t, w in weights.items()}
+        weights = _scenario_weights(tickers, request.get('weights', {}))
+        baseline = _real_metrics_or_error([{'symbol': t, 'allocation': w * 100} for t, w in weights.items()])
         
         # Scenario-specific parameters
         scenario_configs = {
@@ -4494,33 +3889,20 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
             'geopolitical': {'volatility_mult': 3.0, 'sector_impacts': {'Energy': 0.20, 'Industrials': -0.30, 'Financials': -0.25, 'default': -0.25}},
             'recession': {'volatility_mult': 2.2, 'sector_impacts': {'Consumer Discretionary': -0.40, 'Financials': -0.35, 'Real Estate': -0.30, 'default': -0.25}}
         }
-        
-        config = scenario_configs.get(scenario_type, scenario_configs['recession'])
+        if scenario_type not in scenario_configs:
+            raise HTTPException(status_code=400, detail=f"Unknown scenario: {scenario_type}")
+        config = scenario_configs[scenario_type]
         
         # Calculate sector-weighted portfolio impact
-        try:
-            from utils.redis_first_data_service import redis_first_data_service
-            data_service = redis_first_data_service
-            
-            sector_impact = {}
-            portfolio_weighted_decline = 0.0
-            
-            for ticker, weight in weights.items():
-                try:
-                    ticker_info = data_service.get_ticker_info(ticker)
-                    sector = ticker_info.get('sector', 'Unknown') if ticker_info else 'Unknown'
-                    sector_decline = config['sector_impacts'].get(sector, config['sector_impacts']['default'])
-                    sector_impact[sector] = sector_decline
-                    portfolio_weighted_decline += weight * sector_decline
-                except Exception:
-                    portfolio_weighted_decline += weight * config['sector_impacts']['default']
-            
-            estimated_loss = market_decline + (portfolio_weighted_decline * 0.5)
-            
-        except Exception as e:
-            logger.warning(f"⚠️ Could not calculate sector impact: {e}")
-            estimated_loss = market_decline
-            sector_impact = {}
+        sector_impact = {}
+        portfolio_weighted_decline = 0.0
+        for ticker, weight in weights.items():
+            sector = (_rds.get_ticker_info(ticker) or {}).get('sector') or 'Unknown'
+            sector_decline = config['sector_impacts'].get(sector, config['sector_impacts']['default'])
+            sector_impact[sector] = sector_decline
+            portfolio_weighted_decline += weight * sector_decline
+        # Nothing can fall by more than its whole value
+        estimated_loss = max(-1.0, market_decline + (portfolio_weighted_decline * 0.5))
         
         # Recovery time estimation
         recovery_multipliers = {'slow': 2.0, 'moderate': 1.0, 'fast': 0.5}
@@ -4530,16 +3912,15 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
         # Capital at risk
         capital_at_risk = capital * abs(estimated_loss)
         
-        # Run Monte Carlo with scenario parameters
-        analytics = PortfolioAnalytics()
-        adjusted_volatility = 0.20 * config['volatility_mult']
-
-        monte_carlo = analytics.run_monte_carlo_simulation(
-            expected_return=estimated_loss,
-            risk=adjusted_volatility,
-            num_simulations=5000,
-            time_horizon_years=duration_months / 12.0
-        )
+        # Run Monte Carlo with scenario parameters. A total loss has no spread to simulate.
+        monte_carlo = None
+        if estimated_loss > -1.0:
+            monte_carlo = portfolio_analytics.run_monte_carlo_simulation(
+                expected_return=estimated_loss,
+                risk=baseline['risk'] * config['volatility_mult'],
+                num_simulations=5000,
+                time_horizon_years=duration_months / 12.0
+            )
 
         processing_time = time.time() - start_time
         logger.info(f"✅ Hypothetical scenario completed in {processing_time:.3f}s")
@@ -4550,6 +3931,11 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
                 'market_decline': market_decline,
                 'duration_months': duration_months,
                 'recovery_rate': recovery_rate
+            },
+            'assumptions': {
+                'sector_impacts': config['sector_impacts'],
+                'volatility_multiplier': config['volatility_mult'],
+                'portfolio_risk': baseline['risk']
             },
             'estimated_loss': estimated_loss,
             'capital_at_risk': round(capital_at_risk, 2),
@@ -4562,9 +3948,7 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"❌ Error in hypothetical scenario: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.exception("❌ Error in hypothetical scenario")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to run hypothetical scenario"))
 
 @analytics_router.post("/hypothetical-scenario")
@@ -4671,35 +4055,26 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
         responses = []
         for idx, portfolio in enumerate(portfolios):
             try:
-                safe_expected = _sanitize_number(portfolio.get('expectedReturn'), 0.0)
-                safe_risk = _sanitize_number(portfolio.get('risk'), 0.0)
-                safe_div = _sanitize_number(portfolio.get('diversificationScore'), 0.0)
-                # Round allocations to 2 decimals
-                allocs = []
-                for a in portfolio.get('allocations', []):
-                    try:
-                        rounded_alloc = round(float(a.get('allocation', 0.0)), 2)
-                    except Exception:
-                        rounded_alloc = 0.0
-                    allocs.append({
-                        'symbol': a.get('symbol'),
-                        'allocation': rounded_alloc,
-                        'name': a.get('name', ''),
-                        'assetType': a.get('assetType', 'stock'),
-                        'sector': a.get('sector', a.get('Sector', 'Unknown'))
-                    })
+                allocs = [{
+                    'symbol': a['symbol'],
+                    'allocation': round(float(a['allocation']), 2),
+                    'name': a.get('name', ''),
+                    'assetType': a.get('assetType', 'stock'),
+                    'sector': a.get('sector', a.get('Sector', 'Unknown'))
+                } for a in portfolio.get('allocations', [])]
 
                 # Keep original name; frontend shows Top Pick badge
-                name = portfolio.get('name', '')
-
-                response = PortfolioResponse(
-                    portfolio=allocs,
-                    name=name,
-                    description=portfolio.get('description', ''),
-                    expectedReturn=safe_expected,
-                    risk=safe_risk,
-                    diversificationScore=safe_div,
-                    isTopPick=portfolio.get('isTopPick', False)
+                response = _portfolio_response(
+                    allocs,
+                    portfolio.get('name', ''),
+                    portfolio.get('description', ''),
+                    {
+                        'expected_return': portfolio.get('expectedReturn'),
+                        'compound_return': portfolio.get('compoundReturn'),
+                        'risk': portfolio.get('risk'),
+                        'diversification_score': portfolio.get('diversificationScore'),
+                    },
+                    is_top_pick=portfolio.get('isTopPick', False)
                 )
                 responses.append(response)
             except Exception as e:
@@ -4713,6 +4088,8 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
         logger.info(f"✅ Retrieved {len(responses)} portfolio recommendations for {risk_profile} from enhanced system")
         return responses
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error getting enhanced portfolio recommendations: {e}")
         logger.info("🔄 Falling back to static portfolio recommendations")
@@ -4775,7 +4152,7 @@ def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
         
         # Determine which portfolio slots are missing (use pipeline for single round-trip)
         missing_ids = []
-        bucket_prefix = f"portfolio_bucket:{risk_profile}:"
+        bucket_prefix = f"{cache_keys.portfolio_bucket(risk_profile)}:"
         pipeline = redis_manager.redis_client.pipeline(transaction=False)
         for i in range(redis_manager.PORTFOLIOS_PER_PROFILE):
             key = f"{bucket_prefix}{i}"
@@ -4924,7 +4301,7 @@ def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
             
             # Update metadata TTL if present
             try:
-                meta_key = f"portfolio_bucket:{risk_profile}:metadata"
+                meta_key = f"{cache_keys.portfolio_bucket(risk_profile)}:metadata"
                 metadata = {
                     'risk_profile': risk_profile,
                     'portfolio_count': redis_manager.get_portfolio_count(risk_profile),
@@ -4956,7 +4333,7 @@ def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
 
 # NEW: Dynamic Portfolio Generation Endpoint - LIVE GENERATION
 @portfolios_router.post("/recommendations/dynamic", response_model=List[PortfolioResponse])
-async def generate_dynamic_portfolio_recommendations(
+def generate_dynamic_portfolio_recommendations(
     risk_profile: str,
     target_return: Optional[float] = None,
     max_risk: Optional[float] = None,
@@ -4964,312 +4341,100 @@ async def generate_dynamic_portfolio_recommendations(
     strategy: str = 'diversification'
 ):
     """
-    LIVE GENERATION: Generate custom portfolios based on user's target return and risk preferences
-    
-    This generates portfolios in real-time using the strategy optimizer with custom constraints.
-    Users can fully customize their preferred return and risk appetite.
-    
-    Args:
-        risk_profile: User's risk tolerance level
-        target_return: Target annual return (e.g., 0.15 for 15%)
-        max_risk: Maximum risk tolerance (e.g., 0.25 for 25%)
-        num_portfolios: Number of portfolio variants (default: 3)
-        strategy: Investment strategy to use (default: diversification)
+    Strategy portfolios that reach the wanted return and stay under the wanted risk.
+
+    The figures are the portfolios' own. The user's targets only choose among them.
     """
-    try:
-        logger.info(f"🎯 LIVE Generation: {strategy} for {risk_profile}, target={target_return}, max_risk={max_risk}")
-        
-        # Initialize strategy optimizer if not already done
-        if not hasattr(_rds, 'strategy_optimizer'):
-            _rds.strategy_optimizer = StrategyPortfolioOptimizer(_rds, redis_manager)
-        
-        # Generate personalized portfolios on-the-fly
-        # This uses the optimized stock pool cache for fast generation
-        personalized_portfolios = []
-        
-        for i in range(num_portfolios):
-            portfolio = _rds.strategy_optimizer._generate_personalized_strategy_portfolios(
-                strategy, risk_profile
-            )
-            if portfolio and len(portfolio) > i:
-                personalized_portfolios.append(portfolio[i])
-        
-        # Shuffle for variety
-        import random
-        random.shuffle(personalized_portfolios)
-        
-        # Convert to response format
-        responses = []
-        for i, portfolio in enumerate(personalized_portfolios[:num_portfolios]):
-            try:
-                metrics = portfolio.get('metrics', {})
-                # Apply custom target return and risk if specified
-                expected_return = target_return if target_return else metrics.get('expected_return', 0.12)
-                risk = max_risk if max_risk else metrics.get('risk', 0.20)
-                
-                response = PortfolioResponse(
-                    portfolio=portfolio.get('allocations', []),
-                    name=f"Custom {strategy.title()} Portfolio {i+1}",
-                    description=f"Live-generated portfolio with target {expected_return:.0%} return, max {risk:.0%} risk",
-                    expectedReturn=expected_return,
-                    risk=risk,
-                    diversificationScore=metrics.get('diversification_score', 75.0),
-                    sharpeRatio=0.0
-                )
-                responses.append(response)
-            except Exception as e:
-                logger.error(f"Error converting portfolio: {e}")
-                continue
-        
-        if not responses:
-            logger.warning("No dynamic portfolios generated, falling back")
-            return _get_static_portfolio_recommendations(risk_profile)
-        
-        logger.info(f"✅ Generated {len(responses)} live custom portfolios")
-        return responses
-        
-    except Exception as e:
-        logger.error(f"❌ Error generating dynamic portfolios: {e}")
-        return _get_static_portfolio_recommendations(risk_profile)
+    portfolios = _get_strategy_optimizer()._generate_personalized_strategy_portfolios(strategy, risk_profile)
+    responses = []
+    for i, portfolio in enumerate(portfolios or []):
+        response = _strategy_portfolio_response(portfolio, f"Custom {strategy.title()} Portfolio {i+1}")
+        if response is None:
+            continue
+        if target_return is not None and response.expectedReturn < target_return:
+            continue
+        if max_risk is not None and response.risk > max_risk:
+            continue
+        responses.append(response)
+    if not responses:
+        raise HTTPException(status_code=404, detail="No portfolio meets the wanted return and risk.")
+    return responses[:num_portfolios]
 
 # NEW: Strategy Portfolio Generation Endpoint (Pure + Personalized)
 @portfolios_router.post("/recommendations/strategy-pure", response_model=List[PortfolioResponse])
-async def generate_pure_strategy_portfolios(
+def generate_pure_strategy_portfolios(
     risk_profile: str,
     strategy: str
 ):
     """
-    Generate strategy portfolios (mix of pure and personalized) using real market data
-    
-    This endpoint generates a mix of pure and personalized strategy portfolios for the selected strategy,
-    using real market data and proven optimization algorithms. Returns both pure (unconstrained) and
-    personalized (risk-profile-adjusted) portfolios.
-    
-    Args:
-        risk_profile: User's risk profile (for personalized portfolios)
-        strategy: Investment strategy ('diversification', 'risk', 'return')
-    
-    Returns:
-        List of strategy portfolios (mix of pure and personalized) with real market data
-        All portfolios are validated to have positive expected returns
+    One pure and one personalized strategy portfolio, chosen at random among the
+    generated ones, with real figures.
+
+    Portfolios with a loss are not recommended. Answers 503 when none is left.
     """
-    try:
-        logger.info(f"🎯 Strategy Portfolio Generation: {strategy} for {risk_profile}")
-        
-        # Initialize strategy optimizer if not already done
-        if not hasattr(_rds, 'strategy_optimizer'):
-            _rds.strategy_optimizer = StrategyPortfolioOptimizer(_rds, redis_manager)
-        
-        responses = []
-        
-        # Get pure strategy portfolios from cache or generate
-        pure_portfolios = _rds.strategy_optimizer.get_pure_portfolios_from_cache(strategy)
-        if not pure_portfolios:
-            logger.info(f"🔄 Cache miss: Generating pure {strategy} portfolios")
-            pure_portfolios = _rds.strategy_optimizer._generate_pure_strategy_portfolios(strategy)
-            if pure_portfolios:
-                _rds.strategy_optimizer._store_pure_portfolios_in_redis(strategy, pure_portfolios)
-        
-        # Get personalized strategy portfolios from cache or generate
-        personalized_portfolios = _rds.strategy_optimizer.get_personalized_portfolios_from_cache(strategy, risk_profile)
-        if not personalized_portfolios:
-            logger.info(f"🔄 Cache miss: Generating personalized {strategy} portfolios for {risk_profile}")
-            personalized_portfolios = _rds.strategy_optimizer._generate_personalized_strategy_portfolios(strategy, risk_profile)
-            if personalized_portfolios:
-                _rds.strategy_optimizer._store_personalized_portfolios_in_redis(strategy, risk_profile, personalized_portfolios)
-        
-        # Randomize portfolio selection for variety (different portfolios each time)
-        # Use timestamp-based seed for variation while maintaining some consistency
-        random.seed(int(datetime.now().timestamp() * 1000) % 1000000)
-        
-        # Shuffle portfolios to get different ones each time
-        if pure_portfolios and len(pure_portfolios) > 1:
-            pure_shuffled = pure_portfolios.copy()
-            random.shuffle(pure_shuffled)
-            pure_portfolios = pure_shuffled
-        
-        if personalized_portfolios and len(personalized_portfolios) > 1:
-            personalized_shuffled = personalized_portfolios.copy()
-            random.shuffle(personalized_shuffled)
-            personalized_portfolios = personalized_shuffled
-        
-        # Combine portfolios: 1 pure + 1 personalized (randomly selected)
-        all_portfolios = []
+    optimizer = _get_strategy_optimizer()
+
+    pure_portfolios = optimizer.get_pure_portfolios_from_cache(strategy)
+    if not pure_portfolios:
+        logger.info(f"🔄 Cache miss: Generating pure {strategy} portfolios")
+        pure_portfolios = optimizer._generate_pure_strategy_portfolios(strategy)
         if pure_portfolios:
-            # Take 1 pure portfolio (randomly selected after shuffle)
-            all_portfolios.append(('pure', pure_portfolios[0]))
+            optimizer._store_pure_portfolios_in_redis(strategy, pure_portfolios)
+
+    personalized_portfolios = optimizer.get_personalized_portfolios_from_cache(strategy, risk_profile)
+    if not personalized_portfolios:
+        logger.info(f"🔄 Cache miss: Generating personalized {strategy} portfolios for {risk_profile}")
+        personalized_portfolios = optimizer._generate_personalized_strategy_portfolios(strategy, risk_profile)
         if personalized_portfolios:
-            # Take 1 personalized portfolio (randomly selected after shuffle)
-            all_portfolios.append(('personalized', personalized_portfolios[0]))
-        
-        if not all_portfolios:
-            logger.warning(f"No strategy portfolios available for {strategy}, falling back to static")
-            return _get_static_portfolio_recommendations(risk_profile)
-        
-        # Convert portfolios to response format and filter out negative returns
-        for portfolio_type, portfolio in all_portfolios:
-            try:
-                metrics = portfolio.get('metrics', {})
-                expected_return = metrics.get('expected_return', 0.12)
-                
-                # STRICT FILTER: Skip portfolios with negative or zero returns
-                if expected_return <= 0:
-                    logger.warning(f"⚠️ Skipping {portfolio_type} portfolio with negative/zero return: {expected_return:.2%}")
-                    continue
-                
-                allocations = []
-                # Convert float weights (0-1) to whole-number percentages summing to 100
-                raw_allocs = portfolio.get('allocations', [])
-                float_weights = [max(0.0, float(a.get('allocation', 0.0))) for a in raw_allocs]
-                total = sum(float_weights) or 1.0
-                percents = [int(round(w / total * 100)) for w in float_weights]
-                diff = 100 - sum(percents)
-                if percents and diff != 0:
-                    # Adjust the largest weight to fix rounding sum
-                    max_idx = percents.index(max(percents))
-                    percents[max_idx] += diff
-                
-                # Convert allocations to PortfolioAllocation format
-                for idx, allocation in enumerate(raw_allocs):
-                    allocations.append(PortfolioAllocation(
-                        symbol=allocation.get('symbol', ''),
-                        allocation=max(0, percents[idx] if idx < len(percents) else 0),
-                        name=allocation.get('name', allocation.get('symbol', '')),
-                        assetType=allocation.get('assetType', 'stock')
-                    ))
-                
-                response = PortfolioResponse(
-                    portfolio=allocations,
-                    name=portfolio.get('name', f"{portfolio_type.title()} {strategy.title()} Portfolio"),
-                    description=portfolio.get('description', f"{portfolio_type.title()} {strategy} strategy portfolio optimized using real market data"),
-                    expectedReturn=max(0.0, expected_return),  # Ensure non-negative
-                    risk=metrics.get('risk', 0.15),
-                    diversificationScore=metrics.get('diversification_score', 75.0),
-                    sharpeRatio=0.0  # Always 0 as requested
-                )
+            optimizer._store_personalized_portfolios_in_redis(strategy, risk_profile, personalized_portfolios)
+
+    responses = []
+    for kind, portfolios in (('Pure', pure_portfolios), ('Personalized', personalized_portfolios)):
+        candidates = list(portfolios or [])
+        random.shuffle(candidates)  # variety between visits, the figures are not affected
+        for portfolio in candidates:
+            response = _strategy_portfolio_response(portfolio, f"{kind} {strategy.title()} Portfolio")
+            if response and response.expectedReturn > 0:
                 responses.append(response)
-                
-            except Exception as e:
-                logger.error(f"Error converting {portfolio_type} portfolio: {e}")
-                continue
-        
-        # If we filtered out portfolios, try to get alternatives
-        if len(responses) < 2:
-            # Try to get alternative pure portfolio if first one was filtered
-            if len([r for r in responses if 'Pure' in r.name]) == 0 and len(pure_portfolios) > 1:
-                for portfolio in pure_portfolios[1:]:
-                    try:
-                        metrics = portfolio.get('metrics', {})
-                        expected_return = metrics.get('expected_return', 0.12)
-                        if expected_return > 0:
-                            # Same conversion logic as above
-                            allocations = []
-                            raw_allocs = portfolio.get('allocations', [])
-                            float_weights = [max(0.0, float(a.get('allocation', 0.0))) for a in raw_allocs]
-                            total = sum(float_weights) or 1.0
-                            percents = [int(round(w / total * 100)) for w in float_weights]
-                            diff = 100 - sum(percents)
-                            if percents and diff != 0:
-                                max_idx = percents.index(max(percents))
-                                percents[max_idx] += diff
-                            
-                            for idx, allocation in enumerate(raw_allocs):
-                                allocations.append(PortfolioAllocation(
-                                    symbol=allocation.get('symbol', ''),
-                                    allocation=max(0, percents[idx] if idx < len(percents) else 0),
-                                    name=allocation.get('name', allocation.get('symbol', '')),
-                                    assetType=allocation.get('assetType', 'stock')
-                                ))
-                            
-                            response = PortfolioResponse(
-                                portfolio=allocations,
-                                name=portfolio.get('name', f"Pure {strategy.title()} Portfolio"),
-                                description=portfolio.get('description', f"Pure {strategy} strategy portfolio"),
-                                expectedReturn=expected_return,
-                                risk=metrics.get('risk', 0.15),
-                                diversificationScore=metrics.get('diversification_score', 75.0),
-                                sharpeRatio=0.0
-                            )
-                            responses.append(response)
-                            break
-                    except Exception as e:
-                        logger.error(f"Error converting alternative pure portfolio: {e}")
-                        continue
-            
-            # Try to get alternative personalized portfolio if first one was filtered
-            if len([r for r in responses if 'Personalized' in r.name]) == 0 and len(personalized_portfolios) > 1:
-                for portfolio in personalized_portfolios[1:]:
-                    try:
-                        metrics = portfolio.get('metrics', {})
-                        expected_return = metrics.get('expected_return', 0.12)
-                        if expected_return > 0:
-                            # Same conversion logic as above
-                            allocations = []
-                            raw_allocs = portfolio.get('allocations', [])
-                            float_weights = [max(0.0, float(a.get('allocation', 0.0))) for a in raw_allocs]
-                            total = sum(float_weights) or 1.0
-                            percents = [int(round(w / total * 100)) for w in float_weights]
-                            diff = 100 - sum(percents)
-                            if percents and diff != 0:
-                                max_idx = percents.index(max(percents))
-                                percents[max_idx] += diff
-                            
-                            for idx, allocation in enumerate(raw_allocs):
-                                allocations.append(PortfolioAllocation(
-                                    symbol=allocation.get('symbol', ''),
-                                    allocation=max(0, percents[idx] if idx < len(percents) else 0),
-                                    name=allocation.get('name', allocation.get('symbol', '')),
-                                    assetType=allocation.get('assetType', 'stock')
-                                ))
-                            
-                            response = PortfolioResponse(
-                                portfolio=allocations,
-                                name=portfolio.get('name', f"Personalized {strategy.title()} Portfolio"),
-                                description=portfolio.get('description', f"Personalized {strategy} strategy portfolio"),
-                                expectedReturn=expected_return,
-                                risk=metrics.get('risk', 0.15),
-                                diversificationScore=metrics.get('diversification_score', 75.0),
-                                sharpeRatio=0.0
-                            )
-                            responses.append(response)
-                            break
-                    except Exception as e:
-                        logger.error(f"Error converting alternative personalized portfolio: {e}")
-                        continue
-        
-        if not responses:
-            logger.warning(f"No valid strategy portfolios with positive returns for {strategy}, falling back to static")
-            return _get_static_portfolio_recommendations(risk_profile)
-        
-        # Ensure we return exactly 2 portfolios: 1 pure + 1 personalized
-        # Sort to ensure pure comes first, then personalized
-        sorted_responses = sorted(responses, key=lambda r: ('Pure' not in r.name, r.name))
-        final_responses = []
-        
-        # Add 1 pure portfolio
-        pure_found = False
-        for resp in sorted_responses:
-            if 'Pure' in resp.name and not pure_found:
-                final_responses.append(resp)
-                pure_found = True
-                if len(final_responses) >= 2:
-                    break
-        
-        # Add 1 personalized portfolio
-        personalized_found = False
-        for resp in sorted_responses:
-            if 'Personalized' in resp.name and not personalized_found:
-                final_responses.append(resp)
-                personalized_found = True
-                if len(final_responses) >= 2:
-                    break
-        
-        logger.info(f"✅ Generated {len(final_responses)} {strategy} strategy portfolios (1 pure + 1 personalized, all with positive returns)")
-        return final_responses[:2]  # Ensure exactly 2 portfolios
-        
-    except Exception as e:
-        logger.error(f"❌ Error generating strategy portfolios: {e}")
-        return _get_static_portfolio_recommendations(risk_profile)
+                break
+
+    if not responses:
+        raise HTTPException(
+            status_code=503,
+            detail="No strategy portfolios can be shown right now. Please try again later."
+        )
+    return responses
+
+def _get_strategy_optimizer() -> StrategyPortfolioOptimizer:
+    if not hasattr(_rds, 'strategy_optimizer'):
+        _rds.strategy_optimizer = StrategyPortfolioOptimizer(_rds, redis_manager)
+    return _rds.strategy_optimizer
+
+def _strategy_portfolio_response(portfolio: Dict[str, Any], default_name: str) -> Optional[PortfolioResponse]:
+    """Convert a strategy portfolio with weights from 0 to 1. None when its figures are missing."""
+    raw = portfolio.get('allocations', [])
+    weights = [max(0.0, float(a.get('allocation', 0.0))) for a in raw]
+    total = sum(weights)
+    if total <= 0:
+        return None
+    # Whole percentages that sum to 100. The largest holding takes the rounding.
+    percents = [int(round(w / total * 100)) for w in weights]
+    percents[percents.index(max(percents))] += 100 - sum(percents)
+    allocations = [
+        {'symbol': a['symbol'], 'allocation': max(0, p), 'name': a.get('name', a['symbol']),
+         'assetType': a.get('assetType', 'stock')}
+        for a, p in zip(raw, percents)
+    ]
+    try:
+        return _portfolio_response(
+            allocations,
+            portfolio.get('name', default_name),
+            portfolio.get('description', f"{default_name} built from real market data"),
+            portfolio.get('metrics') or {},
+        )
+    except ValueError as e:
+        logger.warning(f"Strategy portfolio is left out: {e}")
+        return None
 
 # NEW: Pure vs Personalized Strategy Comparison for Optimization Tab
 @portfolios_router.post("/optimize/strategy-comparison")
@@ -5416,12 +4581,11 @@ def _generate_optimization_recommendations(current_metrics: Dict, improvements: 
     return recommendations
 
 def _get_static_portfolio_recommendations(risk_profile: str) -> List[PortfolioResponse]:
-    """Fallback static portfolio recommendations with consistent metrics calculation"""
-    from utils.port_analytics import PortfolioAnalytics
-    
-    # Initialize portfolio analytics for consistent calculations
-    portfolio_analytics = PortfolioAnalytics()
-    
+    """
+    Example portfolios with real figures, used when no generated portfolio is ready.
+
+    Raises HTTPException 503 when the figures can not be calculated.
+    """
     # Define portfolio templates for each risk profile
     templates = {
         'very-conservative': [
@@ -5486,116 +4650,47 @@ def _get_static_portfolio_recommendations(risk_profile: str) -> List[PortfolioRe
         ]
     }
     
-    # Get templates for the risk profile, default to moderate if not found
-    profile_templates = templates.get(risk_profile, templates['moderate'])
-    
     responses = []
-    for template in profile_templates:
-        allocations = []
-        for allocation in template['allocations']:
-            allocations.append(PortfolioAllocation(
-                symbol=allocation['symbol'],
-                allocation=allocation['allocation'],
-                name=allocation['name'],
-                assetType=allocation['assetType']
-            ))
-        
-        # Calculate metrics using the same method as real-time calculations
+    for template in templates.get(risk_profile, templates['moderate']):
         try:
-            portfolio_data = {
-                'allocations': [{'symbol': a.symbol, 'allocation': a.allocation} for a in allocations]
-            }
-            metrics = portfolio_analytics.calculate_real_portfolio_metrics(portfolio_data)
-            
-            responses.append(PortfolioResponse(
-                portfolio=allocations,
-                name=template['name'],
-                description=template['description'],
-                expectedReturn=metrics.get('expected_return', 0.10),
-                risk=metrics.get('risk', 0.15),
-                diversificationScore=metrics.get('diversification_score', 75.0),
-                sharpeRatio=0.0  # Always 0 as requested
-            ))
-        except Exception as e:
-            logger.warning(f"Failed to calculate metrics for {template['name']}, using fallback: {e}")
-            # Use fallback metrics if calculation fails
-            responses.append(PortfolioResponse(
-                portfolio=allocations,
-                name=template['name'],
-                description=template['description'],
-                expectedReturn=0.10,  # 10% fallback
-                risk=0.15,  # 15% fallback
-                diversificationScore=75.0,  # 75% fallback
-                sharpeRatio=0.0  # Always 0 as requested
-            ))
-    
+            metrics = portfolio_analytics.calculate_real_portfolio_metrics({'allocations': template['allocations']})
+        except ValueError as e:
+            logger.warning(f"Example portfolio {template['name']} is left out: {e}")
+            continue
+        responses.append(_portfolio_response(
+            template['allocations'], template['name'], template['description'], metrics
+        ))
+
+    if not responses:
+        raise HTTPException(
+            status_code=503,
+            detail="No portfolio recommendations can be shown right now because price data is missing. Please try again later."
+        )
     return responses
 
-@portfolios_router.post("/recommendations/strategy-comparison")
-async def generate_strategy_comparison(strategy: str, risk_profile: str):
+@portfolios_router.post("/recommendations/strategy-comparison", response_model=List[PortfolioResponse])
+def generate_strategy_comparison(strategy: str, risk_profile: str):
     """
-    OPTIMIZED: Get strategy comparison portfolios with cache-first approach
-    
-    This endpoint retrieves portfolios using different investment strategies:
-    - diversification: Focus on sector diversification
-    - risk: Focus on risk management
-    - return: Focus on return maximization
-    
-    Performance: <1s if cached, 2-5s if needs generation
-    
+    Strategy portfolios for one risk profile, from the cache when available.
+
     Args:
         strategy: Investment strategy ('diversification', 'risk', 'return')
         risk_profile: User's risk tolerance level
     """
-    try:
-        logger.info(f"🚀 Request: {strategy} strategy, {risk_profile} profile")
-        
-        # Initialize strategy optimizer if not already done
-        if not hasattr(_rds, 'strategy_optimizer'):
-            _rds.strategy_optimizer = StrategyPortfolioOptimizer(
-                _rds, 
-                redis_manager
-            )
-        
-        # OPTIMIZED: Use cache-first approach
-        # This checks Redis cache first, only generates if needed
-        personalized_portfolios = _rds.strategy_optimizer.get_or_generate_personalized_portfolios(
-            strategy=strategy,
-            risk_profile=risk_profile
+    portfolios = _get_strategy_optimizer().get_or_generate_personalized_portfolios(
+        strategy=strategy,
+        risk_profile=risk_profile
+    )
+    responses = [
+        r for i, p in enumerate(portfolios or [])
+        if (r := _strategy_portfolio_response(p, f"{strategy.title()} Strategy Portfolio {i+1}"))
+    ]
+    if not responses:
+        raise HTTPException(
+            status_code=503,
+            detail="No strategy portfolios can be shown right now. Please try again later."
         )
-        
-        # Convert to response format
-        responses = []
-        if personalized_portfolios:
-            for i, portfolio in enumerate(personalized_portfolios):  # Return all portfolios (3 personalized)
-                try:
-                    metrics = portfolio.get('metrics', {})
-                    response = PortfolioResponse(
-                        portfolio=portfolio.get('allocations', []),
-                        name=portfolio.get('name', f"{strategy.title()} Strategy Portfolio {i+1}"),
-                        description=portfolio.get('description', 
-                                                 f"Portfolio optimized for {strategy} strategy with {risk_profile} risk profile"),
-                        expectedReturn=metrics.get('expected_return', 0.12),
-                        risk=metrics.get('risk', 0.15),
-                        diversificationScore=metrics.get('diversification_score', 75.0),
-                        sharpeRatio=0.0  # Always 0 as requested
-                    )
-                    responses.append(response)
-                except Exception as e:
-                    logger.error(f"Error converting strategy portfolio to response: {e}")
-                    continue
-        
-        if not responses:
-            logger.warning(f"No strategy portfolios found for {strategy}, falling back to static recommendations")
-            return _get_static_portfolio_recommendations(risk_profile)
-        
-        logger.info(f"✅ Returning {len(responses)} strategy comparison portfolios for {strategy}")
-        return responses
-        
-    except Exception as e:
-        logger.error(f"❌ Error in strategy comparison: {e}")
-        # Fallback to static recommendations
-        return _get_static_portfolio_recommendations(risk_profile)
+    return responses
 
 @portfolios_router.post("/strategy-portfolios/pre-generate")
 async def pre_generate_strategy_portfolios(_: None = Depends(require_admin_key)):
@@ -5656,7 +4751,7 @@ async def get_strategy_portfolio_cache_status():
         
         # Get all strategy portfolio keys using SCAN (not KEYS) to reduce bandwidth
         from utils.redis_first_data_service import scan_keys
-        keys = scan_keys(redis_manager.redis_client, "strategy_portfolios:*")
+        keys = scan_keys(redis_manager.redis_client, cache_keys.STRATEGY_PORTFOLIOS)
 
         # Parse keys to get details (scan_keys returns strings, not bytes)
         pure_count = len([k for k in keys if 'pure' in k])
@@ -5725,98 +4820,18 @@ async def clear_strategy_portfolio_cache(_: None = Depends(require_admin_key)):
 
 @portfolios_router.post("/", response_model=PortfolioResponse)
 def create_portfolio(data: PortfolioRequest):
-    # Validate portfolio has allocations
-    if not data.selectedStocks:
-        return PortfolioResponse(
-            portfolio=[],
-            expectedReturn=0.0,
-            risk=0.0,
-            diversificationScore=0.0,
-            sharpeRatio=0.0
-        )
-    
-    # Define risk profile characteristics
-    risk_profiles = {
-        'very-conservative': {'expected_return': 0.03, 'risk': 0.05, 'bond_ratio': 0.8},
-        'conservative': {'expected_return': 0.05, 'risk': 0.08, 'bond_ratio': 0.6},
-        'moderate': {'expected_return': 0.08, 'risk': 0.12, 'bond_ratio': 0.4},
-        'aggressive': {'expected_return': 0.12, 'risk': 0.18, 'bond_ratio': 0.2},
-        'very-aggressive': {'expected_return': 0.16, 'risk': 0.25, 'bond_ratio': 0.0}
-    }
-    
-    profile = risk_profiles.get(data.riskProfile, risk_profiles['moderate'])
-    
-    # Calculate portfolio metrics based on allocations
-    total_allocation = sum(stock.allocation for stock in data.selectedStocks)
-    
-    if total_allocation == 0:
-        return PortfolioResponse(
-            portfolio=data.selectedStocks,
-            expectedReturn=0.0,
-            risk=0.0,
-            diversificationScore=0.0,
-            sharpeRatio=0.0
-        )
-    
-    # Normalize allocations to 100%
-    normalized_portfolio = []
-    for stock in data.selectedStocks:
-        normalized_allocation = (stock.allocation / total_allocation) * 100
-        normalized_portfolio.append(PortfolioAllocation(
-            symbol=stock.symbol,
-            allocation=normalized_allocation,
-            name=stock.name,
-            assetType=stock.assetType
-        ))
-    
-    # Calculate weighted expected return and risk
-    weighted_return = 0.0
-    weighted_risk = 0.0
-    
-    for stock in normalized_portfolio:
-        # Assign expected returns based on asset type and risk profile
-        if stock.assetType == 'bond':
-            base_return = 0.03  # Conservative bond return
-        elif stock.assetType == 'etf':
-            base_return = 0.08  # Market ETF return
-        else:  # stock
-            base_return = 0.10  # Individual stock return
-        
-        # Adjust based on risk profile
-        risk_multiplier = {
-            'very-conservative': 0.6,
-            'conservative': 0.8,
-            'moderate': 1.0,
-            'aggressive': 1.2,
-            'very-aggressive': 1.4
-        }.get(data.riskProfile, 1.0)
-        
-        stock_return = base_return * risk_multiplier
-        stock_risk = base_return * 1.5 * risk_multiplier  # Risk is typically 1.5x return
-        
-        weighted_return += (stock.allocation / 100) * stock_return
-        weighted_risk += (stock.allocation / 100) * stock_risk
-    
-    # Calculate diversification score based on number of assets and allocation distribution
-    num_assets = len(normalized_portfolio)
-    max_allocation = max(stock.allocation for stock in normalized_portfolio)
-    
-    # Diversification score: higher for more assets and more even distribution
-    asset_diversity = min(100, num_assets * 20)  # 20 points per asset, max 100
-    allocation_diversity = max(0, 100 - (max_allocation - 100/num_assets) * 2)  # Penalty for concentration
-    diversification_score = (asset_diversity + allocation_diversity) / 2
-    
-    # Calculate Sharpe ratio (assuming risk-free rate of 2%)
-    risk_free_rate = 0.038
-    sharpe_ratio = (weighted_return - risk_free_rate) / weighted_risk if weighted_risk > 0 else 0
-    
-    return PortfolioResponse(
-        portfolio=normalized_portfolio,
-        expectedReturn=weighted_return * 100,  # Convert to percentage
-        risk=weighted_risk * 100,  # Convert to percentage
-        diversificationScore=diversification_score,
-        sharpeRatio=sharpe_ratio
-    ) 
+    """The user's own portfolio with weights scaled to 100 percent and real figures."""
+    total = sum(stock.allocation for stock in data.selectedStocks)
+    if total <= 0:
+        raise HTTPException(status_code=400, detail="Portfolio allocations required")
+
+    allocations = [
+        {'symbol': s.symbol, 'allocation': s.allocation / total * 100, 'name': s.name, 'assetType': s.assetType}
+        for s in data.selectedStocks
+    ]
+    return _portfolio_response(
+        allocations, "Custom portfolio", "Your own selection of holdings", _real_metrics_or_error(allocations)
+    )
 
 @portfolios_router.get("/two-asset-analysis")
 def two_asset_analysis(ticker1: str, ticker2: str):
@@ -5853,7 +4868,7 @@ def two_asset_analysis(ticker1: str, ticker2: str):
         
         # Use portfolio analytics for comprehensive analysis
         analysis = portfolio_analytics.two_asset_analysis(
-            ticker1, data1['prices'], ticker2, data2['prices']
+            ticker1, data1, ticker2, data2
         )
         
         # Add additional metadata from enhanced data fetcher
@@ -5861,8 +4876,8 @@ def two_asset_analysis(ticker1: str, ticker2: str):
             'sector': data1.get('sector', 'Unknown'),
             'industry': data1.get('industry', 'Unknown'),
             'company_name': data1.get('company_name', ticker1.upper()),
-            'start_date': data1['dates'][0] if data1['dates'] else "2020-01-01",
-            'end_date': data1['dates'][-1] if data1['dates'] else "2024-01-01",
+            'start_date': data1['dates'][0],
+            'end_date': data1['dates'][-1],
             'data_source': "yahoo_finance"
         })
         
@@ -5870,8 +4885,8 @@ def two_asset_analysis(ticker1: str, ticker2: str):
             'sector': data2.get('sector', 'Unknown'),
             'industry': data2.get('industry', 'Unknown'),
             'company_name': data2.get('company_name', ticker2.upper()),
-            'start_date': data2['dates'][0] if data2['dates'] else "2020-01-01",
-            'end_date': data2['dates'][-1] if data2['dates'] else "2024-01-01",
+            'start_date': data2['dates'][0],
+            'end_date': data2['dates'][-1],
             'data_source': "yahoo_finance"
         })
         
@@ -5879,6 +4894,8 @@ def two_asset_analysis(ticker1: str, ticker2: str):
         
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         logger.error(f"Error in two-asset analysis: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error in two-asset analysis"))
@@ -6044,31 +5061,6 @@ def generate_efficient_frontier_points(returns_data: Dict[str, pd.Series], selec
     frontier_points.sort(key=lambda x: x["risk"])
     return frontier_points
 
-# Helper function to calculate diversification score
-def calculate_diversification_score(correlation_matrix: pd.DataFrame, selected_stocks: List[PortfolioAllocation]) -> float:
-    if len(selected_stocks) < 2:
-        return 0.0
-    
-    # Calculate average correlation (excluding diagonal)
-    correlations = []
-    for i in range(len(correlation_matrix)):
-        for j in range(i+1, len(correlation_matrix)):
-            correlations.append(abs(correlation_matrix.iloc[i, j]))
-    
-    avg_correlation = np.mean(correlations) if correlations else 0
-    
-    # Calculate concentration (Herfindahl index)
-    total_allocation = sum(stock.allocation for stock in selected_stocks)
-    if total_allocation == 0:
-        return 0.0
-    
-    concentration = sum((stock.allocation / total_allocation) ** 2 for stock in selected_stocks)
-    
-    # Diversification score: lower correlation and lower concentration = higher score
-    diversification_score = (1 - avg_correlation) * (1 - concentration) * len(selected_stocks) / 10
-    
-    return min(diversification_score, 1.0)  # Cap at 1.0
-
 @analytics_router.post("/analytics/risk-return-analysis")
 async def risk_return_analysis(request: PortfolioAnalyticsRequest):
     try:
@@ -6078,62 +5070,21 @@ async def risk_return_analysis(request: PortfolioAnalyticsRequest):
         if len(selected_stocks) < 1:
             raise HTTPException(status_code=400, detail="At least one stock must be selected")
         
-        # Get price data from Redis
         tickers = [stock.symbol for stock in selected_stocks]
-        price_data = get_price_data_from_redis(tickers)
-        
-        if not price_data:
-            raise HTTPException(status_code=404, detail="No price data found for selected stocks")
-        
-        # Calculate returns for each asset
-        returns_data = {}
-        asset_metrics = {}
-        
-        for ticker in tickers:
-            if ticker in price_data:
-                prices = price_data[ticker]
-                returns = prices.pct_change(fill_method=None).dropna()
-                returns_data[ticker] = returns
-                
-                # Calculate individual asset metrics
-                metrics = calculate_annualized_metrics(returns)
-                asset_metrics[ticker] = metrics
-        
-        # Calculate portfolio metrics
+        portfolio = _real_metrics_or_error(
+            [{'symbol': stock.symbol, 'allocation': stock.allocation} for stock in selected_stocks]
+        )
+        returns_df = _aligned_returns_or_error(tickers)
+        asset_metrics = {ticker: calculate_annualized_metrics(returns_df[ticker]) for ticker in tickers}
+        portfolio_return = portfolio['expected_return']
+        portfolio_risk = portfolio['risk']
+        portfolio_sharpe = portfolio['sharpe_ratio']
+        diversification_score = portfolio['diversification_score']
         if len(selected_stocks) > 1:
-            # Calculate correlation matrix
-            returns_df = pd.DataFrame(returns_data)
-            correlation_matrix = returns_df.corr().fillna(0)
-            
-            # Calculate portfolio weights
-            total_allocation = sum(stock.allocation for stock in selected_stocks)
-            weights = np.array([stock.allocation / total_allocation for stock in selected_stocks])
-            
-            # Calculate portfolio return and risk
-            asset_returns = np.array([asset_metrics[ticker]["return"] for ticker in tickers])
-            portfolio_return = np.dot(weights, asset_returns)
-            
-            # Calculate portfolio risk using correlation matrix
-            asset_risks = np.array([asset_metrics[ticker]["risk"] for ticker in tickers])
-            portfolio_risk = np.sqrt(np.dot(weights.T, np.dot(correlation_matrix * np.outer(asset_risks, asset_risks), weights)))
-            
-            # Calculate portfolio Sharpe ratio (project standard risk-free rate 0.038, see docs/DATA_SOURCES_AND_METHODOLOGY.md)
-            risk_free_rate = 0.038
-            portfolio_sharpe = (portfolio_return - risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
-            
-            # Calculate diversification score
-            diversification_score = calculate_diversification_score(correlation_matrix, selected_stocks)
-            
-            # Generate efficient frontier
-            efficient_frontier = generate_efficient_frontier_points(returns_data, selected_stocks)
-            
+            correlation_matrix = returns_df.corr()
+            efficient_frontier = generate_efficient_frontier_points(
+                {ticker: returns_df[ticker] for ticker in tickers}, selected_stocks)
         else:
-            # Single asset portfolio
-            ticker = tickers[0]
-            portfolio_return = asset_metrics[ticker]["return"]
-            portfolio_risk = asset_metrics[ticker]["risk"]
-            portfolio_sharpe = asset_metrics[ticker]["sharpe_ratio"]
-            diversification_score = 0.0
             correlation_matrix = pd.DataFrame()
             efficient_frontier = []
         
@@ -6154,6 +5105,8 @@ async def risk_return_analysis(request: PortfolioAnalyticsRequest):
         
         return response
         
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error calculating risk-return analysis"))
 
@@ -6222,9 +5175,9 @@ async def enhanced_sector_distribution():
         # Calculate sector-level metrics
         sector_analysis = []
         for sector, data in sectors.items():
-            avg_return = np.mean(data["returns"]) if data["returns"] else 0
-            avg_risk = np.mean(data["risks"]) if data["risks"] else 0
-            avg_sharpe = np.mean(data["sharpe_ratios"]) if data["sharpe_ratios"] else 0
+            avg_return = float(np.mean(data["returns"])) if data["returns"] else None
+            avg_risk = float(np.mean(data["risks"])) if data["risks"] else None
+            avg_sharpe = float(np.mean(data["sharpe_ratios"])) if data["sharpe_ratios"] else None
             
             sector_analysis.append({
                 "sector": sector,
@@ -6236,27 +5189,29 @@ async def enhanced_sector_distribution():
                 "average_return": avg_return,
                 "average_risk": avg_risk,
                 "average_sharpe_ratio": avg_sharpe,
-                "performance_rating": get_performance_rating(avg_sharpe),
-                "risk_rating": get_risk_rating(avg_risk)
+                "performance_rating": get_performance_rating(avg_sharpe) if avg_sharpe is not None else None,
+                "risk_rating": get_risk_rating(avg_risk) if avg_risk is not None else None
             })
         
         # Sort by average Sharpe ratio
-        sector_analysis.sort(key=lambda x: x["average_sharpe_ratio"], reverse=True)
+        sector_analysis.sort(
+            key=lambda x: x["average_sharpe_ratio"] if x["average_sharpe_ratio"] is not None else float('-inf'),
+            reverse=True)
         
         # Calculate market overview
-        all_returns = [s["average_return"] for s in sector_analysis if s["average_return"] > 0]
-        all_risks = [s["average_risk"] for s in sector_analysis if s["average_risk"] > 0]
-        all_sharpes = [s["average_sharpe_ratio"] for s in sector_analysis if s["average_sharpe_ratio"] > 0]
+        all_returns = [s["average_return"] for s in sector_analysis if s["average_return"] is not None]
+        all_risks = [s["average_risk"] for s in sector_analysis if s["average_risk"] is not None]
+        all_sharpes = [s["average_sharpe_ratio"] for s in sector_analysis if s["average_sharpe_ratio"] is not None]
         
         market_overview = {
             "best_performing_sector": sector_analysis[0]["sector"] if sector_analysis else None,
-            "highest_risk_sector": max(sector_analysis, key=lambda x: x["average_risk"])["sector"] if sector_analysis else None,
+            "highest_risk_sector": max(sector_analysis, key=lambda x: x["average_risk"] or 0)["sector"] if sector_analysis else None,
             "most_diversified_sector": max(sector_analysis, key=lambda x: len(x["industries"]))["sector"] if sector_analysis else None,
             "total_sectors": len(sector_analysis),
             "total_tickers": sum(s["ticker_count"] for s in sector_analysis),
-            "market_average_return": np.mean(all_returns) if all_returns else 0,
-            "market_average_risk": np.mean(all_risks) if all_risks else 0,
-            "market_average_sharpe": np.mean(all_sharpes) if all_sharpes else 0
+            "market_average_return": float(np.mean(all_returns)) if all_returns else None,
+            "market_average_risk": float(np.mean(all_risks)) if all_risks else None,
+            "market_average_sharpe": float(np.mean(all_sharpes)) if all_sharpes else None
         }
         
         return {
@@ -6953,7 +5908,8 @@ def get_mini_lesson_assets():
             
             # FAST PATH: Use pre-calculated metrics from cache (instant)
             cached_metrics = _rds.get_cached_metrics(ticker)
-            if cached_metrics:
+            average_return = cached_average_return(cached_metrics)
+            if average_return is not None and cached_metrics.get('risk') is not None:
                 return {
                     'ticker': ticker,
                     'name': name,
@@ -6961,29 +5917,13 @@ def get_mini_lesson_assets():
                     'industry': industry,
                     'focus': focus,
                     'country': country,
-                    'annualized_return': cached_metrics.get('annualized_return', 0),
-                    'risk': cached_metrics.get('risk', 0),
+                    'annualized_return': average_return,
+                    'risk': cached_metrics['risk'],
                     'data_points': cached_metrics.get('data_points', 0),
-                    'last_price': cached_metrics.get('last_price', 0)
+                    'last_price': cached_metrics.get('last_price')
                 }
             
-            # FAST FALLBACK: Use _get_cached_ticker_info_fast instead of get_monthly_data
-            ticker_info = _rds._get_cached_ticker_info_fast(ticker)
-            if ticker_info and ticker_info.get('data_points', 0) >= 12:
-                # Use simple approximations for missing metrics (faster than full calculation)
-                return {
-                    'ticker': ticker,
-                    'name': name,
-                    'sector': sector,
-                    'industry': industry,
-                    'focus': focus,
-                    'country': country,
-                    'annualized_return': 0.10,  # Reasonable default
-                    'risk': 0.20,  # Reasonable default
-                    'data_points': ticker_info.get('data_points', 0),
-                    'last_price': ticker_info.get('current_price', 0)
-                }
-            
+            # Without figures the asset is left out of the lesson
             return None
         
         # FIX #5: FULLY OPTIMIZED - uses sector index for O(1) sector lookup + search index for O(1) country lookup
@@ -7231,66 +6171,34 @@ def calculate_custom_portfolio(request: dict):
     Calculate custom portfolio metrics for interactive slider
     Returns: Real-time portfolio metrics for given weights
     """
+    ticker1 = request.get('ticker1')
+    ticker2 = request.get('ticker2')
+    weight1 = request.get('weight1', 0.5)  # Default to 50/50
+
+    if not ticker1 or not ticker2:
+        raise HTTPException(status_code=400, detail="Both tickers required")
+    if not 0 <= weight1 <= 1:
+        raise HTTPException(status_code=400, detail="Weight must be between 0 and 1")
+
     try:
-        ticker1 = request.get('ticker1')
-        ticker2 = request.get('ticker2')
-        weight1 = request.get('weight1', 0.5)  # Default to 50/50
-        
-        if not ticker1 or not ticker2:
-            raise HTTPException(status_code=400, detail="Both tickers required")
-        
-        # Validate weight
-        if not 0 <= weight1 <= 1:
-            raise HTTPException(status_code=400, detail="Weight must be between 0 and 1")
-        
-        # Get data for both assets
-        data1 = _rds.get_monthly_data(ticker1)
-        data2 = _rds.get_monthly_data(ticker2)
-        
-        if not data1 or not data2:
-            raise HTTPException(status_code=404, detail="One or both tickers not found")
-        
-        # Calculate individual asset metrics
-        asset1_metrics = portfolio_analytics.calculate_asset_metrics(data1['prices'])
-        asset2_metrics = portfolio_analytics.calculate_asset_metrics(data2['prices'])
-        
-        # Calculate correlation
-        returns1 = pd.Series(data1['prices']).pct_change(fill_method=None).dropna()
-        returns2 = pd.Series(data2['prices']).pct_change(fill_method=None).dropna()
-        
-        min_length = min(len(returns1), len(returns2))
-        returns1_aligned = returns1.iloc[-min_length:]
-        returns2_aligned = returns2.iloc[-min_length:]
-        
-        correlation = returns1_aligned.corr(returns2_aligned)
-        if pd.isna(correlation):
-            correlation = 0.0
-        
-        # Calculate custom portfolio metrics
-        custom_portfolio = portfolio_analytics.calculate_custom_portfolio(
-            weight1, asset1_metrics, asset2_metrics, correlation
+        analysis = portfolio_analytics.two_asset_analysis(
+            ticker1, _rds.get_monthly_data(ticker1), ticker2, _rds.get_monthly_data(ticker2)
         )
-        
-        return {
-            'portfolio_metrics': custom_portfolio,
-            'asset1_metrics': {
-                'ticker': ticker1.upper(),
-                'return': asset1_metrics['annualized_return'],
-                'risk': asset1_metrics['risk']  # Using consistent naming: 'risk' not 'volatility'
-            },
-            'asset2_metrics': {
-                'ticker': ticker2.upper(),
-                'return': asset2_metrics['annualized_return'],
-                'risk': asset2_metrics['risk']  # Using consistent naming: 'risk' not 'volatility'
-            },
-            'correlation': correlation
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error calculating custom portfolio: {e}")
-        raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error calculating custom portfolio"))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    assets = [
+        {'annualized_return': s['annualized_return'], 'risk': s['annualized_volatility']}
+        for s in (analysis['asset1_stats'], analysis['asset2_stats'])
+    ]
+    return {
+        'portfolio_metrics': portfolio_analytics.calculate_custom_portfolio(
+            weight1, assets[0], assets[1], analysis['correlation']
+        ),
+        'asset1_metrics': {'ticker': ticker1.upper(), 'return': assets[0]['annualized_return'], 'risk': assets[0]['risk']},
+        'asset2_metrics': {'ticker': ticker2.upper(), 'return': assets[1]['annualized_return'], 'risk': assets[1]['risk']},
+        'correlation': analysis['correlation']
+    }
 
 @portfolios_router.post("/optimize/risk-parity")
 @limiter.limit(RateLimits.OPTIMIZE_SINGLE)
@@ -7306,29 +6214,10 @@ async def optimize_risk_parity(request: Request, body: dict = Body()):
         if len(tickers) < 2:
             raise HTTPException(status_code=400, detail="At least 2 tickers required for optimization")
         
-        # Get price data for all tickers
-        price_data = {}
-        for ticker in tickers:
-            data = _rds.get_monthly_data(ticker)
-            if data and data['prices']:
-                price_data[ticker] = data['prices']
-        
-        if len(price_data) < 2:
-            raise HTTPException(status_code=404, detail="Insufficient price data for optimization")
-        
-        # Calculate returns and covariance matrix
-        returns_data = {}
-        for ticker, prices in price_data.items():
-            returns = pd.Series(prices).pct_change(fill_method=None).dropna()
-            returns_data[ticker] = returns
-        
-        # Align all returns to same length
-        min_length = min(len(returns) for returns in returns_data.values())
-        aligned_returns = {}
-        for ticker, returns in returns_data.items():
-            aligned_returns[ticker] = returns.iloc[-min_length:]
-        
-        returns_df = pd.DataFrame(aligned_returns)
+        # Monthly returns for the months all holdings share
+        returns_df = _aligned_returns_or_error(tickers)
+        aligned_returns = {t: returns_df[t] for t in tickers}
+        expected_returns = (1 + returns_df.mean()) ** 12 - 1  # Average yearly return
         covariance_matrix = returns_df.cov() * 12  # Annualized
         
         # Risk parity optimization
@@ -7363,7 +6252,7 @@ async def optimize_risk_parity(request: Request, body: dict = Body()):
         optimal_weights = result.x
         
         # Calculate portfolio metrics
-        portfolio_return = np.dot(optimal_weights, [np.mean(returns) * 12 for returns in aligned_returns.values()])
+        portfolio_return = np.dot(optimal_weights, expected_returns)
         portfolio_risk = np.sqrt(np.dot(optimal_weights.T, np.dot(covariance_matrix, optimal_weights)))
         
         # Calculate risk contributions
@@ -7383,7 +6272,7 @@ async def optimize_risk_parity(request: Request, body: dict = Body()):
             'portfolio_metrics': {
                 'expected_return': portfolio_return,
                 'risk': portfolio_risk,
-                'sharpe_ratio': (portfolio_return - 0.02) / portfolio_risk if portfolio_risk > 0 else 0
+                'sharpe_ratio': (portfolio_return - portfolio_analytics.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
             },
             'allocations': [
                 {
@@ -7397,6 +6286,8 @@ async def optimize_risk_parity(request: Request, body: dict = Body()):
             'optimization_success': result.success
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in risk parity optimization: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error in risk parity optimization"))
@@ -7416,30 +6307,10 @@ async def optimize_mean_variance(request: Request, body: dict = Body()):
         if len(tickers) < 2:
             raise HTTPException(status_code=400, detail="At least 2 tickers required for optimization")
         
-        # Get price data for all tickers
-        price_data = {}
-        for ticker in tickers:
-            data = _rds.get_monthly_data(ticker)
-            if data and data['prices']:
-                price_data[ticker] = data['prices']
-        
-        if len(price_data) < 2:
-            raise HTTPException(status_code=404, detail="Insufficient price data for optimization")
-        
-        # Calculate returns and covariance matrix
-        returns_data = {}
-        for ticker, prices in price_data.items():
-            returns = pd.Series(prices).pct_change(fill_method=None).dropna()
-            returns_data[ticker] = returns
-        
-        # Align all returns to same length
-        min_length = min(len(returns) for returns in returns_data.values())
-        aligned_returns = {}
-        for ticker, returns in returns_data.items():
-            aligned_returns[ticker] = returns.iloc[-min_length:]
-        
-        returns_df = pd.DataFrame(aligned_returns)
-        expected_returns = returns_df.mean() * 12  # Annualized
+        # Monthly returns for the months all holdings share
+        returns_df = _aligned_returns_or_error(tickers)
+        aligned_returns = {t: returns_df[t] for t in tickers}
+        expected_returns = (1 + returns_df.mean()) ** 12 - 1  # Average yearly return
         covariance_matrix = returns_df.cov() * 12  # Annualized
         
         # Mean-variance optimization
@@ -7515,7 +6386,7 @@ async def optimize_mean_variance(request: Request, body: dict = Body()):
             'portfolio_metrics': {
                 'expected_return': portfolio_return,
                 'risk': portfolio_risk,
-                'sharpe_ratio': (portfolio_return - 0.02) / portfolio_risk if portfolio_risk > 0 else 0
+                'sharpe_ratio': (portfolio_return - portfolio_analytics.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
             },
             'allocations': [
                 {
@@ -7529,6 +6400,8 @@ async def optimize_mean_variance(request: Request, body: dict = Body()):
             'optimization_success': result.success
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in mean-variance optimization: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error in mean-variance optimization"))
@@ -7557,33 +6430,16 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
         if len(tickers) < 1:
             raise HTTPException(status_code=400, detail="At least one asset required")
         
-        # Get price data for all assets
-        price_data = {}
-        for ticker in tickers:
-            data = _rds.get_monthly_data(ticker)
-            if data and data['prices']:
-                price_data[ticker] = data['prices']
-        
-        if not price_data:
-            raise HTTPException(status_code=404, detail="No price data available")
-        
-        # Calculate returns for each asset
-        returns_data = {}
+        returns_df = _aligned_returns_or_error(tickers)
         asset_performance = {}
-        
-        for ticker, prices in price_data.items():
-            returns = pd.Series(prices).pct_change(fill_method=None).dropna()
-            returns_data[ticker] = returns
-            
-            # Calculate individual asset metrics
-            annual_return = (1 + returns.mean()) ** 12 - 1
-            annual_risk = returns.std() * np.sqrt(12)
-            
+        for ticker in tickers:
+            summary = summarize_returns(returns_df[ticker])
             asset_performance[ticker] = {
-                'annual_return': annual_return,
-                'annual_risk': annual_risk,
-                'sharpe_ratio': (annual_return - 0.038) / annual_risk if annual_risk > 0 else 0,
-                'data_points': len(returns)
+                'annual_return': summary['expected_return'],
+                'annual_risk': summary['risk'],
+                'sharpe_ratio': sharpe_ratio(
+                    summary['expected_return'], summary['risk'], portfolio_analytics.risk_free_rate),
+                'data_points': summary['data_points']
             }
         
         # Calculate portfolio-level metrics
@@ -7593,7 +6449,6 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
         
         if len(tickers) > 1:
             # Calculate portfolio risk using correlation
-            returns_df = pd.DataFrame(returns_data)
             correlation_matrix = returns_df.corr().fillna(0)
             
             for i, ticker1 in enumerate(tickers):
@@ -7622,7 +6477,7 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
                 risk_contribution_pct = (risk_contribution / portfolio_risk) * 100 if portfolio_risk != 0 else 0
                 
                 # Information ratio (excess return per unit of risk)
-                excess_return = asset_return - 0.038
+                excess_return = asset_return - portfolio_analytics.risk_free_rate
                 information_ratio = excess_return / asset_performance[ticker]['annual_risk'] if asset_performance[ticker]['annual_risk'] > 0 else 0
                 
                 attribution_analysis.append({
@@ -7647,7 +6502,7 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
             'portfolio_metrics': {
                 'total_return': portfolio_return,
                 'total_risk': portfolio_risk,
-                'sharpe_ratio': (portfolio_return - 0.02) / portfolio_risk if portfolio_risk > 0 else 0
+                'sharpe_ratio': (portfolio_return - portfolio_analytics.risk_free_rate) / portfolio_risk if portfolio_risk > 0 else 0
             },
             'attribution_analysis': attribution_analysis,
             'summary': {
@@ -7658,6 +6513,8 @@ async def performance_attribution(portfolio_id: str = None, allocations: str = N
             }
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in performance attribution: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error in performance attribution"))
@@ -7682,29 +6539,8 @@ async def risk_decomposition(allocations: str):
         if len(tickers) < 2:
             raise HTTPException(status_code=400, detail="At least 2 assets required for risk decomposition")
         
-        # Get price data
-        price_data = {}
-        for ticker in tickers:
-            data = _rds.get_monthly_data(ticker)
-            if data and data['prices']:
-                price_data[ticker] = data['prices']
-        
-        if len(price_data) < 2:
-            raise HTTPException(status_code=404, detail="Insufficient price data")
-        
-        # Calculate returns and covariance
-        returns_data = {}
-        for ticker, prices in price_data.items():
-            returns = pd.Series(prices).pct_change(fill_method=None).dropna()
-            returns_data[ticker] = returns
-        
-        # Align returns
-        min_length = min(len(returns) for returns in returns_data.values())
-        aligned_returns = {}
-        for ticker, returns in returns_data.items():
-            aligned_returns[ticker] = returns.iloc[-min_length:]
-        
-        returns_df = pd.DataFrame(aligned_returns)
+        returns_df = _aligned_returns_or_error(tickers)
+        aligned_returns = {t: returns_df[t] for t in tickers}
         covariance_matrix = returns_df.cov() * 12  # Annualized
         
         # Calculate portfolio risk
@@ -7769,6 +6605,8 @@ async def risk_decomposition(allocations: str):
             }
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in risk decomposition: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error in risk decomposition")) 
@@ -7864,6 +6702,8 @@ async def check_rebalancing_needs(request: dict):
             }
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error checking rebalancing needs: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error checking rebalancing needs"))
@@ -7887,116 +6727,42 @@ async def track_portfolio_performance(request: dict):
         tickers = [item['symbol'] for item in allocations]
         weights = [item['allocation'] / 100 for item in allocations]
         
-        # Get historical data for all assets
-        price_data = {}
-        for ticker in tickers:
-            data = _rds.get_monthly_data(ticker)
-            if data and data['prices']:
-                price_data[ticker] = data['prices']
+        # Portfolio and equal weighted benchmark, both rebalanced every month
+        returns_df = _aligned_returns_or_error(tickers)
+        if start_date:
+            returns_df = returns_df[returns_df.index >= pd.Period(start_date, 'M')]
+        if end_date:
+            returns_df = returns_df[returns_df.index <= pd.Period(end_date, 'M')]
+        total_weight = sum(weights)
+        portfolio_returns = sum(returns_df[t] * (w / total_weight) for t, w in zip(tickers, weights))
+        benchmark_returns = returns_df.mean(axis=1)
+        try:
+            portfolio_summary = summarize_returns(portfolio_returns)
+            benchmark_summary = summarize_returns(benchmark_returns)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
         
-        if not price_data:
-            raise HTTPException(status_code=404, detail="No price data available")
-        
-        # Calculate portfolio performance over time
-        portfolio_values = []
-        benchmark_values = []  # Equal-weighted benchmark
-        
-        # Find common date range
-        all_dates = set()
-        for ticker, prices in price_data.items():
-            if isinstance(prices, dict):  # If prices is a date-price dict
-                all_dates.update(prices.keys())
-            else:  # If prices is a list
-                all_dates.update(range(len(prices)))
-        
-        if isinstance(list(all_dates)[0], str):  # Date strings
-            sorted_dates = sorted(all_dates)
-        else:  # Numeric indices
-            sorted_dates = sorted(all_dates)
-        
-        # Calculate portfolio value at each point
-        for date_idx in sorted_dates:
-            portfolio_value = 0
-            benchmark_value = 0
-            
-            for i, ticker in enumerate(tickers):
-                if ticker in price_data:
-                    if isinstance(price_data[ticker], dict):
-                        price = price_data[ticker].get(str(date_idx), 0)
-                    else:
-                        price = price_data[ticker][date_idx] if date_idx < len(price_data[ticker]) else 0
-                    
-                    if price > 0:
-                        portfolio_value += weights[i] * price
-                        benchmark_value += (1 / len(tickers)) * price
-            
-            if portfolio_value > 0:
-                portfolio_values.append(portfolio_value)
-                benchmark_values.append(benchmark_value)
-        
-        # Calculate performance metrics
-        if len(portfolio_values) > 1:
-            portfolio_returns = []
-            benchmark_returns = []
-            
-            for i in range(1, len(portfolio_values)):
-                if portfolio_values[i-1] > 0:
-                    portfolio_ret = (portfolio_values[i] - portfolio_values[i-1]) / portfolio_values[i-1]
-                    portfolio_returns.append(portfolio_ret)
-                
-                if benchmark_values[i-1] > 0:
-                    benchmark_ret = (benchmark_values[i] - benchmark_values[i-1]) / benchmark_values[i-1]
-                    benchmark_returns.append(benchmark_ret)
-            
-            # Portfolio metrics
-            total_return = (portfolio_values[-1] / portfolio_values[0] - 1) * 100 if portfolio_values[0] > 0 else 0
-            annualized_return = ((portfolio_values[-1] / portfolio_values[0]) ** (12 / len(portfolio_values)) - 1) * 100 if portfolio_values[0] > 0 else 0
-            volatility = np.std(portfolio_returns) * np.sqrt(12) * 100 if portfolio_returns else 0
-            sharpe_ratio = (np.mean(portfolio_returns) * 12 - 0.02) / (np.std(portfolio_returns) * np.sqrt(12)) if portfolio_returns and np.std(portfolio_returns) > 0 else 0
-            
-            # Benchmark metrics
-            benchmark_total_return = (benchmark_values[-1] / benchmark_values[0] - 1) * 100 if benchmark_values[0] > 0 else 0
-            benchmark_annualized_return = ((benchmark_values[-1] / benchmark_values[0]) ** (12 / len(benchmark_values)) - 1) * 100 if benchmark_values[0] > 0 else 0
-            
-            # Tracking error and information ratio
-            excess_returns = [p - b for p, b in zip(portfolio_returns, benchmark_returns)]
-            tracking_error = np.std(excess_returns) * np.sqrt(12) * 100 if excess_returns else 0
-            information_ratio = (np.mean(excess_returns) * 12) / (np.std(excess_returns) * np.sqrt(12)) if excess_returns and np.std(excess_returns) > 0 else 0
-            
-            # Maximum drawdown
-            peak = portfolio_values[0]
-            max_drawdown = 0
-            for value in portfolio_values:
-                if value > peak:
-                    peak = value
-                drawdown = (peak - value) / peak * 100 if peak > 0 else 0
-                max_drawdown = max(max_drawdown, drawdown)
-            
-            performance_metrics = {
-                'total_return_pct': round(total_return, 2),
-                'annualized_return_pct': round(annualized_return, 2),
-                'volatility_pct': round(volatility, 2),
-                'sharpe_ratio': round(sharpe_ratio, 2),
-                'max_drawdown_pct': round(max_drawdown, 2),
-                'tracking_error_pct': round(tracking_error, 2),
-                'information_ratio': round(information_ratio, 2),
-                'benchmark_total_return_pct': round(benchmark_total_return, 2),
-                'benchmark_annualized_return_pct': round(benchmark_annualized_return, 2),
-                'excess_return_pct': round(total_return - benchmark_total_return, 2)
-            }
-        else:
-            performance_metrics = {
-                'total_return_pct': 0,
-                'annualized_return_pct': 0,
-                'volatility_pct': 0,
-                'sharpe_ratio': 0,
-                'max_drawdown_pct': 0,
-                'tracking_error_pct': 0,
-                'information_ratio': 0,
-                'benchmark_total_return_pct': 0,
-                'benchmark_annualized_return_pct': 0,
-                'excess_return_pct': 0
-            }
+        sorted_dates = [str(month) for month in returns_df.index]
+        portfolio_values = (1 + portfolio_returns).cumprod().tolist()
+        benchmark_values = (1 + benchmark_returns).cumprod().tolist()
+        excess_returns = portfolio_returns - benchmark_returns
+        tracking_error = float(excess_returns.std() * np.sqrt(12))
+        total_return = portfolio_values[-1] - 1
+        benchmark_total_return = benchmark_values[-1] - 1
+        sharpe = sharpe_ratio(
+            portfolio_summary['expected_return'], portfolio_summary['risk'], portfolio_analytics.risk_free_rate)
+        performance_metrics = {
+            'total_return_pct': round(total_return * 100, 2),
+            'annualized_return_pct': round(portfolio_summary['compound_return'] * 100, 2),
+            'volatility_pct': round(portfolio_summary['risk'] * 100, 2),
+            'sharpe_ratio': None if sharpe is None else round(sharpe, 2),
+            'max_drawdown_pct': round(-portfolio_summary['max_drawdown'] * 100, 2),
+            'tracking_error_pct': round(tracking_error * 100, 2),
+            'information_ratio': round(float(excess_returns.mean() * 12 / tracking_error), 2) if tracking_error > 1e-12 else None,
+            'benchmark_total_return_pct': round(benchmark_total_return * 100, 2),
+            'benchmark_annualized_return_pct': round(benchmark_summary['compound_return'] * 100, 2),
+            'excess_return_pct': round((total_return - benchmark_total_return) * 100, 2)
+        }
         
         return {
             'portfolio_snapshot': portfolio_snapshot,
@@ -8017,6 +6783,8 @@ async def track_portfolio_performance(request: dict):
             }
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error tracking portfolio performance: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Error tracking portfolio performance"))
@@ -8352,73 +7120,6 @@ async def get_enhanced_ticker_table_html():
         logger.error(f"Error serving enhanced HTML: {e}")
         raise HTTPException(status_code=500, detail=safe_error_detail(e, "Failed to serve HTML"))
 
-# Portfolio name and description generation functions
-def _generate_portfolio_name(risk_profile: str, option: int) -> str:
-    """Generate descriptive portfolio names based on risk profile and option"""
-    names = {
-        'very-conservative': [
-            'Capital Preservation Portfolio',
-            'Defensive Income Portfolio', 
-            'Stable Growth Portfolio'
-        ],
-        'conservative': [
-            'Income & Stability Portfolio',
-            'Balanced Conservative Portfolio',
-            'Moderate Growth Portfolio'
-        ],
-        'moderate': [
-            'Core Diversified Portfolio',
-            'Balanced Growth Portfolio',
-            'Moderate Growth Portfolio'
-        ],
-        'aggressive': [
-            'Growth Momentum Portfolio',
-            'Innovation Focus Portfolio',
-            'High Growth Portfolio'
-        ],
-        'very-aggressive': [
-            'Maximum Growth Portfolio',
-            'Disruptive Tech Portfolio',
-            'High Conviction Portfolio'
-        ]
-    }
-    
-    profile_names = names.get(risk_profile, names['moderate'])
-    return profile_names[option % len(profile_names)]
-
-def _generate_portfolio_description(risk_profile: str, option: int) -> str:
-    """Generate portfolio descriptions based on risk profile and option"""
-    descriptions = {
-        'very-conservative': [
-            'Defensive strategy focused on stable dividend stocks and capital preservation. Ideal for investors who prioritize safety over growth.',
-            'Conservative approach combining steady income generation with minimal risk exposure. Suitable for retirees and conservative investors.',
-            'Balanced defensive strategy offering modest growth potential while maintaining capital stability.'
-        ],
-        'conservative': [
-            'Balanced approach combining steady income generation with moderate growth potential. Suitable for conservative investors seeking reliable returns.',
-            'Conservative growth strategy with focus on established companies and dividend-paying stocks.',
-            'Moderate growth approach with emphasis on stability and consistent performance.'
-        ],
-        'moderate': [
-            'Diversified mix of growth and value stocks offering balanced risk-return profile. Perfect for investors comfortable with moderate market volatility.',
-            'Growth-focused strategy with sector diversification and risk management. Designed for investors seeking balanced growth.',
-            'Innovation-driven approach with stability anchors. Combines growth potential with risk management.'
-        ],
-        'aggressive': [
-            'High-growth strategy targeting companies with strong momentum and innovation potential. Designed for investors seeking above-market returns.',
-            'Innovation-focused portfolio emphasizing disruptive technologies and emerging trends.',
-            'Growth-oriented strategy with focus on high-potential companies and emerging markets.'
-        ],
-        'very-aggressive': [
-            'High-conviction growth strategy focusing on disruptive technologies and emerging trends. For investors with high risk tolerance seeking maximum growth potential.',
-            'Maximum growth portfolio targeting the most innovative and high-potential companies.',
-            'High-conviction strategy focusing on emerging trends and disruptive technologies.'
-        ]
-    }
-    
-    profile_descriptions = descriptions.get(risk_profile, descriptions['moderate'])
-    return profile_descriptions[option % len(profile_descriptions)]
-
 # (force-refresh-expired-data, smart-monthly-refresh -> routers/admin.py)
 
 # New: Table-friendly portfolios endpoint (all profiles + strategy portfolios)
@@ -8467,7 +7168,7 @@ def get_all_portfolios_table_data():
         # 1. Get ALL regular portfolios for each risk profile (directly from Redis)
         for rp in risk_profiles:
             # Load all portfolios directly from Redis (bypass rotation logic)
-            bucket_key = f"portfolio_bucket:{rp}"
+            bucket_key = cache_keys.portfolio_bucket(rp)
             portfolios = []
             
             # Load all portfolios from Redis (up to 12 per profile)
@@ -8696,72 +7397,6 @@ async def estimate_portfolio_regeneration():
 # VISUALIZATION ENDPOINTS - Agent 2 Implementation
 # ============================================================================
 
-# Helper utilities for visualization endpoints
-def _build_portfolio_metrics_cache_key(risk_profile: str, allocations: List[Dict]) -> str:
-    """Build cache key for portfolio metrics using md5 hash."""
-    try:
-        rounded_parts = []
-        for a in sorted(allocations, key=lambda x: x.get('symbol', '')):
-            try:
-                rounded_alloc = float(f"{float(a.get('allocation', 0.0)):.1f}")
-            except Exception:
-                rounded_alloc = 0.0
-            rounded_parts.append(f"{a.get('symbol', '')}:{rounded_alloc:.1f}")
-        key_raw = f"{risk_profile}|" + "|".join(rounded_parts)
-        return f"portfolio:metrics:{hashlib.md5(key_raw.encode()).hexdigest()}"
-    except Exception as e:
-        logger.error(f"Error building cache key: {e}")
-        return None
-
-def _load_portfolio_metrics_from_cache(key: str) -> Optional[Dict]:
-    """Load portfolio metrics from Redis cache."""
-    if not key:
-        return None
-    try:
-        r = _rds.redis_client
-        if r is None:
-            return None
-        raw = r.get(key)
-        if raw:
-            return json.loads(raw)
-    except Exception as e:
-        logger.debug(f"Error loading portfolio metrics from cache: {e}")
-    return None
-
-def _store_portfolio_metrics_cache(key: str, metrics: Dict) -> bool:
-    """Store portfolio metrics in Redis cache."""
-    if not key:
-        return False
-    try:
-        r = _rds.redis_client
-        if r is None:
-            return False
-        ttl_days = getattr(redis_manager, 'PORTFOLIO_TTL_DAYS', 28) if redis_manager else 28
-        r.setex(key, ttl_days * 24 * 3600, json.dumps(metrics))
-        return True
-    except Exception as e:
-        logger.debug(f"Error storing portfolio metrics in cache: {e}")
-    return False
-
-def _get_stock_cached_metrics(symbol: str) -> Optional[Dict]:
-    """Get cached metrics for a stock symbol. Returns {returnValue, risk, sector} or None."""
-    try:
-        symbol = symbol.upper()
-        metrics = _rds.get_cached_metrics(symbol)
-        sector_data = _rds._load_from_cache(symbol, 'sector')
-        
-        if metrics is None:
-            return None
-        
-        return {
-            'returnValue': metrics.get('annualized_return'),
-            'risk': metrics.get('risk'),
-            'sector': sector_data.get('sector', 'Unknown') if sector_data else 'Unknown'
-        }
-    except Exception as e:
-        logger.debug(f"Error getting cached metrics for {symbol}: {e}")
-        return None
-
 def _record_warning(warnings: List[str], message: str):
     """Add a warning message to the warnings list."""
     if message and message not in warnings:
@@ -8770,8 +7405,9 @@ def _record_warning(warnings: List[str], message: str):
 # Pydantic models for visualization endpoints
 class ScatterPoint(BaseModel):
     label: str
-    risk: float
-    returnValue: float  # Using returnValue instead of return (reserved keyword)
+    # None means that the figure is missing. It is never replaced by a typed in value.
+    risk: Optional[float] = None
+    returnValue: Optional[float] = None  # Compound yearly return as a decimal
     symbol: Optional[str] = None
     sector: Optional[str] = None
 
@@ -8835,406 +7471,67 @@ class VisualizationDataResponse(BaseModel):
 
 async def build_scatter_data(request: ScatterDataRequest) -> ScatterDataResponse:
     """
-    Build scatter data for visualization by combining selected portfolio metrics with benchmark portfolios.
+    Build scatter data: the selected portfolio, the other recommendations and every stock in them.
+
+    All returns are compound yearly returns as decimals. A loss is a negative
+    number. A stock without prices has no figures and is named in warnings.
     """
     import time
-    
     start_time = time.time()
-    warnings: List[str] = []
-    points: List[Dict[str, Any]] = []
-    ticker_points: List[Dict[str, Any]] = []
-    cache_hits = 0
-    cache_misses = 0
-    
-    try:
-        selected_portfolio = request.selectedPortfolio
-        all_recommendations = request.allRecommendations
-        selected_portfolio_index = request.selectedPortfolioIndex
-        risk_profile = request.riskProfile
-        
-        # Process selected portfolio
-        selected_allocations = [{'symbol': a.symbol, 'allocation': a.allocation} for a in selected_portfolio]
-        
-        # Check if allocations match original recommendation
-        original_recommendation = None
-        if 0 <= selected_portfolio_index < len(all_recommendations):
-            original_recommendation = all_recommendations[selected_portfolio_index]
-            original_allocs = original_recommendation.get('portfolio', [])
-            if len(original_allocs) == len(selected_allocations):
-                # Check if allocations match (within tolerance)
-                matches = True
-                for orig, sel in zip(original_allocs, selected_allocations):
-                    if orig.get('symbol') != sel.get('symbol') or abs(orig.get('allocation', 0) - sel.get('allocation', 0)) > 0.1:
-                        matches = False
-                        break
-                if matches:
-                    # Reuse recommendation metrics directly
-                    portfolio_metrics = {
-                        'expected_return': original_recommendation.get('expectedReturn', 0.0),
-                        'risk': original_recommendation.get('risk', 0.0)
-                    }
-                    cache_hits += 1
-                else:
-                    # Check portfolio metrics cache
-                    cache_key = _build_portfolio_metrics_cache_key(risk_profile, selected_allocations)
-                    portfolio_metrics = _load_portfolio_metrics_from_cache(cache_key)
-                    if portfolio_metrics:
-                        cache_hits += 1
-                    else:
-                        # Compute metrics
-                        portfolio_data = {'allocations': selected_allocations}
-                        portfolio_metrics = portfolio_analytics.calculate_real_portfolio_metrics(portfolio_data)
-                        _store_portfolio_metrics_cache(cache_key, portfolio_metrics)
-                        cache_misses += 1
-            else:
-                # Check portfolio metrics cache
-                cache_key = _build_portfolio_metrics_cache_key(risk_profile, selected_allocations)
-                portfolio_metrics = _load_portfolio_metrics_from_cache(cache_key)
-                if portfolio_metrics:
-                    cache_hits += 1
-                else:
-                    # Compute metrics
-                    portfolio_data = {'allocations': selected_allocations}
-                    portfolio_metrics = portfolio_analytics.calculate_real_portfolio_metrics(portfolio_data)
-                    _store_portfolio_metrics_cache(cache_key, portfolio_metrics)
-                    cache_misses += 1
-        else:
-            # Check portfolio metrics cache
-            cache_key = _build_portfolio_metrics_cache_key(risk_profile, selected_allocations)
-            portfolio_metrics = _load_portfolio_metrics_from_cache(cache_key)
-            if portfolio_metrics:
-                cache_hits += 1
-            else:
-                # Compute metrics
-                portfolio_data = {'allocations': selected_allocations}
-                portfolio_metrics = portfolio_analytics.calculate_real_portfolio_metrics(portfolio_data)
-                _store_portfolio_metrics_cache(cache_key, portfolio_metrics)
-                cache_misses += 1
-        
-        def _to_decimal_return(val):
-            """Ensure return is decimal (0.12 for 12%). If > 1, assume percentage format."""
-            v = float(val) if val is not None else 0.0
-            return v / 100.0 if abs(v) > 1 else v
 
-        def _to_decimal_risk(val):
-            """Ensure risk is decimal (0.15 for 15%). If > 1, assume percentage format."""
-            v = float(val) if val is not None else 0.0
-            return v / 100.0 if v > 1 else v
+    selected_allocations = [{'symbol': a.symbol, 'allocation': a.allocation} for a in request.selectedPortfolio]
+    selected_metrics = _real_metrics_or_error(selected_allocations)
+    points = [ScatterPoint(
+        label='Selected Portfolio',
+        risk=selected_metrics['risk'],
+        returnValue=selected_metrics['compound_return'],
+    )]
 
-        # Build scatter point for selected portfolio (chart expects decimals)
-        selected_point = {
-            'label': 'Selected Portfolio',
-            'risk': _to_decimal_risk(portfolio_metrics.get('risk', 0.0)),
-            'returnValue': _to_decimal_return(portfolio_metrics.get('expected_return', 0.0)),
-            'symbol': None,
-            'sector': None
-        }
-        points.append(selected_point)
-        
-        # Process benchmark portfolios (excluding selected index)
-        benchmark_index = 0
-        for idx, recommendation in enumerate(all_recommendations):
-            if idx == selected_portfolio_index:
-                continue
-            
-            benchmark_label = f"Benchmark {benchmark_index + 1}"
-            benchmark_index += 1
-            
-            # Use recommendation-level metrics (chart expects decimals)
-            exp_ret = recommendation.get('expectedReturn') or recommendation.get('expected_return', 0.0)
-            rsk = recommendation.get('risk', 0.0)
-            
-            # Build scatter point for benchmark
-            benchmark_point = {
-                'label': benchmark_label,
-                'risk': _to_decimal_risk(rsk),
-                'returnValue': _to_decimal_return(exp_ret),
-                'symbol': None,
-                'sector': None
-            }
-            points.append(benchmark_point)
-        
-        # Build individual ticker-level points for Ticker View
+    holdings = [('Selected Portfolio', a['symbol'].upper()) for a in selected_allocations]
+    benchmark_number = 0
+    for idx, recommendation in enumerate(request.allRecommendations):
+        if idx == request.selectedPortfolioIndex:
+            continue
+        benchmark_number += 1
+        label = f"Benchmark {benchmark_number}"
+        points.append(ScatterPoint(
+            label=label,
+            risk=_sanitize_number(recommendation.get('risk')),
+            returnValue=_sanitize_number(recommendation.get('compoundReturn')),
+        ))
+        for allocation in recommendation.get('portfolio') or recommendation.get('allocations') or []:
+            if allocation.get('symbol'):
+                holdings.append((label, allocation['symbol'].upper()))
+
+    figures: Dict[str, Dict[str, Any]] = {}
+    for _, ticker in holdings:
+        if ticker in figures:
+            continue
+        data = _rds.get_monthly_data(ticker) or {}
+        figures[ticker] = {'sector': data.get('sector') or 'Unknown', 'risk': None, 'returnValue': None}
         try:
-            logger.debug(
-                f"Building ticker points for {len(selected_portfolio)} selected portfolio tickers and {len(all_recommendations)} recommendations"
-            )
-            # Add tickers from selected portfolio
-            for stock in selected_portfolio:
-                ticker = stock.symbol.upper()
+            summary = portfolio_analytics.calculate_asset_metrics(data.get('prices'))
+        except ValueError:
+            continue
+        figures[ticker].update(risk=summary['risk'], returnValue=summary['compound_return'])
 
-                cached_metrics = _rds._load_from_cache(ticker, 'metrics')
-                cached_sector = _rds._load_from_cache(ticker, 'sector')
-                cached_prices = _rds._load_from_cache(ticker, 'prices')
+    missing = sorted(t for t, f in figures.items() if f['returnValue'] is None)
+    warnings = [f"Price data is missing for {', '.join(missing)}, so no figures are shown."] if missing else []
 
-                # Fallback: ensure cached data exists by warming if necessary
-                if cached_prices is None or cached_sector is None:
-                    monthly_data = _rds.get_monthly_data(ticker)
-                    if monthly_data:
-                        try:
-                            if cached_prices is None and monthly_data.get('prices') and monthly_data.get('dates'):
-                                prices_series = pd.Series(
-                                    monthly_data['prices'],
-                                    index=pd.to_datetime(monthly_data['dates'])
-                                )
-                                cached_prices = prices_series
-                        except Exception as price_error:
-                            logger.debug(f"Failed to rebuild price series for {ticker}: {price_error}")
-                        if cached_sector is None:
-                            cached_sector = {
-                                'sector': monthly_data.get('sector', 'Unknown'),
-                                'industry': monthly_data.get('industry', 'Unknown'),
-                                'companyName': monthly_data.get('company_name', ticker),
-                                'country': monthly_data.get('country', 'Unknown'),
-                                'exchange': monthly_data.get('exchange', 'Unknown'),
-                            }
-
-                if cached_metrics is None:
-                    try:
-                        cached_metrics = _rds.get_cached_metrics(ticker)
-                    except Exception as metrics_error:
-                        logger.debug(f"Failed to load cached metrics for {ticker}: {metrics_error}")
-
-                ticker_risk = None
-                ticker_return = None
-
-                if cached_metrics:
-                    ticker_risk = cached_metrics.get('risk') or cached_metrics.get('annualized_risk')
-                    ticker_return = cached_metrics.get('annualized_return') or cached_metrics.get('annual_return')
-
-                    if ticker_risk is not None and ticker_risk > 1:
-                        ticker_risk = ticker_risk / 100.0
-                    if ticker_return is not None and ticker_return > 1:
-                        ticker_return = ticker_return / 100.0
-
-                    if (ticker_risk is None or ticker_return is None) and cached_prices is not None:
-                        try:
-                            import pandas as pd
-                            import numpy as np
-
-                            if hasattr(cached_prices, 'pct_change'):
-                                returns = cached_prices.pct_change(fill_method=None).dropna()
-                            else:
-                                if isinstance(cached_prices, dict):
-                                    prices_series = pd.Series(cached_prices)
-                                else:
-                                    prices_series = pd.Series(cached_prices)
-                                returns = prices_series.pct_change(fill_method=None).dropna()
-
-                            if len(returns) >= 12:
-                                if ticker_return is None:
-                                    ticker_return = float((1 + returns.mean()) ** 12 - 1)
-
-                                if ticker_risk is None:
-                                    ticker_risk = float(returns.std() * np.sqrt(12))
-                        except Exception as e:
-                            logger.debug(f"Failed to calculate metrics for {ticker}: {e}")
-
-                # Extract sector info regardless of price data availability
-                sector = 'Unknown'
-                if cached_sector:
-                    if isinstance(cached_sector, dict):
-                        sector = cached_sector.get('sector', 'Unknown')
-                    elif isinstance(cached_sector, str):
-                        sector = cached_sector
-
-                # Add ticker point if we have price data (for scatter plot)
-                if cached_prices is not None:
-                    if ticker_risk is None:
-                        ticker_risk = 0.15
-                    if ticker_return is None:
-                        ticker_return = 0.08
-                    # Ensure display values are valid so chart shows ticker (frontend filters out return<=0 or risk<0)
-                    display_risk = max(0.01, float(ticker_risk))
-                    display_return = float(ticker_return) if float(ticker_return) > 0 else 0.005
-
-                    ticker_points.append({
-                        'label': 'Selected Portfolio',
-                        'symbol': ticker,
-                        'risk': display_risk,
-                        'returnValue': display_return,
-                        'sector': sector
-                    })
-                elif sector != 'Unknown':
-                    # Add ticker point with sector info even without price data
-                    # This ensures sector allocation works for all tickers with sector data
-                    ticker_points.append({
-                        'label': 'Selected Portfolio',
-                        'symbol': ticker,
-                        'risk': 0.15,  # Default risk
-                        'returnValue': 0.08,  # Default return
-                        'sector': sector
-                    })
-                else:
-                    # No price and no sector: still show ticker so frontend does not report "insufficient data"
-                    ticker_points.append({
-                        'label': 'Selected Portfolio',
-                        'symbol': ticker,
-                        'risk': 0.15,
-                        'returnValue': 0.08,
-                        'sector': 'Unknown'
-                    })
-
-            # Add tickers from benchmark portfolios
-            benchmark_index = 0
-            for idx, recommendation in enumerate(all_recommendations):
-                if idx == selected_portfolio_index:
-                    continue
-
-                benchmark_label = f"Benchmark {benchmark_index + 1}"
-                benchmark_index += 1
-
-                recommendation_allocs = recommendation.get('portfolio', [])
-                if not recommendation_allocs:
-                    recommendation_allocs = recommendation.get('allocations', [])
-
-                for alloc_dict in recommendation_allocs:
-                    ticker = alloc_dict.get('symbol', '').upper()
-                    if not ticker:
-                        continue
-
-                    cached_metrics = _rds._load_from_cache(ticker, 'metrics')
-                    cached_sector = _rds._load_from_cache(ticker, 'sector')
-                    cached_prices = _rds._load_from_cache(ticker, 'prices')
-
-                    if cached_prices is None or cached_sector is None:
-                        monthly_data = _rds.get_monthly_data(ticker)
-                        if monthly_data:
-                            try:
-                                if cached_prices is None and monthly_data.get('prices') and monthly_data.get('dates'):
-                                    prices_series = pd.Series(
-                                        monthly_data['prices'],
-                                        index=pd.to_datetime(monthly_data['dates'])
-                                    )
-                                    cached_prices = prices_series
-                            except Exception as price_error:
-                                logger.debug(f"Failed to rebuild price series for {ticker}: {price_error}")
-                            if cached_sector is None:
-                                cached_sector = {
-                                    'sector': monthly_data.get('sector', 'Unknown'),
-                                    'industry': monthly_data.get('industry', 'Unknown'),
-                                    'companyName': monthly_data.get('company_name', ticker),
-                                    'country': monthly_data.get('country', 'Unknown'),
-                                    'exchange': monthly_data.get('exchange', 'Unknown'),
-                                }
-
-                    if cached_metrics is None:
-                        try:
-                            cached_metrics = _rds.get_cached_metrics(ticker)
-                        except Exception as metrics_error:
-                            logger.debug(f"Failed to load cached metrics for {ticker}: {metrics_error}")
-
-                    ticker_risk = None
-                    ticker_return = None
-
-                    if cached_metrics:
-                        ticker_risk = cached_metrics.get('risk') or cached_metrics.get('annualized_risk')
-                        ticker_return = cached_metrics.get('annualized_return') or cached_metrics.get('annual_return')
-
-                        if ticker_risk is not None and ticker_risk > 1:
-                            ticker_risk = ticker_risk / 100.0
-                        if ticker_return is not None and ticker_return > 1:
-                            ticker_return = ticker_return / 100.0
-
-                    if (ticker_risk is None or ticker_return is None) and cached_prices is not None:
-                        try:
-                            import pandas as pd
-                            import numpy as np
-
-                            if hasattr(cached_prices, 'pct_change'):
-                                returns = cached_prices.pct_change(fill_method=None).dropna()
-                            else:
-                                if isinstance(cached_prices, dict):
-                                    prices_series = pd.Series(cached_prices)
-                                else:
-                                    prices_series = pd.Series(cached_prices)
-                                returns = prices_series.pct_change(fill_method=None).dropna()
-
-                            if len(returns) >= 12:
-                                if ticker_return is None:
-                                    ticker_return = float((1 + returns.mean()) ** 12 - 1)
-
-                                if ticker_risk is None:
-                                    ticker_risk = float(returns.std() * np.sqrt(12))
-                        except Exception as e:
-                            logger.debug(f"Failed to calculate metrics for {ticker}: {e}")
-
-                    # Extract sector info regardless of price data availability
-                    sector = 'Unknown'
-                    if cached_sector:
-                        if isinstance(cached_sector, dict):
-                            sector = cached_sector.get('sector', 'Unknown')
-                        elif isinstance(cached_sector, str):
-                            sector = cached_sector
-
-                    # Add ticker point if we have price data (for scatter plot)
-                    if cached_prices is not None:
-                        if ticker_risk is None:
-                            ticker_risk = 0.15
-                        if ticker_return is None:
-                            ticker_return = 0.08
-                        # Ensure display values are valid so chart shows ticker (frontend filters out return<=0 or risk<0)
-                        display_risk = max(0.01, float(ticker_risk))
-                        display_return = float(ticker_return) if float(ticker_return) > 0 else 0.005
-
-                        ticker_points.append({
-                            'label': benchmark_label,
-                            'symbol': ticker,
-                            'risk': display_risk,
-                            'returnValue': display_return,
-                            'sector': sector
-                        })
-                    elif sector != 'Unknown':
-                        # Add ticker point with sector info even without price data
-                        # This ensures sector allocation works for all tickers with sector data
-                        ticker_points.append({
-                            'label': benchmark_label,
-                            'symbol': ticker,
-                            'risk': 0.15,  # Default risk
-                            'returnValue': 0.08,  # Default return
-                            'sector': sector
-                        })
-                    else:
-                        # No price and no sector: still show ticker for consistency
-                        ticker_points.append({
-                            'label': benchmark_label,
-                            'symbol': ticker,
-                            'risk': 0.15,
-                            'returnValue': 0.08,
-                            'sector': 'Unknown'
-                        })
-
-            logger.info(f"Built {len(ticker_points)} ticker points for visualization")
-        except Exception as e:
-            import traceback
-            error_trace = traceback.format_exc()
-            logger.warning(f"Error building ticker points: {e}\n{error_trace}")
-
-        palette = ['#2c5aa0', '#1e3d6f', '#4a90e2', '#6ba3d6', '#8bb5c9', '#aac7bc']
-        
-        elapsed_time = time.time() - start_time
-        logger.info(f"Scatter data prepared in {elapsed_time:.3f}s (cache hits: {cache_hits}, misses: {cache_misses})")
-        
-        return ScatterDataResponse(
-            points=[ScatterPoint(**p) for p in points],
-            tickerPoints=[ScatterPoint(**p) for p in ticker_points] if ticker_points else None,
-            palette=palette,
-            warnings=warnings,
-            metadata={
-                'pointCount': len(points),
-                'tickerPointCount': len(ticker_points),
-                'cacheHits': cache_hits,
-                'cacheMisses': cache_misses,
-                'elapsedTime': elapsed_time
-            }
-        )
-        
-    except Exception as e:
-        import traceback
-        error_trace = traceback.format_exc()
-        error_msg = str(e) if str(e) else type(e).__name__
-        logger.error(f"Error preparing scatter data: {error_msg}\n{error_trace}")
-        raise HTTPException(status_code=500, detail=f"Scatter data preparation failed: {error_msg}")
+    elapsed_time = time.time() - start_time
+    logger.info(f"Scatter data prepared in {elapsed_time:.3f}s")
+    return ScatterDataResponse(
+        points=points,
+        tickerPoints=[ScatterPoint(label=label, symbol=ticker, **figures[ticker]) for label, ticker in holdings] or None,
+        palette=['#2c5aa0', '#1e3d6f', '#4a90e2', '#6ba3d6', '#8bb5c9', '#aac7bc'],
+        warnings=warnings,
+        metadata={
+            'pointCount': len(points),
+            'tickerPointCount': len(holdings),
+            'missingTickers': missing,
+            'elapsedTime': elapsed_time
+        }
+    )
 
 @analytics_router.get("/visualization/correlation-matrix", response_model=CorrelationMatrixResponse)
 async def correlation_matrix(

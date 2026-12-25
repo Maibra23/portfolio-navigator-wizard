@@ -15,6 +15,7 @@ from typing import List, Dict, Optional, Tuple
 from .portfolio_stock_selector import PortfolioStockSelector
 from .enhanced_stock_selector import EnhancedStockSelector
 from .port_analytics import PortfolioAnalytics
+from . import portfolio_cache_keys as cache_keys
 from .enhanced_portfolio_config import EnhancedPortfolioConfig
 
 logger = logging.getLogger(__name__)
@@ -304,7 +305,6 @@ class EnhancedPortfolioGenerator:
             
             total_time = time.time() - start_time
             logger.info(f"✅ Successfully generated {len(portfolios)} unique portfolios for {risk_profile} in {total_time:.2f}s")
-            logger.info(f"📊 Performance: {total_time/len(portfolios):.3f}s per portfolio (with ticker exclusion)")
 
             # Store portfolios in Redis using the standard format (optional, skip for test runs)
             if store_to_redis:
@@ -322,14 +322,12 @@ class EnhancedPortfolioGenerator:
             # Calculate and log generation statistics
             compliant_count = sum(1 for p in portfolios if p.get('quality_status') == 'COMPLIANT')
             acceptable_count = sum(1 for p in portfolios if p.get('quality_status') == 'ACCEPTABLE')
-            fallback_count = sum(1 for p in portfolios if p.get('is_fallback', False))
             
             logger.info(
                 f"✅ Generation complete for {risk_profile}: "
                 f"{len(portfolios)}/12 portfolios - "
                 f"COMPLIANT: {compliant_count}, "
-                f"ACCEPTABLE: {acceptable_count}, "
-                f"FALLBACK: {fallback_count}"
+                f"ACCEPTABLE: {acceptable_count}"
             )
             
             # Store Top Pick for quick retrieval by API (expectedReturn-based)
@@ -338,7 +336,7 @@ class EnhancedPortfolioGenerator:
                     def _score(p):
                         return float(p.get('expectedReturn', 0.0))
                     top = max(portfolios, key=_score)
-                    cache_key = f"portfolio:top_pick:{risk_profile}"
+                    cache_key = cache_keys.top_pick(risk_profile)
                     self.redis_client.setex(cache_key, self.PORTFOLIO_TTL_DAYS * 24 * 3600, json.dumps(top))
                 except Exception as e:
                     logger.debug(f"Top pick store skipped: {e}")
@@ -749,63 +747,6 @@ class EnhancedPortfolioGenerator:
             logger.debug(f"Weight optimization failed: {e}")
             return None
     
-    def _generate_portfolios_parallel(self, risk_profile: str, stock_selector, available_stocks: List[Dict] = None) -> List[Dict]:
-        """Generate portfolios in parallel using ThreadPoolExecutor with enhanced targeting"""
-        import concurrent.futures
-
-        logger.info(f"⚡ Using parallel generation for {self.PORTFOLIOS_PER_PROFILE} portfolios...")
-
-        portfolios = []
-        max_workers = 2  # Process 2 portfolios at a time for speed
-
-        def generate_single(variation_id):
-            """Worker function for parallel generation with enhanced targeting"""
-            import time
-            for attempt in range(self.MAX_RETRY_ATTEMPTS):
-                try:
-                    t0 = time.time()
-                    
-                    # Generate portfolio using the enhanced method
-                    portfolio = self._regenerate_portfolio_with_quality_control(
-                        risk_profile=risk_profile,
-                        variation_id=variation_id,
-                        stock_selector=stock_selector,
-                        available_stocks=available_stocks
-                    )
-                    logger.debug(f"⏱️ gen_single_t={(time.time()-t0):.3f}s var={variation_id} att={attempt}")
-                    return portfolio
-                except Exception as e:
-                    logger.error(f"❌ Failed to generate portfolio {variation_id + 1}: {e}")
-                    break
-
-            # All attempts failed - raise exception instead of using fallback
-            logger.error(f"❌ All attempts failed for portfolio {variation_id + 1}")
-            raise ValueError(f"Failed to generate portfolio {variation_id + 1} after all retries")
-
-        # Generate portfolios in parallel
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            future_to_id = {
-                executor.submit(generate_single, variation_id): variation_id
-                for variation_id in range(self.PORTFOLIOS_PER_PROFILE)
-            }
-
-            for future in concurrent.futures.as_completed(future_to_id):
-                variation_id = future_to_id[future]
-                try:
-                    portfolio = future.result()
-                    portfolios.append(portfolio)
-                    logger.debug(f"✅ Generated portfolio {variation_id + 1} for {risk_profile}")
-                except Exception as e:
-                    logger.error(f"❌ Worker failed for portfolio {variation_id + 1}: {e}")
-                    # Don't append fallback - let the portfolio be missing
-                    # Caller will handle incomplete portfolio sets
-
-        # Sort by variation_id to maintain consistent ordering
-        portfolios.sort(key=lambda p: p.get('variation_id', 0))
-
-        logger.info(f"⚡ Parallel generation complete: {len(portfolios)} portfolios")
-        return portfolios
-    
     def get_return_target(self, risk_profile: str, portfolio_index: int) -> float:
         """Get flexible return target within the acceptable range"""
         import random
@@ -861,51 +802,6 @@ class EnhancedPortfolioGenerator:
         
         return count
     
-    def _generate_single_portfolio_enhanced(self, risk_profile: str, variation_id: int, 
-                                         stock_selector: EnhancedStockSelector, 
-                                         available_stocks: List[Dict] = None,
-                                         return_target: float = None,
-                                         diversification_target: float = None,
-                                         stock_count: int = None) -> Dict:
-        """Generate a single portfolio with enhanced targeting"""
-        
-        for attempt in range(self.MAX_QUALITY_RETRIES):
-            try:
-                # Generate stock allocations with enhanced targeting
-                allocations = stock_selector.select_stocks_for_portfolio(
-                    risk_profile=risk_profile,
-                    portfolio_size=stock_count,
-                    available_stocks=available_stocks,
-                    diversification_target=diversification_target,
-                    return_target=return_target
-                )
-                
-                if not allocations:
-                    logger.warning(f"    Attempt {attempt + 1}: No allocations generated")
-                    continue
-                
-                # Calculate portfolio metrics
-                metrics = self.portfolio_analytics.calculate_real_portfolio_metrics({
-                    'allocations': allocations
-                })
-                
-                # Check if portfolio meets enhanced quality criteria
-                if self._meets_enhanced_quality_criteria(risk_profile, metrics, return_target):
-                    portfolio = self._create_portfolio_dict_enhanced(
-                        risk_profile, variation_id, allocations, metrics
-                    )
-                    return portfolio
-                else:
-                    logger.debug(f"    Attempt {attempt + 1}: Quality criteria not met")
-                    
-            except Exception as e:
-                logger.error(f"    Attempt {attempt + 1} failed: {e}")
-                continue
-        
-        # All attempts failed - raise exception instead of using fallback
-        logger.error(f"❌ All generation attempts failed for {risk_profile} #{variation_id + 1}")
-        raise ValueError(f"Failed to generate valid portfolio for {risk_profile} after all retries")
-    
     def _assess_portfolio_quality(self, risk_profile: str, metrics: Dict, return_target: float) -> Tuple[str, Dict]:
         """
         Three-tier quality assessment: COMPLIANT, ACCEPTABLE, or REJECT
@@ -936,11 +832,6 @@ class EnhancedPortfolioGenerator:
             ret = metrics.get('expected_return', metrics.get('expectedReturn', 0))
             risk = metrics.get('risk', 0)
             
-            # Ensure decimal format (0.18 = 18%)
-            if ret > 1.0:  # Assume percentage if > 1
-                ret = ret / 100
-            if risk > 1.0:  # Assume percentage if > 1
-                risk = risk / 100
             
             # Get valid ranges (these are in decimals)
             min_ret, max_ret = config['return_range']
@@ -993,11 +884,6 @@ class EnhancedPortfolioGenerator:
             expected_return = metrics.get('expected_return', metrics.get('expectedReturn', 0))
             risk = metrics.get('risk', 0)
             
-            # Ensure decimal format
-            if expected_return > 1.0:
-                expected_return = expected_return / 100
-            if risk > 1.0:
-                risk = risk / 100
             
             # CRITICAL: Reject portfolios with non-positive returns
             if expected_return <= 0:
@@ -1080,11 +966,6 @@ class EnhancedPortfolioGenerator:
             ret = portfolio.get('expectedReturn', 0)
             risk = portfolio.get('risk', 0)
             
-            # Convert to decimal if needed
-            if ret > 1.0:
-                ret = ret / 100
-            if risk > 1.0:
-                risk = risk / 100
             
             # 1. Must have positive return
             if ret <= 0:
@@ -1130,19 +1011,15 @@ class EnhancedPortfolioGenerator:
         name = portfolio_names[variation_id % len(portfolio_names)]
         description = portfolio_descriptions[variation_id % len(portfolio_descriptions)]
         
-        # Ensure all metrics are JSON-compliant
-        expected_return = self._sanitize_metric_value(metrics.get('expected_return', 0.10), 0.10)
-        risk = self._sanitize_metric_value(metrics.get('risk', 0.15), 0.15)
-        diversification_score = self._sanitize_metric_value(metrics.get('diversification_score', 75.0), 75.0)
-        
         portfolio = {
             'allocations': allocations,
             'name': name,
             'description': description,
             'symbol_set': [a['symbol'] for a in allocations],
-            'expectedReturn': expected_return,
-            'risk': risk,
-            'diversificationScore': diversification_score,
+            'expectedReturn': metrics['expected_return'],
+            'compoundReturn': metrics['compound_return'],
+            'risk': metrics['risk'],
+            'diversificationScore': metrics['diversification_score'],
             'sectorBreakdown': metrics.get('sector_breakdown', {}),
             'variation_id': variation_id,
             'risk_profile': risk_profile,
@@ -1154,232 +1031,6 @@ class EnhancedPortfolioGenerator:
         
         return portfolio
     
-    def _sanitize_metric_value(self, value: float, default_value: float) -> float:
-        """Ensure metric values are JSON-compliant"""
-        import math
-        
-        # Check for NaN, inf, or -inf
-        if math.isnan(value) or math.isinf(value):
-            logger.warning(f"Invalid metric value detected: {value}, using default: {default_value}")
-            return default_value
-        
-        # Ensure the value is a finite number
-        if not isinstance(value, (int, float)):
-            logger.warning(f"Non-numeric metric value detected: {type(value)}, using default: {default_value}")
-            return default_value
-            
-        return float(value)
-    
-    def _generate_portfolios_sequential(self, risk_profile: str, stock_selector) -> List[Dict]:
-        """Generate portfolios sequentially (original method) with global uniqueness and quality control"""
-        portfolios = []
-
-        for variation_id in range(self.PORTFOLIOS_PER_PROFILE):
-            try:
-                # Generate portfolio with quality control
-                portfolio = self._regenerate_portfolio_with_quality_control(
-                    risk_profile=risk_profile,
-                    variation_id=variation_id,
-                    stock_selector=stock_selector
-                )
-
-                portfolios.append(portfolio)
-                logger.debug(f"✅ Generated portfolio {variation_id + 1} for {risk_profile}")
-
-            except Exception as e:
-                logger.error(f"❌ Failed to generate portfolio {variation_id + 1} for {risk_profile}: {e}")
-                # Don't append fallback - skip this portfolio
-                continue
-
-        # Verify overall portfolio set quality and regenerate if needed
-        if not self._verify_portfolio_set_quality(portfolios, risk_profile):
-            logger.warning(f"Portfolio set for {risk_profile} failed variance check, regenerating worst performers...")
-            portfolios = self._regenerate_worst_portfolios(portfolios, risk_profile, stock_selector)
-
-        return portfolios
-    
-    async def generate_portfolio_bucket_async(self, risk_profile: str) -> List[Dict]:
-        """Generate 12 unique portfolios for a specific risk profile with quality control (async version)"""
-        logger.info(f"🚀 Generating {self.PORTFOLIOS_PER_PROFILE} portfolios for {risk_profile} risk profile (async)...")
-        
-        portfolios = []
-        
-        for variation_id in range(self.PORTFOLIOS_PER_PROFILE):
-            try:
-                # Generate portfolio with quality control
-                portfolio = self._regenerate_portfolio_with_quality_control(
-                    risk_profile=risk_profile,
-                    variation_id=variation_id,
-                    stock_selector=None  # Will create new selector in the method
-                )
-                
-                portfolios.append(portfolio)
-                logger.debug(f"✅ Generated portfolio {variation_id + 1} for {risk_profile}")
-                
-            except Exception as e:
-                logger.error(f"❌ Failed to generate portfolio {variation_id + 1} for {risk_profile}: {e}")
-                # Don't append fallback - skip this portfolio
-                continue
-        
-        # Verify overall portfolio set quality and regenerate if needed
-        if not self._verify_portfolio_set_quality(portfolios, risk_profile):
-            logger.warning(f"Portfolio set for {risk_profile} failed variance check, regenerating worst performers...")
-            # Create a stock selector for regeneration
-            from utils.portfolio_stock_selector import PortfolioStockSelector
-            stock_selector = PortfolioStockSelector(self.data_service)
-            portfolios = self._regenerate_worst_portfolios(portfolios, risk_profile, stock_selector)
-        
-        logger.info(f"✅ Successfully generated {len(portfolios)} portfolios for {risk_profile} (async)")
-        return portfolios
-    
-    def _generate_variation_seed(self, risk_profile: str, variation_id: int) -> int:
-        """Generate deterministic seed for portfolio variation"""
-        # Use a more robust seed generation to ensure uniqueness
-        import hashlib
-        
-        # Create a unique seed string with more variation
-        # Deterministic only on inputs (no time), but higher dispersion
-        seed_string = f"{risk_profile}|vid:{variation_id}|mix:{variation_id * 7 + 13}|rot:{(variation_id * 17) % 97}"
-        
-        # Use SHA-256 hash for better distribution and convert to integer
-        hash_object = hashlib.sha256(seed_string.encode())
-        hash_hex = hash_object.hexdigest()
-        
-        # Use more of the hash for dispersion
-        seed_int = int(hash_hex[:12], 16)
-        
-        # Ensure positive and within reasonable range
-        return abs(seed_int) % 10000000
-    
-    def _generate_single_portfolio_deterministic(self, risk_profile: str, variation_seed: int, variation_id: int, stock_selector=None, available_stocks: List[Dict] = None) -> Dict:
-        """Generate single portfolio using deterministic algorithm with global uniqueness enforcement"""
-
-        # Get portfolio name and description
-        name = self._get_portfolio_name(risk_profile, variation_id)
-        description = self._get_portfolio_description(risk_profile, variation_id)
-
-        # Use shared stock selector if provided, otherwise create new one
-        if stock_selector is None:
-            stock_selector = EnhancedStockSelector(self.data_service)
-
-        # Try to generate unique portfolio with enhanced retry logic
-        for attempt in range(self.MAX_RETRY_ATTEMPTS * 2):  # Double retry attempts
-            import time
-            phase_start = time.time()
-            # Use more variation in seeds to increase uniqueness
-            enhanced_seed = variation_seed + (attempt * 1000) + (variation_id * 100)
-            random.seed(enhanced_seed)
-
-            # Get targeting parameters from enhanced config
-            from .enhanced_portfolio_config import EnhancedPortfolioConfig
-            config = EnhancedPortfolioConfig()
-            
-            # Get specific targets for this portfolio using adaptive targeting
-            return_target = config.get_adaptive_return_target(risk_profile, available_stocks, variation_id)
-            diversification_target = config.get_diversification_score(risk_profile, variation_id)
-            stock_count = config.get_stock_count(risk_profile, variation_id)
-            
-            # Use enhanced stock selection with targeting
-            if available_stocks is not None:
-                allocations = stock_selector.select_stocks_for_portfolio(
-                    risk_profile=risk_profile,
-                    portfolio_size=stock_count,
-                    available_stocks=available_stocks,
-                    diversification_target=diversification_target,
-                    return_target=return_target
-                )
-            else:
-                allocations = stock_selector.select_stocks_for_portfolio(
-                    risk_profile=risk_profile,
-                    portfolio_size=stock_count,
-                    diversification_target=diversification_target,
-                    return_target=return_target
-                )
-            sel_time = time.time() - phase_start
-
-            logger.debug(f"⏱️ select_t={sel_time:.3f}s rp={risk_profile} var={variation_id} att={attempt}")
-            break
-
-        # Calculate portfolio metrics with caching
-        metrics = self._get_cached_metrics(allocations, risk_profile)
-        if not metrics:
-            try:
-                metrics = self.portfolio_analytics.calculate_real_portfolio_metrics({
-                    'allocations': allocations
-                })
-                self._cache_metrics(allocations, risk_profile, metrics)
-            except Exception as e:
-                logger.warning(f"Failed to calculate metrics for {risk_profile}-{variation_id}: {e}")
-                metrics = self._get_fallback_metrics(risk_profile)
-
-        # Calculate data dependency hash
-        data_dependency_hash = self._calculate_data_dependency_hash()
-
-        return {
-            'name': name,
-            'description': description,
-            'allocations': allocations,
-            'symbol_set': [a['symbol'] for a in allocations],
-            'expectedReturn': metrics.get('expected_return', 0.10),
-            'risk': metrics.get('risk', 0.15),
-            'diversificationScore': metrics.get('diversification_score', 75.0),
-            'sectorBreakdown': metrics.get('sector_breakdown', {}),
-            'variation_id': variation_id,
-            'risk_profile': risk_profile,
-            'generated_at': datetime.now().isoformat(),
-            'data_dependency_hash': data_dependency_hash
-        }
-    
-    def _get_portfolio_name(self, risk_profile: str, variation_id: int) -> str:
-        """Get portfolio name for specific risk profile and variation"""
-        names = self.PORTFOLIO_NAMES.get(risk_profile, [])
-        if variation_id < len(names):
-            return names[variation_id]
-        return f"Portfolio {variation_id + 1}"
-    
-    def _get_portfolio_description(self, risk_profile: str, variation_id: int) -> str:
-        """Get portfolio description for specific risk profile and variation"""
-        descriptions = self.PORTFOLIO_DESCRIPTIONS.get(risk_profile, [])
-        if variation_id < len(descriptions):
-            return descriptions[variation_id]
-        return f"Diversified portfolio based on {risk_profile} risk profile"
-    
-    def _ensure_portfolio_uniqueness(self, portfolios: List[Dict]) -> List[Dict]:
-        """Ensure all portfolios have unique stock allocations"""
-        unique_portfolios = []
-        seen_allocations = set()
-        
-        for portfolio in portfolios:
-            # Create a unique key for the portfolio based on stock symbols and allocations
-            allocation_key = self._create_allocation_key(portfolio['allocations'])
-            
-            if allocation_key not in seen_allocations:
-                seen_allocations.add(allocation_key)
-                unique_portfolios.append(portfolio)
-            else:
-                logger.warning(f"⚠️ Duplicate portfolio detected: {portfolio['name']}")
-        
-        return unique_portfolios
-    
-    def _create_allocation_key(self, allocations: List[Dict]) -> str:
-        """Create a unique key for portfolio allocations with enhanced uniqueness"""
-        # Sort allocations by symbol for consistent key generation
-        sorted_allocations = sorted(allocations, key=lambda x: x['symbol'])
-
-        # Create key from symbols and allocations (round to 3 decimals for more precision)
-        # Also include sector information for better uniqueness
-        key_parts = [f"{alloc['symbol']}:{round(alloc['allocation'], 3)}:{alloc.get('sector', 'Unknown')}" for alloc in sorted_allocations]
-        return "|".join(key_parts)
-
-    # NEW: Scoped uniqueness helpers with tolerance and optional variation
-    def _create_allocation_key_scoped(self, allocations: List[Dict], risk_profile: str, tolerance_pct: float = 0.1) -> str:
-        """Simplified uniqueness signature: symbol + allocation only for better diversity"""
-        def bucket(v: float) -> float:
-            return round(v / tolerance_pct) * tolerance_pct
-        sorted_allocations = sorted(allocations, key=lambda x: x['symbol'])
-        parts = [f"{a['symbol']}:{bucket(a['allocation']):.1f}" for a in sorted_allocations]
-        return f"{risk_profile}|" + "|".join(parts)
-
     def _validate_stock_pool_sufficiency(self, stock_selector: PortfolioStockSelector, available_stocks: List[Dict], risk_profile: str) -> Tuple[bool, Dict]:
         """Validate stock pool size, sector diversity, and return feasibility."""
         if not available_stocks:
@@ -1403,8 +1054,6 @@ class EnhancedPortfolioGenerator:
             pool_returns = []
             for s in filtered:
                 r = s.get('return', 0)
-                if r > 1.0:
-                    r = r / 100
                 if r > 0:
                     pool_returns.append(r)
 
@@ -1470,526 +1119,3 @@ class EnhancedPortfolioGenerator:
             logger.debug(f"Stored overlap matrix {key}")
         except Exception as e:
             logger.debug(f"Failed storing overlap matrix: {e}")
-
-    def _is_allocation_unique(self, allocations: List[Dict], risk_profile: str, variation_id: int) -> bool:
-        """Uniqueness disabled: always accept."""
-        return True
-
-    def _mark_allocation_as_used_scoped(self, allocations: List[Dict], risk_profile: str, variation_id: int):
-        """Uniqueness disabled: no-op."""
-        return
-    
-    def _get_cached_metrics(self, allocations: List[Dict], risk_profile: str) -> Optional[Dict]:
-        """Get cached metrics using a lightweight hash of allocations (no uniqueness signature)."""
-        try:
-            parts = [f"{a['symbol']}:{float(a['allocation']):.1f}" for a in sorted(allocations, key=lambda x: x['symbol'])]
-            key_raw = f"{risk_profile}|" + "|".join(parts)
-            cache_key = f"portfolio:metrics:{hashlib.md5(key_raw.encode()).hexdigest()}"
-        except Exception:
-            return None
-        try:
-            cached_metrics = self.redis_client.get(cache_key)
-            if cached_metrics:
-                return json.loads(cached_metrics)
-        except Exception as e:
-            logger.debug(f"Error getting cached metrics: {e}")
-        return None
-    
-    def _cache_metrics(self, allocations: List[Dict], risk_profile: str, metrics: Dict):
-        """Cache metrics using a lightweight hash of allocations (no uniqueness signature)."""
-        try:
-            parts = [f"{a['symbol']}:{float(a['allocation']):.1f}" for a in sorted(allocations, key=lambda x: x['symbol'])]
-            key_raw = f"{risk_profile}|" + "|".join(parts)
-            cache_key = f"portfolio:metrics:{hashlib.md5(key_raw.encode()).hexdigest()}"
-        except Exception as e:
-            logger.debug(f"Error building cache key: {e}")
-            return
-        try:
-            self.redis_client.setex(cache_key, self.PORTFOLIO_TTL_DAYS * 24 * 3600, json.dumps(metrics))
-        except Exception as e:
-            logger.debug(f"Error caching metrics: {e}")
-
-    def _enforce_unique_ticker_cap(self, portfolios: List[Dict], available_stocks: List[Dict], risk_profile: str, min_unique: int = 20) -> List[Dict]:
-        """Ensure at least min_unique unique tickers across the 12 portfolios when possible.
-        Light-touch: attempt to replace repeated symbols in later portfolios with alternatives.
-        """
-        try:
-            if not portfolios:
-                return portfolios
-            # Build frequency map
-            from collections import Counter
-            freq = Counter()
-            for p in portfolios:
-                for s in p.get('symbol_set', []):
-                    freq[s] += 1
-            unique_symbols = set(freq.keys())
-            if len(unique_symbols) >= min_unique or not available_stocks:
-                return portfolios
-            # Build quick lookup of alternatives by sector within volatility band
-            selector = PortfolioStockSelector(self.data_service)
-            lo, hi = selector.RISK_PROFILE_VOLATILITY.get(risk_profile, (0.15, 0.30))
-            pool = [s for s in (available_stocks or []) if lo <= s.get('volatility', 0) <= hi]
-            by_sector = {}
-            for s in pool:
-                sec = s.get('sector', 'Unknown')
-                
-                # ENHANCED: Apply sector inference if Unknown
-                if sec == 'Unknown':
-                    from .portfolio_stock_selector import PortfolioStockSelector
-                    selector = PortfolioStockSelector()
-                    sec = selector._infer_sector_from_ticker(s['symbol'])
-                    s['sector'] = sec  # Update the stock data
-                    logger.debug(f"✅ {s['symbol']}: Applied sector inference: {sec}")
-                
-                by_sector.setdefault(sec, []).append(s)
-            # Iterate portfolios, try to swap the most frequent symbols first
-            sorted_symbols = [sym for sym, _ in freq.most_common()]
-            for p in portfolios:
-                changed = False
-                new_allocs = []
-                for alloc in p.get('allocations', []):
-                    sym = alloc['symbol']
-                    if len(unique_symbols) >= min_unique:
-                        new_allocs.append(alloc)
-                        continue
-                    # If symbol is overly frequent, try swap within same sector
-                    if sym in sorted_symbols:
-                        sec = alloc.get('sector', 'Unknown')
-                        candidates = [c for c in by_sector.get(sec, []) if c.get('symbol') not in unique_symbols]
-                        if candidates:
-                            repl = candidates.pop()
-                            # Build replacement alloc preserving weight
-                            new_allocs.append({
-                                'symbol': repl['symbol'],
-                                'allocation': alloc['allocation'],
-                                'name': repl.get('name', repl.get('symbol')),
-                                'assetType': 'stock',
-                                'sector': repl.get('sector', 'Unknown'),
-                                'volatility': repl.get('volatility', alloc.get('volatility'))
-                            })
-                            unique_symbols.add(repl['symbol'])
-                            changed = True
-                        else:
-                            new_allocs.append(alloc)
-                    else:
-                        new_allocs.append(alloc)
-                if changed:
-                    p['allocations'] = new_allocs
-                    p['symbol_set'] = [a['symbol'] for a in new_allocs]
-            return portfolios
-        except Exception as e:
-            logger.debug(f"Unique ticker cap enforcement error: {e}")
-            return portfolios
-    
-    def _calculate_data_dependency_hash(self) -> str:
-        """Calculate hash of current stock data state"""
-        try:
-            # Sample key stocks from each sector for state monitoring
-            key_stocks = [
-                'AAPL', 'MSFT', 'GOOGL', 'JPM', 'JNJ',  # Tech, Financial, Healthcare
-                'PG', 'KO', 'VZ', 'XOM', 'CVX'           # Consumer, Energy
-            ]
-            
-            state_data = {}
-            for stock in key_stocks:
-                try:
-                    price_data = self.data_service.get_monthly_data(stock)
-                    if price_data and 'prices' in price_data:
-                        # Hash recent price data and volatility
-                        recent_prices = price_data['prices'][-12:]  # Last 12 months
-                        if len(recent_prices) >= 12:
-                            # Calculate simple volatility
-                            returns = [(recent_prices[i] - recent_prices[i-1]) / recent_prices[i-1] 
-                                     for i in range(1, len(recent_prices))]
-                            volatility = sum(abs(r) for r in returns) / len(returns) if returns else 0
-                            
-                            state_data[stock] = {
-                                'recent_prices': recent_prices[-3:],  # Last 3 months
-                                'volatility': volatility,
-                                'last_price': recent_prices[-1]
-                            }
-                except Exception as e:
-                    logger.debug(f"Error processing {stock} for data hash: {e}")
-                    continue
-            
-            # Create hash of state data
-            state_json = json.dumps(state_data, sort_keys=True)
-            return hashlib.md5(state_json.encode()).hexdigest()
-            
-        except Exception as e:
-            logger.error(f"Error calculating data dependency hash: {e}")
-            return "error_hash"
-    
-    def _get_fallback_metrics(self, risk_profile: str) -> Dict:
-        """Get fallback metrics when calculation fails"""
-        try:
-            from .risk_profile_config import get_fallback_metrics_for_profile
-            return get_fallback_metrics_for_profile(risk_profile)
-        except Exception:
-            # Fallback if import fails
-            fallback_metrics = {
-                'very-conservative': {'expected_return': 0.09, 'risk': 0.154, 'diversification_score': 85.0},
-                'conservative': {'expected_return': 0.17, 'risk': 0.20, 'diversification_score': 80.0},
-                'moderate': {'expected_return': 0.23, 'risk': 0.27, 'diversification_score': 75.0},
-                'aggressive': {'expected_return': 0.27, 'risk': 0.35, 'diversification_score': 70.0},
-                'very-aggressive': {'expected_return': 0.33, 'risk': 0.435, 'diversification_score': 65.0}
-            }
-            return fallback_metrics.get(risk_profile, {'expected_return': 0.10, 'risk': 0.20, 'diversification_score': 75.0})
-    
-    def _generate_fallback_portfolio(self, risk_profile: str, variation_id: int) -> Dict:
-        """
-        Generate fallback portfolio with VALID profile-aware metrics.
-        Uses midpoint of valid ranges to guarantee compliance.
-        """
-        logger.warning(f"🔴 GENERATING FALLBACK PORTFOLIO for {risk_profile} #{variation_id + 1}")
-        
-        # Default metrics
-        valid_return = 0.10
-        valid_risk = 0.15
-        
-        try:
-            from .risk_profile_config import UNIFIED_RISK_PROFILE_CONFIG
-            
-            config = UNIFIED_RISK_PROFILE_CONFIG.get(risk_profile)
-            if config:
-                # Calculate valid metrics using midpoint of allowed ranges
-                min_ret, max_ret = config['return_range']
-                min_risk, max_risk = config['quality_risk_range']
-                
-                # Use midpoints (guaranteed to be compliant)
-                valid_return = (min_ret + max_ret) / 2  # Already in decimal
-                valid_risk = (min_risk + max_risk) / 2   # Already in decimal
-                
-                logger.warning(
-                    f"🔴 FALLBACK PORTFOLIO for {risk_profile}: "
-                    f"return={valid_return*100:.2f}%, risk={valid_risk*100:.2f}%"
-                )
-        except Exception as e:
-            logger.error(f"Error getting fallback config: {e}")
-        
-        # Build base fallback allocations with required fields
-        allocations = [
-            {'symbol': 'AAPL', 'allocation': 40, 'name': 'Apple Inc.', 'assetType': 'stock', 'sector': 'Technology', 'volatility': 0.25},
-            {'symbol': 'MSFT', 'allocation': 35, 'name': 'Microsoft Corp.', 'assetType': 'stock', 'sector': 'Technology', 'volatility': 0.22},
-            {'symbol': 'JPM', 'allocation': 25, 'name': 'JPMorgan Chase & Co.', 'assetType': 'stock', 'sector': 'Financial Services', 'volatility': 0.28}
-        ]
-        
-        # Attach metadata consistent with generated portfolios
-        try:
-            signature = self._create_allocation_key_scoped(allocations, risk_profile)
-        except Exception:
-            signature = "fallback_signature"
-        
-        # Build fallback portfolio
-        fallback_portfolio = {
-            'name': f"Fallback {risk_profile.replace('-', ' ').title()} Portfolio",
-            'description': f"Emergency fallback portfolio for {risk_profile} risk profile",
-            'allocations': allocations,
-            'allocation_signature': signature,
-            'symbol_set': [a['symbol'] for a in allocations],
-            'expectedReturn': valid_return,
-            'risk': valid_risk,
-            'diversificationScore': 50.0,
-            'sectorBreakdown': {},
-            'variation_id': variation_id,
-            'risk_profile': risk_profile,
-            'generated_at': datetime.now().isoformat(),
-            'data_dependency_hash': 'fallback_hash',
-            'is_fallback': True,
-            'quality_status': 'ACCEPTABLE',
-            'quality_details': {
-                'return_violation': 0,
-                'risk_violation': 0,
-                'max_violation': 0
-            }
-        }
-        
-        return fallback_portfolio
-    
-    def _get_emergency_fallback_dict(self, risk_profile: str, variation_id: int) -> Dict:
-        """Absolute last resort fallback with minimal valid allocations"""
-        return {
-            'name': f"Emergency {risk_profile.replace('-', ' ').title()} Portfolio",
-            'description': "Emergency portfolio",
-            'allocations': [
-                {'symbol': 'SPY', 'allocation': 40, 'sector': 'ETF', 'assetType': 'etf'},
-                {'symbol': 'AGG', 'allocation': 30, 'sector': 'ETF', 'assetType': 'etf'},
-                {'symbol': 'VTI', 'allocation': 30, 'sector': 'ETF', 'assetType': 'etf'}
-            ],
-            'expectedReturn': 0.08,
-            'risk': 0.12,
-            'diversificationScore': 50.0,
-            'sectorBreakdown': {},
-            'variation_id': variation_id,
-            'risk_profile': risk_profile,
-            'generated_at': datetime.now().isoformat(),
-            'is_fallback': True,
-            'quality_status': 'ACCEPTABLE',
-            'quality_details': {
-                'return_violation': 0,
-                'risk_violation': 0,
-                'max_violation': 0
-            }
-        }
-    
-    def _verify_portfolio_quality(self, portfolio: Dict, risk_profile: str, existing_portfolios: List[Dict] = None) -> bool:
-        """Verify if a single portfolio meets quality criteria with graduated quality control"""
-        try:
-            expected_return = portfolio.get('expectedReturn', 0)
-            risk = portfolio.get('risk', 0)
-            diversification = portfolio.get('diversificationScore', 0)
-            
-            targets = self.TARGET_RANGES.get(risk_profile, {})
-            if not targets:
-                logger.warning(f"No target ranges defined for {risk_profile}")
-                return True  # Skip verification if no targets defined
-            
-            # Graduated quality control - check if portfolio is within acceptable ranges
-            quality_score = self._calculate_quality_score(portfolio, risk_profile, targets)
-            
-            # Accept portfolio if quality score is above threshold - OPTIMIZED for adaptive targeting
-            if quality_score >= 0.4:  # 40% quality threshold (reduced from 60% for adaptive targeting)
-                logger.debug(f"Portfolio quality score: {quality_score:.2f} - ACCEPTED")
-                return True
-            else:
-                logger.debug(f"Portfolio quality score: {quality_score:.2f} - REJECTED")
-                return False
-            
-        except Exception as e:
-            logger.error(f"Error verifying portfolio quality: {e}")
-            return True  # Allow portfolio if verification fails
-    
-    def _calculate_quality_score(self, portfolio: Dict, risk_profile: str, targets: Dict) -> float:
-        """Calculate quality score using graduated quality control (0.0 to 1.0)"""
-        try:
-            expected_return = portfolio.get('expectedReturn', 0)
-            risk = portfolio.get('risk', 0)
-            diversification = portfolio.get('diversificationScore', 0)
-            
-            # Initialize score components
-            return_score = 0.0
-            risk_score = 0.0
-            div_score = 0.0
-            
-            # Calculate return score (0.0 to 1.0) - OPTIMIZED with 22.75% threshold
-            return_range = targets.get('return_range', (0, 1))
-            return_min, return_max = return_range
-            
-            # Use 22.75% threshold based on dataset distribution analysis (1.5-sigma)
-            ADAPTIVE_THRESHOLD = 0.2275  # 22.75% threshold
-            
-            # Calculate deviation from target range
-            if expected_return < return_min:
-                deviation = return_min - expected_return
-                target_value = return_min
-            elif expected_return > return_max:
-                deviation = expected_return - return_max
-                target_value = return_max
-            else:
-                # Within range - perfect score
-                return_score = 1.0
-                deviation = 0
-            
-            if deviation > 0:
-                # Calculate penalty based on adaptive threshold
-                penalty_ratio = deviation / (target_value * ADAPTIVE_THRESHOLD)
-                return_score = max(0.0, 1.0 - penalty_ratio * 0.8)  # 80% penalty rate for adaptive threshold
-            else:
-                return_score = 1.0
-            
-            # Calculate risk score (0.0 to 1.0)
-            risk_range = targets.get('risk_range', (0, 1))
-            risk_min, risk_max = risk_range
-            
-            if risk_min <= risk <= risk_max:
-                risk_score = 1.0
-            else:
-                if risk < risk_min:
-                    penalty = (risk_min - risk) / max(0.1, risk_min)
-                else:
-                    penalty = (risk - risk_max) / max(0.1, risk_max)
-                risk_score = max(0.0, 1.0 - penalty * 0.3)  # 30% penalty rate
-            
-            # NO DIVERSIFICATION SCORING - let diversification vary naturally
-            div_score = 1.0  # Always give full score for diversification
-            
-            # Weighted average (return and risk only, no diversification limits)
-            total_score = (return_score * 0.7 + risk_score * 0.3)
-            
-            return min(1.0, max(0.0, total_score))
-            
-        except Exception as e:
-            logger.error(f"Error calculating quality score: {e}")
-            return 0.5  # Default to 50% if calculation fails
-    
-    def _is_portfolio_unique(self, portfolio: Dict, existing_portfolios: List[Dict]) -> bool:
-        """Check if a portfolio is unique compared to existing portfolios"""
-        try:
-            current_symbols = set(a['symbol'] for a in portfolio.get('allocations', []))
-            current_return = round(portfolio.get('expectedReturn', 0), 3)
-            current_risk = round(portfolio.get('risk', 0), 3)
-            current_div = round(portfolio.get('diversificationScore', 0), 1)
-            
-            for existing in existing_portfolios:
-                existing_symbols = set(a['symbol'] for a in existing.get('allocations', []))
-                existing_return = round(existing.get('expectedReturn', 0), 3)
-                existing_risk = round(existing.get('risk', 0), 3)
-                existing_div = round(existing.get('diversificationScore', 0), 1)
-                
-                # Check if identical stock selection
-                if current_symbols == existing_symbols:
-                    logger.debug(f"Portfolio has identical stock selection: {current_symbols}")
-                    return False
-                
-                # Check if identical metrics (very close values)
-                if (abs(current_return - existing_return) < 0.001 and 
-                    abs(current_risk - existing_risk) < 0.001 and 
-                    abs(current_div - existing_div) < 0.1):
-                    logger.debug(f"Portfolio has identical metrics: return={current_return}, risk={current_risk}, div={current_div}")
-                    return False
-            
-            return True
-            
-        except Exception as e:
-            logger.error(f"Error checking portfolio uniqueness: {e}")
-            return True  # Allow portfolio if uniqueness check fails
-    
-    def _verify_portfolio_set_quality(self, portfolios: List[Dict], risk_profile: str) -> bool:
-        """Verify if a set of portfolios meets variance criteria"""
-        try:
-            if len(portfolios) < 2:
-                return True  # Single portfolio or empty set is always valid
-            
-            expected_returns = [p.get('expectedReturn', 0) for p in portfolios]
-            risks = [p.get('risk', 0) for p in portfolios]
-            
-            # Calculate variance (standard deviation)
-            import statistics
-            return_variance = statistics.stdev(expected_returns) if len(expected_returns) > 1 else 0
-            risk_variance = statistics.stdev(risks) if len(risks) > 1 else 0
-            
-            targets = self.TARGET_RANGES.get(risk_profile, {})
-            max_return_variance = targets.get('max_return_variance', 0.02)
-            max_risk_variance = targets.get('max_risk_variance', 0.03)
-            
-            # Check variance criteria
-            return_variance_ok = return_variance <= max_return_variance
-            risk_variance_ok = risk_variance <= max_risk_variance
-            
-            if not return_variance_ok:
-                logger.debug(f"Return variance {return_variance:.3f} exceeds limit {max_return_variance:.3f} for {risk_profile}")
-            if not risk_variance_ok:
-                logger.debug(f"Risk variance {risk_variance:.3f} exceeds limit {max_risk_variance:.3f} for {risk_profile}")
-            
-            logger.info(f"Quality check for {risk_profile}: return_variance={return_variance:.3f} (limit={max_return_variance:.3f}), risk_variance={risk_variance:.3f} (limit={max_risk_variance:.3f})")
-            
-            return return_variance_ok and risk_variance_ok
-            
-        except Exception as e:
-            logger.error(f"Error verifying portfolio set quality: {e}")
-            return True  # Allow portfolios if verification fails
-    
-    def _regenerate_portfolio_with_quality_control(self, risk_profile: str, variation_id: int, stock_selector, available_stocks: List[Dict] = None) -> Dict:
-        """Generate a single portfolio with quality control and retry logic"""
-        for quality_attempt in range(self.MAX_QUALITY_RETRIES):
-            try:
-                # Generate deterministic seed with quality attempt variation
-                variation_seed = self._generate_variation_seed(risk_profile, variation_id)
-                enhanced_seed = variation_seed + (quality_attempt * 10000) + (variation_id * 1000)
-                
-                # Generate portfolio
-                portfolio = self._generate_single_portfolio_deterministic(
-                    risk_profile=risk_profile,
-                    variation_seed=enhanced_seed,
-                    variation_id=variation_id,
-                    stock_selector=stock_selector,
-                    available_stocks=available_stocks
-                )
-                
-                # Verify quality (no existing portfolios for single portfolio generation)
-                if self._verify_portfolio_quality(portfolio, risk_profile):
-                    logger.debug(f"✅ Portfolio {variation_id + 1} passed quality check on attempt {quality_attempt + 1}")
-                    return portfolio
-                else:
-                    logger.debug(f"🔄 Portfolio {variation_id + 1} failed quality check, retrying (attempt {quality_attempt + 1}/{self.MAX_QUALITY_RETRIES})")
-                    
-            except Exception as e:
-                logger.warning(f"Error generating portfolio {variation_id + 1} on quality attempt {quality_attempt + 1}: {e}")
-        
-        # All quality attempts failed - raise exception instead of using fallback
-        logger.error(f"❌ All quality control attempts failed for portfolio {variation_id + 1}")
-        raise ValueError(f"Failed to generate compliant portfolio for {risk_profile} after quality retries")
-    
-    def _regenerate_worst_portfolios(self, portfolios: List[Dict], risk_profile: str, stock_selector) -> List[Dict]:
-        """Regenerate portfolios that are outliers to improve variance"""
-        try:
-            if len(portfolios) < 3:
-                return portfolios  # Not enough portfolios to identify outliers
-            
-            # Calculate metrics for all portfolios
-            expected_returns = [p.get('expectedReturn', 0) for p in portfolios]
-            risks = [p.get('risk', 0) for p in portfolios]
-            
-            # Calculate mean and standard deviation
-            import statistics
-            mean_return = statistics.mean(expected_returns)
-            mean_risk = statistics.mean(risks)
-            std_return = statistics.stdev(expected_returns) if len(expected_returns) > 1 else 0
-            std_risk = statistics.stdev(risks) if len(risks) > 1 else 0
-            
-            # Identify outliers (portfolios more than 1.5 standard deviations from mean)
-            outliers = []
-            for i, (ret, risk) in enumerate(zip(expected_returns, risks)):
-                return_outlier = abs(ret - mean_return) > 1.5 * std_return if std_return > 0 else False
-                risk_outlier = abs(risk - mean_risk) > 1.5 * std_risk if std_risk > 0 else False
-                
-                if return_outlier or risk_outlier:
-                    outliers.append((i, portfolios[i]))
-            
-            logger.info(f"Found {len(outliers)} outlier portfolios in {risk_profile}, regenerating...")
-            
-            # Regenerate outliers
-            for original_index, original_portfolio in outliers:
-                variation_id = original_portfolio.get('variation_id', original_index)
-                
-                # Try to regenerate with different seeds
-                for attempt in range(3):  # 3 attempts per outlier
-                    try:
-                        new_portfolio = self._regenerate_portfolio_with_quality_control(
-                            risk_profile=risk_profile,
-                            variation_id=variation_id,
-                            stock_selector=stock_selector
-                        )
-                        
-                        # Check if new portfolio is better (closer to mean)
-                        new_ret = new_portfolio.get('expectedReturn', 0)
-                        new_risk = new_portfolio.get('risk', 0)
-                        
-                        new_return_distance = abs(new_ret - mean_return)
-                        new_risk_distance = abs(new_risk - mean_risk)
-                        
-                        old_return_distance = abs(expected_returns[original_index] - mean_return)
-                        old_risk_distance = abs(risks[original_index] - mean_risk)
-                        
-                        # Accept if significantly closer to mean
-                        if (new_return_distance < old_return_distance * 0.8 or 
-                            new_risk_distance < old_risk_distance * 0.8):
-                            portfolios[original_index] = new_portfolio
-                            logger.info(f"✅ Replaced outlier portfolio {original_index + 1} with better variant")
-                            break
-                        
-                    except Exception as e:
-                        logger.warning(f"Failed to regenerate outlier portfolio {original_index + 1}: {e}")
-                        continue
-            
-            # Final variance check
-            if self._verify_portfolio_set_quality(portfolios, risk_profile):
-                logger.info(f"✅ Portfolio set for {risk_profile} now meets variance criteria after regeneration")
-            else:
-                logger.warning(f"⚠️ Portfolio set for {risk_profile} still has high variance after regeneration")
-            
-            return portfolios
-            
-        except Exception as e:
-            logger.error(f"Error regenerating worst portfolios: {e}")
-            return portfolios  # Return original portfolios if regeneration fails

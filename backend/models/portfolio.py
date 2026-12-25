@@ -41,7 +41,8 @@ class PortfolioResponse(BaseModel):
     portfolio: List[PortfolioAllocation]
     name: str  # Add portfolio name
     description: str  # Add portfolio description
-    expectedReturn: float
+    expectedReturn: float  # Average yearly return, used for optimization and simulation
+    compoundReturn: float  # What the money really did per year, the main figure shown
     risk: float
     diversificationScore: float
     isTopPick: Optional[bool] = False  # Add Top Pick flag

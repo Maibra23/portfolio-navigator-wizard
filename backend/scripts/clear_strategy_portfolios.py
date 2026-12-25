@@ -11,6 +11,7 @@ import logging
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 try:
+    from utils import portfolio_cache_keys as cache_keys
     from utils.redis_first_data_service import RedisFirstDataService
 except ImportError as e:
     print(f"❌ Import error: {e}")
@@ -30,7 +31,7 @@ def clear_strategy_portfolios():
         redis_client = redis_service.redis_client
         
         # Find all strategy portfolio keys
-        strategy_keys = redis_client.keys("strategy_portfolios:*")
+        strategy_keys = redis_client.keys(cache_keys.STRATEGY_PORTFOLIOS)
         
         if not strategy_keys:
             logger.info("✅ No strategy portfolio keys found in Redis")

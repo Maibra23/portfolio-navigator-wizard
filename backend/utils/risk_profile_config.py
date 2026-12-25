@@ -61,8 +61,6 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'stock_count_range': (3, 4),
         
         # Fallback portfolio metrics (middle of valid ranges)
-        'fallback_return': 0.09,               # 9% (middle of 4-15%)
-        'fallback_risk': 0.164,                # 16.4% (within 5-20% risk range)
     },
     
     'conservative': {
@@ -78,8 +76,6 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_targets': [14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 14.5, 16.5, 18.5, 20.5],
         'diversification_range': (50.0, 100.0),
         'stock_count_range': (3, 4),
-        'fallback_return': 0.17,               # 17% (middle of 12-24%)
-        'fallback_risk': 0.216,                # 21.6% (middle of 15.1-28%)
     },
     
     'moderate': {
@@ -95,8 +91,6 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_targets': [18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 19.0, 21.0, 23.0, 25.0],
         'diversification_range': (50.0, 100.0),
         'stock_count_range': (3, 4),
-        'fallback_return': 0.23,               # 23% (middle of 16-32%)
-        'fallback_risk': 0.28,                 # 28% (middle of 20-36%)
     },
     
     'aggressive': {
@@ -112,8 +106,6 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_targets': [26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0],
         'diversification_range': (0.0, 100.0), # No minimum — aggressive accepts concentration
         'stock_count_range': (3, 4),
-        'fallback_return': 0.30,               # 30% (middle of 22-48%)
-        'fallback_risk': 0.40,                 # 40% (middle of 20-55%)
     },
     
     'very-aggressive': {
@@ -129,8 +121,6 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_targets': [32.0, 34.0, 36.0, 38.0, 40.0, 42.0, 44.0, 34.0, 36.0, 38.0, 40.0, 42.0],
         'diversification_range': (0.0, 100.0), # No minimum — very-aggressive accepts high concentration
         'stock_count_range': (3, 3),
-        'fallback_return': 0.38,               # 38% (middle of 28-60%)
-        'fallback_risk': 0.50,                 # 50% (middle of 25-70%)
     }
 }
 
@@ -293,25 +283,6 @@ def get_quality_risk_range_for_profile(risk_profile: str) -> Tuple[float, float]
     """
     config = get_unified_config_for_profile(risk_profile)
     return config['quality_risk_range']
-
-
-def get_fallback_metrics_for_profile(risk_profile: str) -> Dict[str, float]:
-    """
-    Get fallback portfolio metrics for a risk profile.
-    
-    Args:
-        risk_profile: One of 'very-conservative', 'conservative', 'moderate',
-                     'aggressive', 'very-aggressive'
-    
-    Returns:
-        Dict with 'expected_return', 'risk', 'diversification_score'
-    """
-    config = get_unified_config_for_profile(risk_profile)
-    return {
-        'expected_return': config['fallback_return'],
-        'risk': config['fallback_risk'],
-        'diversification_score': 75.0
-    }
 
 
 def get_risk_profile_display_info(risk_profile: str) -> Dict[str, str]:

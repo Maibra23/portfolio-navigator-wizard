@@ -110,6 +110,7 @@ async def lifespan(app: FastAPI):
         is_cold_start = False
         if redis_first_data_service.redis_client:
             try:
+                from utils.portfolio_cache_keys import PORTFOLIO_BUCKETS
                 from utils.redis_first_data_service import scan_keys
                 from utils.redis_startup import (
                     RedisStartupState,
@@ -119,7 +120,7 @@ async def lifespan(app: FastAPI):
 
                 db_size = redis_first_data_service.redis_client.dbsize()
                 price_key_count = len(scan_keys(redis_first_data_service.redis_client, "ticker_data:prices:*"))
-                portfolio_key_count = len(scan_keys(redis_first_data_service.redis_client, "portfolio_bucket:*"))
+                portfolio_key_count = len(scan_keys(redis_first_data_service.redis_client, PORTFOLIO_BUCKETS))
 
                 redis_state = classify_redis_state(db_size, price_key_count, portfolio_key_count)
 

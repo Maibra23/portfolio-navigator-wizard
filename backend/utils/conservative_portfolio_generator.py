@@ -134,11 +134,6 @@ class ConservativePortfolioGenerator:
             ret = metrics.get('expected_return', metrics.get('expectedReturn', 0))
             risk = metrics.get('risk', 0)
 
-            # Ensure decimal format
-            if ret > 1.0:
-                ret = ret / 100.0
-            if risk > 1.0:
-                risk = risk / 100.0
 
             min_ret, max_ret = config['return_range']
             min_risk, max_risk = config['quality_risk_range']

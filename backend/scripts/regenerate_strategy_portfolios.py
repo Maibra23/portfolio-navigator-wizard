@@ -11,6 +11,7 @@ import logging
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 try:
+    from utils import portfolio_cache_keys as cache_keys
     from utils.redis_first_data_service import RedisFirstDataService
     from utils.strategy_portfolio_optimizer import StrategyPortfolioOptimizer
     from utils.redis_portfolio_manager import RedisPortfolioManager
@@ -40,7 +41,7 @@ def verify_changes(optimizer, redis_service):
     
     analytics = PortfolioAnalytics()
     redis_client = redis_service.redis_client
-    strategy_keys = redis_client.keys("strategy_portfolios:*")
+    strategy_keys = redis_client.keys(cache_keys.STRATEGY_PORTFOLIOS)
     
     if not strategy_keys:
         print("⚠️  No portfolios to verify")

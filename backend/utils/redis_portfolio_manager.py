@@ -12,6 +12,7 @@ import time
 from datetime import datetime
 from typing import List, Dict, Optional
 from functools import wraps
+from . import portfolio_cache_keys as cache_keys
 import redis
 
 logger = logging.getLogger(__name__)
@@ -91,11 +92,6 @@ class RedisPortfolioManager:
             ret = portfolio.get('expectedReturn', 0)
             risk = portfolio.get('risk', 0)
             
-            # Convert to decimal if in percentage format
-            if ret > 1.0:  # Assume percentage if > 1
-                ret = ret / 100
-            if risk > 1.0:  # Assume percentage if > 1
-                risk = risk / 100
             
             # CRITICAL: Reject portfolios with non-positive returns
             if ret <= 0:
@@ -186,8 +182,6 @@ class RedisPortfolioManager:
             rejected_count = 0
             for p in portfolios:
                 ret = p.get('expectedReturn', 0)
-                if ret > 1.0:
-                    ret = ret / 100
                 
                 if ret > 0:
                     clean_portfolios.append(p)
@@ -222,15 +216,13 @@ class RedisPortfolioManager:
             # Use validated portfolios instead of original
             portfolios = validated_portfolios
 
-            bucket_key = f"portfolio_bucket:{risk_profile}"
+            bucket_key = cache_keys.portfolio_bucket(risk_profile)
             
             # Store each portfolio with FINAL validation
             stored_count = 0
             for i, portfolio in enumerate(portfolios):
                 # FINAL CHECK: Absolutely no negative returns allowed
                 final_ret = portfolio.get('expectedReturn', 0)
-                if final_ret > 1.0:
-                    final_ret = final_ret / 100
                 
                 if final_ret <= 0:
                     logger.error(
@@ -312,7 +304,7 @@ class RedisPortfolioManager:
 
         try:
             # Batch all slot reads into a single round-trip (see get_portfolio_count)
-            bucket_key = f"portfolio_bucket:{risk_profile}"
+            bucket_key = cache_keys.portfolio_bucket(risk_profile)
             pipeline = self.redis_client.pipeline(transaction=False)
 
             for i in range(self.PORTFOLIOS_PER_PROFILE):
@@ -342,7 +334,7 @@ class RedisPortfolioManager:
         
         try:
             # Use correct key format for recommendation portfolios
-            bucket_key = f"portfolio_bucket:{risk_profile}"
+            bucket_key = cache_keys.portfolio_bucket(risk_profile)
             available_portfolios = []
             
             # Load portfolios from Redis
@@ -437,7 +429,7 @@ class RedisPortfolioManager:
             return None
         
         try:
-            metadata_key = f"portfolio_bucket:{risk_profile}:metadata"
+            metadata_key = f"{cache_keys.portfolio_bucket(risk_profile)}:metadata"
             metadata_data = self.redis_client.get(metadata_key)
             
             if metadata_data:
@@ -456,7 +448,7 @@ class RedisPortfolioManager:
 
         try:
             # Check if at least one portfolio exists
-            bucket_key = f"portfolio_bucket:{risk_profile}:0"
+            bucket_key = f"{cache_keys.portfolio_bucket(risk_profile)}:0"
             return self.redis_client.exists(bucket_key) > 0
 
         except Exception as e:
@@ -475,7 +467,7 @@ class RedisPortfolioManager:
 
         try:
             # Use pipeline to batch all EXISTS checks into a single round-trip
-            bucket_key = f"portfolio_bucket:{risk_profile}"
+            bucket_key = cache_keys.portfolio_bucket(risk_profile)
             pipeline = self.redis_client.pipeline(transaction=False)
 
             for i in range(self.PORTFOLIOS_PER_PROFILE):
@@ -500,7 +492,7 @@ class RedisPortfolioManager:
 
         try:
             # Use pipeline to batch all GET calls into a single round-trip
-            bucket_key = f"portfolio_bucket:{risk_profile}"
+            bucket_key = cache_keys.portfolio_bucket(risk_profile)
             pipeline = self.redis_client.pipeline(transaction=False)
 
             for i in range(self.PORTFOLIOS_PER_PROFILE):
@@ -534,7 +526,7 @@ class RedisPortfolioManager:
             return False
         
         try:
-            bucket_key = f"portfolio_bucket:{risk_profile}"
+            bucket_key = cache_keys.portfolio_bucket(risk_profile)
             
             # Delete all portfolios
             for i in range(self.PORTFOLIOS_PER_PROFILE):
@@ -589,7 +581,7 @@ class RedisPortfolioManager:
             return None
         
         try:
-            bucket_key = f"portfolio_bucket:{risk_profile}:0"
+            bucket_key = f"{cache_keys.portfolio_bucket(risk_profile)}:0"
             ttl_seconds = self.redis_client.ttl(bucket_key)
             
             if ttl_seconds > 0:

@@ -89,16 +89,3 @@ def test_risk_range_is_ordered_and_positive(profile):
     risk_floor, risk_ceiling = UNIFIED_RISK_PROFILE_CONFIG[profile]["quality_risk_range"]
 
     assert 0 < risk_floor < risk_ceiling
-
-
-@pytest.mark.parametrize("profile", PROFILES)
-def test_fallback_risk_sits_inside_the_quality_risk_range(profile):
-    """The fallback portfolio must itself pass the validator it falls back to."""
-    config = UNIFIED_RISK_PROFILE_CONFIG[profile]
-    risk_floor, risk_ceiling = config["quality_risk_range"]
-    fallback_risk = config["fallback_risk"]
-
-    assert risk_floor <= fallback_risk <= risk_ceiling, (
-        f"{profile}: fallback_risk {fallback_risk:.1%} is outside its own "
-        f"quality_risk_range {risk_floor:.1%}-{risk_ceiling:.1%}"
-    )
