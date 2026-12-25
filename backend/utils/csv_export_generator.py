@@ -211,7 +211,8 @@ class CSVExportGenerator:
         if not st or not st.get("scenarios"):
             return None
         rows = [[sc["label"], sc.get("start") or "", sc.get("end") or "", _pct(sc["max_drawdown"]), _pct(sc["total_return"]),
-                 sc.get("recovery_months") if sc.get("recovery_months") not in (None, "") else "", sc.get("pattern") or ""]
+                 sc.get("recovery_months") if sc.get("recovery_months") not in (None, "") else "",
+                 ". ".join(filter(None, [sc.get("pattern"), sc.get("missing")]))]
                 for sc in st["scenarios"]]
         if st.get("resilience_score") is not None:
             rows.append(["Resilience score (0-100)", "", "", "", "", "", f"{_n(st['resilience_score'], 0)} ({st['resilience_label']})"])

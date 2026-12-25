@@ -537,11 +537,13 @@ class PDFReportGenerator:
                 rec = sc.get("recovery_months")
                 rows.append([sc["label"], f"{sc.get('start') or ''} – {sc.get('end') or ''}".strip(" –"),
                              fmt_pct(sc["max_drawdown"]), fmt_pct(sc["total_return"], signed=True),
-                             (f"{rec} month" + ("" if str(rec) == "1" else "s")) if rec not in (None, "") else "Not within window"])
+                             (f"{rec} month" + ("" if str(rec) == "1" else "s")) if rec not in (None, "")
+                             else "Not within window" if sc["max_drawdown"] is not None else "No prices"])
             self._table(s, "Stress test results", ["Scenario", "Crisis period", "Max drawdown", "Return over window", "Recovery"],
                         rows, [0.27, 0.25, 0.15, 0.17, 0.16], right={2, 3, 4},
                         note=(f"Resilience score {fmt_num(st['resilience_score'], 0)} of 100: {st['resilience_label'].lower()}. " if st.get("resilience_score") is not None else "")
-                             + "Return over window runs from the start of the crisis to the end of the recovery window.")
+                             + "Return over window runs from the start of the crisis to the end of the recovery window."
+                             + "".join(f" {sc['label']}: {sc['missing']}" for sc in st["scenarios"] if sc.get("missing")))
             self._figure(s, charts.get("stress_max_drawdown"), "Max drawdown by scenario", 0.9)
             for sc in st["scenarios"]:
                 self._figure(s, charts.get(f"stress_{sc['key']}"), f"{sc['label']}: portfolio value (start = 100)", 0.9)

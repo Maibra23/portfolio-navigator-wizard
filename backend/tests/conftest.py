@@ -107,6 +107,8 @@ def market_data(monkeypatch):
     monkeypatch.setattr(service, "tickers_needing_refresh", lambda tickers: [])
     monkeypatch.setattr(service, "_has_cached_monthly_data", lambda t: t in stub.series)
     monkeypatch.setattr(service, "redis_client", None)
+    # No test may fetch prices from the internet
+    monkeypatch.setattr(type(service), "enhanced_data_fetcher", property(lambda _: None))
     monkeypatch.setattr(type(service), "all_tickers", property(lambda _: list(stub.series)), raising=False)
     return stub
 

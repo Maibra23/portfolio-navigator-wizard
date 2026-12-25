@@ -543,6 +543,10 @@ def _build_stress(stress: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         mtr = obj.get("metrics") or {}
         period = obj.get("period") or {}
         perf = obj.get("monthly_performance") or []
+        missing = obj.get("error")
+        if not missing and obj.get("missing_tickers"):
+            missing = (f"{', '.join(obj['missing_tickers'])} had no prices. "
+                       f"The figures cover {obj['covered_weight'] * 100:.1f} % of the portfolio.")
         scenarios.append({
             "key": key,
             "label": STRESS_LABELS[key][0],
@@ -552,6 +556,7 @@ def _build_stress(stress: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             "max_drawdown": _num(mtr.get("max_drawdown")),
             "recovery_months": mtr.get("recovery_months"),
             "pattern": mtr.get("recovery_pattern"),
+            "missing": missing,
             "series": [(p.get("month"), _num(p.get("value"))) for p in perf if p.get("month") and _num(p.get("value")) is not None],
         })
     score = _num(stress.get("resilience_score"))
@@ -563,11 +568,8 @@ def _build_stress(stress: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def _pct_value(v: Any) -> Optional[float]:
-    """Monte Carlo percentiles arrive as fractions (0.276) or percents (27.6); return a fraction."""
-    n = _num(v)
-    if n is None:
-        return None
-    return n / 100.0 if abs(n) > 2.5 else n
+    """Monte Carlo percentiles are always fractions: 2.76 is 276 percent."""
+    return _num(v)
 
 
 def _build_monte_carlo(opt: Dict[str, Any]) -> List[Dict[str, Any]]:

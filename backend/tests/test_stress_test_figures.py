@@ -1,0 +1,129 @@
+"""The historical stress test: true portfolio values, and missing history marked as missing."""
+import pytest
+
+@pytest.fixture
+def analyzer(market_data):
+    from utils.stress_test_analyzer import StressTestAnalyzer
+
+    return StressTestAnalyzer()
+
+
+def test_no_recovery_time_is_invented_while_the_portfolio_still_falls(analyzer):
+    dates = [f"2020-{m:02d}-01" for m in range(1, 9)]
+    answer = analyzer.calculate_enhanced_trajectory_projections([1 - 0.05 * i for i in range(8)], dates, 1.0)
+
+    assert answer["moderate_months"] is None
+    assert answer["trajectory_data"] == []
+
+
+def test_crisis_without_a_normal_period_marks_the_comparison_as_missing(market_data, analyzer):
+    # Prices start in January 2020, so the year before the crash is unknown
+    fall = [-0.05, -0.15, 0.05, 0.03, 0.02, 0.01, 0.02, 0.01, 0.0, 0.01, 0.02, 0.01, 0.01, 0.01]
+    market_data.add("AAA", fall, start="2020-01-31")
+    market_data.add("BBB", fall, start="2020-01-31")
+
+    answer = analyzer.analyze_covid19_scenario(["AAA", "BBB"], {"AAA": 0.5, "BBB": 0.5})
+
+    assert answer["metrics"]["volatility_normal_period"] is None
+    assert answer["metrics"]["volatility_ratio"] is None
+    assert answer["forward_monte_carlo"] is None
+
+
+def test_forward_simulation_uses_the_portfolio_and_not_eight_percent(market_data, analyzer):
+    market_data.add("AAA", [0.01, -0.02] * 18, start="2018-12-31")
+    market_data.add("BBB", [0.01, -0.02] * 18, start="2018-12-31")
+
+    answer = analyzer.analyze_covid19_scenario(["AAA", "BBB"], {"AAA": 0.5, "BBB": 0.5})
+
+    assert answer["forward_monte_carlo"]["parameters"]["expected_return"] < 0
+
+
+FLAT_THEN_CRASH = [0.0] * 13 + [-0.10, -0.20] + [0.0] * 20  # February and March 2020
+
+
+def covid(analyzer, weights):
+    return analyzer.analyze_covid19_scenario(list(weights), weights)
+
+
+def test_result_does_not_depend_on_the_share_price(market_data, analyzer):
+    market_data.add("CHEAP", [0.0] * 35, start="2018-12-31", price=10.0)
+    market_data.add("DEAR", FLAT_THEN_CRASH, start="2018-12-31", price=1000.0)
+
+    metrics = covid(analyzer, {"CHEAP": 0.5, "DEAR": 0.5})["metrics"]
+
+    # The dear share falls 28 percent and is half of the portfolio
+    assert metrics["max_drawdown"] == pytest.approx(-0.14)
+    assert metrics["total_return"] == pytest.approx(-0.14)
+
+
+def test_a_share_that_did_not_exist_is_named_and_not_shown_as_unchanged(market_data, analyzer):
+    market_data.add("OLD", FLAT_THEN_CRASH, start="2018-12-31")
+    market_data.add("NEW", [0.01] * 20, start="2020-06-30")
+
+    answer = covid(analyzer, {"OLD": 0.6, "NEW": 0.4})
+
+    assert answer["metrics"]["max_drawdown"] == pytest.approx(-0.28)
+    assert answer["missing_tickers"] == ["NEW"]
+    assert answer["covered_weight"] == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("scenario", ["analyze_covid19_scenario", "analyze_2008_crisis_scenario"])
+def test_a_crisis_without_any_prices_has_no_figures(market_data, analyzer, scenario):
+    market_data.add("NEW", [0.01] * 20, start="2022-06-30")
+
+    answer = getattr(analyzer, scenario)(["NEW"], {"NEW": 1.0})
+
+    assert answer["metrics"] is None
+    assert "NEW" in answer["error"]
+
+
+def test_no_beta_is_shown_without_a_market_index(market_data, analyzer):
+    market_data.add("OLD", FLAT_THEN_CRASH, start="2018-12-31")
+
+    assert "beta" not in covid(analyzer, {"OLD": 1.0})["metrics"]["advanced_risk"]
+
+
+def test_sector_result_is_the_real_fall(market_data, analyzer):
+    market_data.add("OLD", FLAT_THEN_CRASH, start="2018-12-31", sector="Energy")
+
+    impact = covid(analyzer, {"OLD": 1.0})["sector_impact"]
+
+    assert impact["sector_returns"]["Energy"] == pytest.approx(-0.28)
+
+
+def test_a_portfolio_that_never_recovers_has_no_recovery_time(market_data, analyzer):
+    market_data.add("OLD", [0.0] * 13 + [-0.10, -0.20] + [-0.01] * 20, start="2018-12-31")
+
+    metrics = covid(analyzer, {"OLD": 1.0})["metrics"]
+
+    assert metrics["recovered"] is False
+    assert metrics["recovery_months"] is None
+
+
+def test_resilience_score_is_missing_without_history(market_data, portfolio_api):
+    market_data.add("AAA", [0.01] * 20, start="2022-06-30")
+    market_data.add("BBB", [0.01] * 20, start="2022-06-30")
+
+    answer = portfolio_api.post("/api/v1/portfolio/stress-test", json={
+        "tickers": ["AAA", "BBB"], "weights": {"AAA": 0.5, "BBB": 0.5},
+        "scenarios": ["covid19", "2008_crisis"], "capital": 100000})
+
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["resilience_score"] is None
+
+
+def test_reports_say_which_history_is_missing():
+    from utils.csv_export_generator import CSVExportGenerator
+    from utils.report_model import _build_stress
+
+    stress = _build_stress({"resilience_score": None, "scenarios": {
+        "covid19": {"metrics": {"total_return": -0.28, "max_drawdown": -0.28, "recovery_pattern": "Not recovered"},
+                    "missing_tickers": ["NEW"], "covered_weight": 0.6},
+        "2008_crisis": {"metrics": None, "error": "No holding has prices for this period: OLD, NEW."},
+    }})
+
+    assert stress["scenarios"][0]["missing"] == "NEW had no prices. The figures cover 60.0 % of the portfolio."
+    assert stress["scenarios"][1]["missing"] == "No holding has prices for this period: OLD, NEW."
+    text = CSVExportGenerator()._stress({"stress": stress}).decode("utf-8-sig")
+    assert "NEW had no prices" in text
+    assert "No holding has prices" in text

@@ -21,11 +21,28 @@ function getResilienceLabel(score: number): string {
 }
 
 interface ResilienceScoreProps {
-  score: number;
+  /** null when no historical prices exist for the portfolio */
+  score: number | null;
   assessment: string;
 }
 
 export function ResilienceScore({ score, assessment }: ResilienceScoreProps) {
+  if (score == null) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Shield className="h-5 w-5 text-muted-foreground" />
+            Portfolio Resilience Score
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold text-muted-foreground">Not available</div>
+          <p className="text-sm text-muted-foreground mt-2">{assessment}</p>
+        </CardContent>
+      </Card>
+    );
+  }
   const clamped = Math.min(100, Math.max(0, score));
   const strokeColor =
     clamped >= 70 ? "hsl(var(--gain))" : clamped >= 50 ? "hsl(var(--warning))" : "hsl(var(--loss))";

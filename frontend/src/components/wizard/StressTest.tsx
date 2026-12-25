@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { formatSEK } from "@/lib/format";
+import { formatPct, formatRatio, formatSEK } from "@/lib/format";
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { getAdminKeyHeaders } from "@/config/api";
@@ -81,7 +81,7 @@ interface SelectedPortfolioData {
   metrics: {
     expected_return: number;
     risk: number;
-    sharpe_ratio: number;
+    sharpe_ratio: number | null;
   };
 }
 
@@ -91,7 +91,7 @@ interface StressTestProps {
   onStressTestResults?: (results: {
     portfolio_summary: any;
     scenarios: Record<string, any>;
-    resilience_score: number;
+    resilience_score: number | null;
     overall_assessment: string;
   }) => void;
   /** Callback when loading state changes (for parent to disable tab navigation) */
@@ -100,6 +100,22 @@ interface StressTestProps {
   capital: number;
   riskProfile: string;
 }
+
+/** Says which part of the portfolio the historical figures cover, and what is missing. */
+const HistoryNotice = ({ scenario }: { scenario?: any }) => {
+  const missing: string[] = scenario?.missing_tickers ?? [];
+  if (!scenario?.error && missing.length === 0) return null;
+  return (
+    <Alert className="border-warning/40">
+      <AlertTriangle className="h-4 w-4 text-warning" />
+      <AlertDescription>
+        {scenario.error
+          ? `${scenario.error} Nothing is shown for it, because no real figures exist.`
+          : `${missing.join(", ")} had no prices for the whole period. The figures cover the other ${formatPct(scenario.covered_weight)} of the portfolio.`}
+      </AlertDescription>
+    </Alert>
+  );
+};
 
 export const StressTest: React.FC<StressTestProps> = ({
   onNext,
@@ -124,7 +140,7 @@ export const StressTest: React.FC<StressTestProps> = ({
       covid19?: any;
       "2008_crisis"?: any;
     };
-    resilience_score: number;
+    resilience_score: number | null;
     overall_assessment: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -406,6 +422,13 @@ export const StressTest: React.FC<StressTestProps> = ({
           {/* Results Display */}
           {stressTestResults && (
             <div className="space-y-6">
+              <HistoryNotice
+                scenario={
+                  stressTestResults.scenarios[
+                    (selectedScenario || "covid19") as "covid19" | "2008_crisis"
+                  ]
+                }
+              />
               {/* View Tabs */}
               <Tabs
                 value={activeView}
@@ -498,13 +521,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                           label="Expected Return"
                           icon={<TrendingUp />}
                           tone={selectedPortfolio!.metrics.expected_return >= 0 ? "gain" : "loss"}
-                          value={`${(selectedPortfolio!.metrics.expected_return * 100).toFixed(1)}%`}
+                          value={formatPct(selectedPortfolio!.metrics.expected_return)}
                           caption="Annualized projection"
                         />
                         <StatCard
                           label="Risk (Volatility)"
                           icon={<Shield />}
-                          value={`${(selectedPortfolio!.metrics.risk * 100).toFixed(1)}%`}
+                          value={formatPct(selectedPortfolio!.metrics.risk)}
                           caption="Volatility measure"
                         />
                         <StatCard
@@ -515,7 +538,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                             </span>
                           }
                           icon={<BarChart3 />}
-                          value={selectedPortfolio!.metrics.sharpe_ratio.toFixed(2)}
+                          value={formatRatio(selectedPortfolio!.metrics.sharpe_ratio)}
                           caption="Risk-adjusted return"
                         />
                       </div>
@@ -529,7 +552,7 @@ export const StressTest: React.FC<StressTestProps> = ({
 
                   {/* Scenario Results - Show based on selected scenario */}
                   {selectedScenario === "covid19" &&
-                    stressTestResults.scenarios.covid19 && (
+                    stressTestResults.scenarios.covid19?.metrics && (
                       <Card className="border-2 border-info/30">
                         <CardHeader>
                           <CardTitle className="text-lg flex items-center gap-2">
@@ -862,7 +885,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                               (m.value || 0) *
                                               normalizationFactor *
                                               100,
-                                            return: (m.return || 0) * 100,
+                                            return: m.return == null ? null : m.return * 100,
                                             aggressive: null,
                                             moderate: null,
                                             conservative: null,
@@ -1120,9 +1143,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                           // Add future projection points only (backend trajectory_data[0] = 1 month ahead, etc.)
                                           stressTestResults.scenarios.covid19.metrics.trajectory_projections.trajectory_data.forEach(
                                             (point: any, idx: number) => {
-                                              if (idx === 0) return; // First backend point = 1 month ahead; connector is last actual point
-
-                                              const futureMonth = month + idx;
+                                              const futureMonth = month + idx + 1;
                                               const futureYear =
                                                 year +
                                                 Math.floor(
@@ -1820,7 +1841,7 @@ export const StressTest: React.FC<StressTestProps> = ({
 
                   {/* 2008 Crisis Scenario Results */}
                   {selectedScenario === "2008_crisis" &&
-                    stressTestResults.scenarios["2008_crisis"] && (
+                    stressTestResults.scenarios["2008_crisis"]?.metrics && (
                       <Card className="border-2 border-warning/30">
                         <CardHeader>
                           <CardTitle className="text-lg flex items-center gap-2">
@@ -2167,7 +2188,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             (m.value || 0) *
                                             normalizationFactor *
                                             100,
-                                          return: (m.return || 0) * 100,
+                                          return: m.return == null ? null : m.return * 100,
                                           aggressive: null,
                                           moderate: null,
                                           conservative: null,
@@ -2456,9 +2477,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             "2008_crisis"
                                           ].metrics.trajectory_projections.trajectory_data.forEach(
                                             (point: any, idx: number) => {
-                                              if (idx === 0) return; // First backend point = 1 month ahead; connector is last actual point
-
-                                              const futureMonth = month + idx;
+                                              const futureMonth = month + idx + 1;
                                               const futureYear =
                                                 year +
                                                 Math.floor(
@@ -3140,12 +3159,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       Worst Month Return
                                     </td>
                                     <td className="text-right py-2 px-2 text-loss font-medium">
-                                      {(
-                                        (stressTestResults.scenarios[
-                                          "2008_crisis"
-                                        ].metrics.worst_month_return || 0) * 100
-                                      ).toFixed(1)}
-                                      %
+                                      {formatPct(stressTestResults.scenarios["2008_crisis"].metrics.worst_month_return)}
                                     </td>
                                   </tr>
                                   <tr className="border-b">
@@ -3153,13 +3167,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       Volatility During Crisis
                                     </td>
                                     <td className="text-right py-2 px-2">
-                                      {(
-                                        (stressTestResults.scenarios[
-                                          "2008_crisis"
-                                        ].metrics.volatility_during_crisis ||
-                                          0) * 100
-                                      ).toFixed(1)}
-                                      %
+                                      {formatPct(stressTestResults.scenarios["2008_crisis"].metrics.volatility_during_crisis)}
                                     </td>
                                   </tr>
                                   <tr className="border-b">
@@ -3167,12 +3175,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       Volatility Ratio (vs Normal)
                                     </td>
                                     <td className="text-right py-2 px-2">
-                                      {(
-                                        stressTestResults.scenarios[
-                                          "2008_crisis"
-                                        ].metrics.volatility_ratio || 1.0
-                                      ).toFixed(2)}
-                                      x
+                                      {stressTestResults.scenarios["2008_crisis"].metrics.volatility_ratio == null
+                                        ? "Not available"
+                                        : `${stressTestResults.scenarios["2008_crisis"].metrics.volatility_ratio.toFixed(2)}x`}
                                     </td>
                                   </tr>
                                   <tr>
@@ -3203,7 +3208,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
-                        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           <div className="p-3 rounded-lg border border-border bg-card">
                             <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
                               VaR (95%)
@@ -3218,7 +3223,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               %
                             </div>
                             <div className="text-xs text-muted-foreground mt-1">
-                              5% worst case
+                              One month in twenty is at least this bad
                             </div>
                           </div>
                           <div className="p-3 rounded-lg border border-border bg-card">
@@ -3236,32 +3241,6 @@ export const StressTest: React.FC<StressTestProps> = ({
                             </div>
                             <div className="text-xs text-muted-foreground mt-1">
                               Expected tail loss
-                            </div>
-                          </div>
-                          <div className="p-3 rounded-lg border border-border bg-card">
-                            <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
-                              Beta
-                              <UITooltip>
-                                <TooltipTrigger asChild>
-                                  <Info className="h-3 w-3 text-muted-foreground cursor-help" />
-                                </TooltipTrigger>
-                                <TooltipContent
-                                  side="top"
-                                  className="max-w-[180px] p-2 text-xs"
-                                >
-                                  Beta measures portfolio sensitivity to market
-                                  movements. 1.0 = moves with market, &gt;1.0 =
-                                  more volatile, &lt;1.0 = less volatile.
-                                </TooltipContent>
-                              </UITooltip>
-                            </div>
-                            <div className="tabular text-lg font-bold text-foreground">
-                              {stressTestResults.scenarios[
-                                selectedScenario || "covid19"
-                              ].metrics.advanced_risk.beta.toFixed(2)}
-                            </div>
-                            <div className="text-xs text-muted-foreground mt-1">
-                              Market correlation
                             </div>
                           </div>
                           <div className="p-3 rounded-lg border border-border bg-card">
@@ -3302,9 +3281,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   side="top"
                                   className="max-w-[180px] p-2 text-xs"
                                 >
-                                  Downside Deviation: Standard deviation of
-                                  negative returns only. Measures volatility of
-                                  losses, ignoring gains.
+                                  Downside deviation: how large the monthly
+                                  falls typically are. Months with a gain count
+                                  as zero.
                                 </TooltipContent>
                               </UITooltip>
                             </div>
@@ -3698,10 +3677,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                               mc.parameters?.time_horizon_years === 1
                                 ? "1-year"
                                 : `${mc.parameters?.time_horizon_years}-year`;
-                            const capital =
-                              stressTestResults.portfolio_summary?.capital ??
-                              500000;
-                            const p5 = mc.percentiles?.p5 ?? -0.15;
+                                                        const p5 = mc.percentiles.p5;
                             const statements = mc.probability_statements || [];
                             return (
                               <Collapsible className="group mt-2 rounded-md border border-border">
@@ -3818,7 +3794,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       (m.value || 0) *
                                       normalizationFactor *
                                       100,
-                                    return: (m.return || 0) * 100,
+                                    return: m.return == null ? null : m.return * 100,
                                   }));
                                 })()}
                                 margin={{
@@ -4432,7 +4408,7 @@ export const StressTest: React.FC<StressTestProps> = ({
                             if (!response.ok) {
                               const errorData = await response.json();
                               throw new Error(
-                                errorData.detail ||
+                                errorData.detail || errorData.message ||
                                   "Failed to run hypothetical scenario",
                               );
                             }
@@ -4705,8 +4681,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         {(() => {
                                           const p5 =
                                             hypotheticalResults.monte_carlo
-                                              .percentiles?.p5 ?? -0.15;
-                                          const cap = 500000;
+                                              .percentiles.p5;
+                                          const cap = capital;
                                           const isLoss = p5 < 0;
                                           return isLoss
                                             ? `If your portfolio is ${formatSEK(cap)} and the 5th percentile is ${(p5 * 100).toFixed(1)}%, in about 1 in 20 runs you could see a loss of ${formatSEK(Math.round(cap * Math.abs(p5)))} or more.`

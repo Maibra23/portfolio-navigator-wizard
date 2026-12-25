@@ -21,4 +21,7 @@ class ResizeObserverMock {
   unobserve = () => {};
   disconnect = () => {};
 }
-window.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver; 
+window.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
+
+// Polyfill IntersectionObserver for jsdom (required by the sticky step navigation)
+window.IntersectionObserver = ResizeObserverMock as unknown as typeof IntersectionObserver;

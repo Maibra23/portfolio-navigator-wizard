@@ -69,7 +69,8 @@ def returns_from_prices(prices: Iterable[float]) -> pd.Series:
     return series.pct_change().dropna()
 
 
-def _prices_by_month(ticker: str, data: Optional[Dict[str, Any]]) -> pd.Series:
+def prices_by_month(ticker: str, data: Optional[Dict[str, Any]]) -> pd.Series:
+    """Prices with one value per calendar month. Raises MissingMarketDataError without usable prices."""
     prices = (data or {}).get("prices")
     dates = (data or {}).get("dates")
     if prices is None or dates is None or len(prices) == 0 or len(prices) != len(dates):
@@ -94,7 +95,7 @@ def aligned_monthly_returns(data_by_ticker: Dict[str, Optional[Dict[str, Any]]])
     series, missing, short = {}, [], []
     for ticker, data in data_by_ticker.items():
         try:
-            series[ticker] = _prices_by_month(ticker, data)
+            series[ticker] = prices_by_month(ticker, data)
         except MissingMarketDataError:
             missing.append(ticker)
             continue

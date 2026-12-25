@@ -3695,8 +3695,7 @@ def _run_stress_test_sync(request: StressTestRequest):
 
     total_weight = sum(weights.values())
     if total_weight <= 0:
-        logger.warning("No valid weights provided, using equal weights")
-        weights = {t: 1.0 / len(tickers) for t in tickers}
+        raise HTTPException(status_code=400, detail="The weight of each holding is required")
     elif abs(total_weight - 1.0) > 0.1:
         logger.warning(f"Weights sum to {total_weight}, normalizing...")
         weights = {t: w / total_weight for t, w in weights.items()}
@@ -3726,7 +3725,9 @@ def _run_stress_test_sync(request: StressTestRequest):
                 continue
         except Exception as e:
             logger.error(f"Error running {scenario} scenario: {e}")
-            continue
+            scenario_results[scenario] = {
+                "metrics": None, "monthly_performance": [], "error": "This crisis could not be calculated."
+            }
 
     if not scenario_results:
         raise HTTPException(status_code=500, detail="Failed to run any stress test scenarios")
@@ -3742,7 +3743,7 @@ def _run_stress_test_sync(request: StressTestRequest):
     return {
         "portfolio_summary": portfolio_summary,
         "scenarios": scenario_results,
-        "resilience_score": round(resilience_score, 1),
+        "resilience_score": None if resilience_score is None else round(resilience_score, 1),
         "overall_assessment": assessment,
         "processing_time_seconds": round(processing_time, 3),
     }
@@ -8659,17 +8660,19 @@ def _enrich_export_portfolio_sectors(portfolio_list: List[Dict[str, Any]]) -> Li
     return out
 
 
-def _calculate_resilience_score(scenario_results: Dict[str, Any]) -> Tuple[float, str]:
+def _calculate_resilience_score(scenario_results: Dict[str, Any]) -> Tuple[Optional[float], str]:
     """
     Compute resilience score (0-100) and overall_assessment from scenario_results.
     Reused by /stress-test and _run_stress_test_for_export.
     """
     resilience_scores = []
     for scenario_name, scenario_data in scenario_results.items():
-        metrics = scenario_data.get('metrics', {}) if isinstance(scenario_data, dict) else {}
-        max_drawdown = metrics.get('max_drawdown', 0)
+        metrics = scenario_data.get('metrics') if isinstance(scenario_data, dict) else None
+        if not metrics or metrics.get('max_drawdown') is None:
+            continue  # No prices for this crisis, so it can not be scored
+        max_drawdown = metrics['max_drawdown']
         recovery_months = metrics.get('recovery_months')
-        volatility_ratio = metrics.get('volatility_ratio', 1.0)
+        volatility_ratio = metrics.get('volatility_ratio')
         recovered = metrics.get('recovered', False)
 
         drawdown_loss_pct = abs(max_drawdown)
@@ -8679,7 +8682,7 @@ def _calculate_resilience_score(scenario_results: Dict[str, Any]) -> Tuple[float
             recovery_score = max(0, min(100, 100 - (recovery_months * 2)))
         elif not recovered:
             trajectory_projections = metrics.get('trajectory_projections', {}) or {}
-            projected_months = trajectory_projections.get('realistic_months')
+            projected_months = trajectory_projections.get('moderate_months')
             if projected_months is not None and projected_months >= 0:
                 recovery_score = max(0, min(100, 100 - (projected_months * 2.5)))
             else:
@@ -8687,14 +8690,17 @@ def _calculate_resilience_score(scenario_results: Dict[str, Any]) -> Tuple[float
         else:
             recovery_score = 0
 
-        volatility_penalty = max(0, (volatility_ratio - 1) * 50)
-        volatility_score = max(0, min(100, 100 - volatility_penalty))
-
-        scenario_score = (drawdown_score * 0.4 + recovery_score * 0.4 + volatility_score * 0.2)
-        scenario_score = max(0, min(100, scenario_score))
+        if volatility_ratio is None:
+            # The year before the crisis is unknown: score the other two parts only
+            scenario_score = drawdown_score * 0.5 + recovery_score * 0.5
+        else:
+            volatility_score = max(0, min(100, 100 - max(0, (volatility_ratio - 1) * 50)))
+            scenario_score = drawdown_score * 0.4 + recovery_score * 0.4 + volatility_score * 0.2
         resilience_scores.append(scenario_score)
 
-    resilience_score = max(0, min(100, sum(resilience_scores) / len(resilience_scores) if resilience_scores else 0.0))
+    if not resilience_scores:
+        return None, "The portfolio can not be scored, because no holding has prices for the tested periods."
+    resilience_score = sum(resilience_scores) / len(resilience_scores)
 
     if resilience_score >= 70:
         assessment = f"Your portfolio shows strong resilience (score: {resilience_score:.0f}/100). It has demonstrated good performance during historical market crises."
@@ -8746,7 +8752,7 @@ def _run_stress_test_for_export(portfolio_list: List[Dict[str, Any]]) -> Optiona
     portfolio_summary = {'tickers': tickers, 'weights': weights, 'capital': None, 'risk_profile': None}
     return {
         'scenarios': scenario_results,
-        'resilience_score': round(resilience_score, 1),
+        'resilience_score': None if resilience_score is None else round(resilience_score, 1),
         'overall_assessment': assessment,
         'portfolio_summary': portfolio_summary,
     }
