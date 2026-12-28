@@ -114,8 +114,25 @@ class EnhancedPortfolioConfig:
             
             # STRATEGY 1B: Adaptive targeting within strict non-overlapping bounds
             # Calculate adaptive target range but enforce strict profile boundaries
-            adaptive_min = max(strict_min, min_return + (max_return - min_return) * 0.6)
-            adaptive_max = min(strict_max, min_return + (max_return - min_return) * 0.85)
+            # 0.6 and 0.85 are meant as positions in the distribution of returns,
+            # but applying them to the min-to-max span makes a single outlier
+            # decide the target: one broken series with a 2,682,678% return put
+            # adaptive_min at 1,609,607%, above every profile's ceiling, so the
+            # range collapsed and the fallback fired for all five profiles on
+            # every portfolio. Percentiles describe the same intent and ignore
+            # the tails.
+            sorted_returns = sorted(actual_returns)
+
+            def _percentile(fraction: float) -> float:
+                if not sorted_returns:
+                    return 0.0
+                position = fraction * (len(sorted_returns) - 1)
+                low = int(position)
+                high = min(low + 1, len(sorted_returns) - 1)
+                return sorted_returns[low] + (sorted_returns[high] - sorted_returns[low]) * (position - low)
+
+            adaptive_min = max(strict_min, _percentile(0.6))
+            adaptive_max = min(strict_max, _percentile(0.85))
             
             # Ensure we have a valid range
             if adaptive_min >= adaptive_max:

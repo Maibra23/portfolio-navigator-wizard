@@ -16,6 +16,12 @@ from .volatility_weighted_sector import get_volatility_weighted_sector_weights
 
 logger = logging.getLogger(__name__)
 
+# Figures above these cannot come from a real listed share over many years;
+# they come from a broken price series. Generous on purpose: a share that
+# genuinely doubled in a year, or moved 100% a year, still gets through.
+MAX_PLAUSIBLE_RETURN = 2.0      # 200% a year
+MAX_PLAUSIBLE_VOLATILITY = 1.5  # 150% a year
+
 class PortfolioStockSelector:
     """
     Algorithmic stock selector that chooses stocks based on:
@@ -143,6 +149,34 @@ class PortfolioStockSelector:
 
             # OPTIMIZED: Process all tickers with batch operations and parallel processing
             available_stocks = self._batch_process_tickers_optimized(tickers)
+
+            # A corrupt price series produces figures no listed share can have,
+            # and they reach portfolio generation unchallenged. One series with a
+            # near-zero price gave a 2,682,678% yearly return and 6,518% risk,
+            # which alone decided the return target for every risk profile.
+            # Such a share is excluded rather than warned about.
+            sane_stocks = []
+            for stock in available_stocks:
+                stock_return = stock.get('return')
+                stock_vol = stock.get('volatility')
+                if stock_return is not None and stock_return > MAX_PLAUSIBLE_RETURN:
+                    logger.warning(
+                        f"{stock.get('symbol')} left out: a yearly return of "
+                        f"{stock_return * 100:,.0f}% is not possible, the price series is wrong"
+                    )
+                    continue
+                if stock_vol is not None and stock_vol > MAX_PLAUSIBLE_VOLATILITY:
+                    logger.warning(
+                        f"{stock.get('symbol')} left out: a yearly risk of "
+                        f"{stock_vol * 100:,.0f}% is not possible, the price series is wrong"
+                    )
+                    continue
+                sane_stocks.append(stock)
+            if len(sane_stocks) != len(available_stocks):
+                logger.warning(
+                    f"Left out {len(available_stocks) - len(sane_stocks)} shares with impossible figures"
+                )
+            available_stocks = sane_stocks
 
             # Cache the results with thread-safe access
             with self._cache_lock:
