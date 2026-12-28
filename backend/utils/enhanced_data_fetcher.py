@@ -40,6 +40,10 @@ except ImportError:
 # Set up logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# The validated master list may not shrink below this share of the list already
+# on disk. Guards against a partial cache erasing the investable universe.
+MASTER_LIST_MIN_RETAIN = 0.90
 SMART_REFRESH_LOGGER = get_job_logger("smart_refresh")
 
 # Configuration - OPTIMIZED for rate limit bypass
@@ -673,7 +677,14 @@ class EnhancedDataFetcher:
             if 'close' in hist_data.columns:
                 close_data = hist_data['close']
             elif 'adjclose' in hist_data.columns:
-                close_data = hist_data['adjclose']
+                # adjclose is adjusted for dividends. No return in this app
+                # includes dividends, so using it would quietly break that and
+                # overstate the return. Nothing is stored instead.
+                logger.warning(
+                    f"⚠️ {ticker}: only adjclose is available, which includes dividends. "
+                    f"Nothing is stored, because no return here may include dividends."
+                )
+                return None
             else:
                 logger.warning(f"⚠️ {ticker}: No close price column found")
                 return None
@@ -1167,15 +1178,38 @@ class EnhancedDataFetcher:
             
             logger.info(f"✅ Saved CSV backup to: {csv_path}")
             
-            # Also save a "latest" version without timestamp for easy access
+            # Also save a "latest" version without timestamp for easy access.
+            #
+            # This file is not only an output: redis_first_data_service reads it as
+            # the authoritative master list whenever Redis is empty. Overwriting it
+            # with a partial cache therefore destroys the investable universe, and
+            # the loss compounds because the next run starts from the smaller list.
+            # So the file is only replaced when the new list is not materially
+            # smaller than the one already on disk.
             latest_path = os.path.join(backup_dir, 'fetchable_master_list_validated_latest.csv')
-            with open(latest_path, 'w', newline='') as f:
-                writer = csv.writer(f)
-                writer.writerow(['ticker', 'validated_date'])
-                for ticker in validated_tickers:
-                    writer.writerow([ticker, datetime.now().isoformat()])
-            
-            logger.info(f"✅ Saved latest CSV backup to: {latest_path}")
+            previous_count = 0
+            if os.path.isfile(latest_path):
+                try:
+                    with open(latest_path, 'r', newline='', encoding='utf-8') as f:
+                        previous_count = max(0, sum(1 for _ in f) - 1)  # minus header
+                except Exception as read_err:
+                    logger.warning(f"Could not read the existing master list: {read_err}")
+
+            shrink_floor = int(previous_count * MASTER_LIST_MIN_RETAIN)
+            if previous_count and len(validated_tickers) < shrink_floor:
+                logger.error(
+                    f"Master list NOT replaced: only {len(validated_tickers)} validated tickers "
+                    f"against {previous_count} already on disk (floor {shrink_floor}). "
+                    f"The cache is incomplete, so the authoritative list is kept. "
+                    f"The full result is still saved to {csv_path}."
+                )
+            else:
+                with open(latest_path, 'w', newline='') as f:
+                    writer = csv.writer(f)
+                    writer.writerow(['ticker', 'validated_date'])
+                    for ticker in validated_tickers:
+                        writer.writerow([ticker, datetime.now().isoformat()])
+                logger.info(f"✅ Saved latest CSV backup to: {latest_path}")
             
         except Exception as e:
             logger.error(f"❌ Failed to publish validated master list: {e}")
