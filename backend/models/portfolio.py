@@ -46,6 +46,18 @@ class PortfolioResponse(BaseModel):
     risk: float
     diversificationScore: float
     isTopPick: Optional[bool] = False  # Add Top Pick flag
+    # Decision 3: the page must warn when a suggestion is above the limit for
+    # the profile. The backend decides this, so the page does not have to keep
+    # its own copy of the limits.
+    aboveRiskLimit: Optional[bool] = None
+    riskLimit: Optional[float] = None
+    # Decision 2: the figure the three shown portfolios were ranked on, and the
+    # months they share. comparablePeriod is False when they share too few.
+    comparablePeriod: Optional[bool] = None
+    comparisonCompoundReturn: Optional[float] = None
+    comparisonMonths: Optional[int] = None
+    comparisonFrom: Optional[str] = None
+    comparisonTo: Optional[str] = None
 
 # New models for enhanced portfolio system
 class PortfolioValidation(BaseModel):

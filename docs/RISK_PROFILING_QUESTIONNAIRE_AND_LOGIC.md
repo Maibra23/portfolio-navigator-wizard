@@ -225,7 +225,7 @@ Screening questions are not in `selectedQuestions`; they are never passed to the
 
 ### 6.2 Exclusion rule
 
-- Any question with `group === 'SCREENING'` or `maxScore === 0` is skipped in all scoring steps. In practice, screening is not in the selected set, so this applies to any future screening-style items if ever added.
+- Any question with `group === 'SCREENING'`, `maxScore === 0`, or `excludeFromScoring === true` is skipped in all scoring steps. In practice, screening is not in the selected set, so this applies to any future screening-style items if ever added.
 
 ### 6.3 Raw score (legacy)
 
@@ -267,17 +267,41 @@ So:
 
 ### 6.5 Risk categories and thresholds
 
-The **overall** risk category is determined only by `normalized_score` (the 0–100 value):
+The **overall** risk category starts from `normalized_score` (the 0–100 value). It may then be capped by a safeguard (Section 6.5.1):
 
-| normalized_score | risk_category      | color_code (hex) |
-|------------------|--------------------|------------------|
-| 0 ≤ score ≤ 20   | very-conservative  | #00008B          |
-| 20 < score ≤ 40  | conservative      | #ADD8E6          |
-| 40 < score ≤ 60  | moderate           | #008000          |
-| 60 < score ≤ 80  | aggressive         | #FFA500          |
-| 80 < score ≤ 100 | very-aggressive    | #FF0000          |
+Bounds are **lower-inclusive and upper-exclusive**. A score that lands exactly
+on 20, 40, 60 or 80 therefore falls in the *higher* band, not the lower one.
+This matters because exact boundary scores are reachable: on the gamified path
+the five steps give `maxAdj = 15`, so an adjusted sum of 3, 6, 9 or 12 produces
+exactly 20, 40, 60 or 80.
+
+| normalized_score   | risk_category      | color_code (hex) |
+|--------------------|--------------------|------------------|
+| 0 ≤ score < 20     | very-conservative  | #00008B          |
+| 20 ≤ score < 40    | conservative       | #ADD8E6          |
+| 40 ≤ score < 60    | moderate           | #008000          |
+| 60 ≤ score < 80    | aggressive         | #FFA500          |
+| 80 ≤ score ≤ 100   | very-aggressive    | #FF0000          |
 
 Boundaries are exclusive on the left (e.g. 20 is very-conservative, 20.01 is conservative).
+
+### 6.5.1 Safeguard overrides
+
+After the category is read from the table, `applySafeguards` may replace it.
+Both checks below cap the result at **moderate**, and both are deliberate: they
+stop the app recommending more risk than the answers justify.
+
+| Check | Condition | Effect |
+|-------|-----------|--------|
+| `time_horizon_override` | A short time horizon together with a high score | category becomes `moderate` |
+| `high_uncertainty` | The confidence band around the score is too wide to separate categories | category becomes `moderate` |
+
+When a cap applies, `category_was_overridden` is true and `override_reason`
+names the check. The displayed composite, MPT and Prospect scores are then
+aligned to the capped category so the page does not show a score that
+contradicts the label. A capped profile is never flagged as an extreme profile.
+
+---
 
 ### 6.6 Outputs of the scoring function
 

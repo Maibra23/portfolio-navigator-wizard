@@ -158,19 +158,181 @@ class RedisPortfolioManager:
             logger.error(f"Error validating portfolio: {e}")
             return False
 
+    @staticmethod
+    def _composition(portfolio: Dict) -> tuple:
+        """Shares and weights that identify a portfolio.
+
+        The same shares with the same weights are the same portfolio, whatever
+        it is called. This is the key the recommendation path already groups on,
+        so write and read agree.
+        """
+        allocations = portfolio.get('allocations') or portfolio.get('portfolio') or []
+        return tuple(sorted(
+            (a.get('symbol') or a.get('ticker') or '', round(float(a.get('allocation', 0.0)), 1))
+            for a in allocations
+        ))
+
+    # ---- Decision 2: compared portfolios are measured over the same months ----
+
+    def _monthly_prices(self, symbol: str) -> Dict[str, float]:
+        """Stored monthly closing prices for one share, keyed YYYY-MM."""
+        if not self.redis_client:
+            return {}
+        cached = getattr(self, '_price_memo', None)
+        if cached is None:
+            cached = {}
+            self._price_memo = cached
+        if symbol in cached:
+            return cached[symbol]
+        out = {}
+        try:
+            raw = self.redis_client.get(f"ticker_data:prices:{symbol}")
+            if raw:
+                try:
+                    import gzip
+                    payload = json.loads(gzip.decompress(raw).decode())
+                except Exception:
+                    payload = json.loads(raw.decode())
+                out = {str(k)[:7]: float(v) for k, v in payload.items()}
+        except Exception as err:
+            logger.debug(f"No stored prices for {symbol}: {err}")
+        cached[symbol] = out
+        return out
+
+    def _portfolio_months(self, portfolio: Dict) -> Dict[str, Dict[str, float]]:
+        """Prices per holding, for the months the holdings share."""
+        allocations = portfolio.get('allocations') or portfolio.get('portfolio') or []
+        series = {}
+        for a in allocations:
+            sym = a.get('symbol') or a.get('ticker')
+            if not sym:
+                return {}
+            prices = self._monthly_prices(sym)
+            if not prices:
+                return {}
+            series[sym] = prices
+        return series
+
+    def _compound_over(self, portfolio: Dict, months: List[str]) -> Optional[float]:
+        """Compound yearly return over exactly these months, or None.
+
+        Same definition the rest of the app uses:
+        product(1 + monthly return) ** (12 / number of months) - 1
+        """
+        allocations = portfolio.get('allocations') or portfolio.get('portfolio') or []
+        series = self._portfolio_months(portfolio)
+        if not series or len(months) < 13:
+            return None
+        weights = {}
+        total = sum(float(a.get('allocation', 0.0)) for a in allocations)
+        if total <= 0:
+            return None
+        for a in allocations:
+            sym = a.get('symbol') or a.get('ticker')
+            weights[sym] = float(a.get('allocation', 0.0)) / total
+
+        growth = 1.0
+        counted = 0
+        for prev, now in zip(months, months[1:]):
+            step = 0.0
+            for sym, w in weights.items():
+                p0 = series[sym].get(prev)
+                p1 = series[sym].get(now)
+                if not p0 or p1 is None:
+                    return None
+                step += w * (p1 / p0 - 1.0)
+            growth *= (1.0 + step)
+            counted += 1
+        if counted < 12:
+            return None
+        return growth ** (12.0 / counted) - 1.0
+
+    def _rank_on_shared_months(self, portfolios: List[Dict]) -> Optional[Dict]:
+        """Rank the shown portfolios over the months all of them share.
+
+        Returns details of the window, or None when they share too few months
+        to be compared. Each portfolio gets comparisonCompoundReturn so the page
+        can show which figure the ranking used.
+        """
+        if len(portfolios) < 2:
+            return None
+        shared = None
+        for p in portfolios:
+            series = self._portfolio_months(p)
+            if not series:
+                return None
+            months = None
+            for prices in series.values():
+                keys = set(prices.keys())
+                months = keys if months is None else (months & keys)
+            if not months:
+                return None
+            shared = months if shared is None else (shared & months)
+        if not shared:
+            return None
+
+        months = sorted(shared)
+        # Only a run of consecutive months can be compounded
+        run, best = [months[0]], [months[0]]
+        for prev, now in zip(months, months[1:]):
+            py, pm = int(prev[:4]), int(prev[5:7])
+            ny, nm = int(now[:4]), int(now[5:7])
+            if ny * 12 + nm == py * 12 + pm + 1:
+                run.append(now)
+            else:
+                if len(run) > len(best):
+                    best = run
+                run = [now]
+        if len(run) > len(best):
+            best = run
+        if len(best) < 13:
+            return None
+
+        values = {}
+        for p in portfolios:
+            value = self._compound_over(p, best)
+            if value is None:
+                return None
+            values[id(p)] = value
+        for p in portfolios:
+            p['comparisonCompoundReturn'] = values[id(p)]
+            p['comparisonMonths'] = len(best) - 1
+            p['comparisonFrom'] = best[0]
+            p['comparisonTo'] = best[-1]
+        portfolios.sort(key=lambda p: values[id(p)], reverse=True)
+        return {'months': len(best) - 1, 'from': best[0], 'to': best[-1]}
+
     def _filter_valid_portfolios(self, portfolios: List[Dict], risk_profile: str) -> List[Dict]:
-        """Filter portfolios to only include compliant ones"""
+        """Keep only compliant portfolios, and only one copy of each."""
         validated = []
         rejected = 0
-        
+        duplicates = 0
+        seen = set()
+
         for portfolio in portfolios:
-            if self._validate_portfolio_compliance(portfolio, risk_profile):
-                validated.append(portfolio)
-            else:
+            if not self._validate_portfolio_compliance(portfolio, risk_profile):
                 rejected += 1
-        
+                continue
+            composition = self._composition(portfolio)
+            if composition and composition in seen:
+                # Storing it would waste a slot: the recommendation path groups
+                # identical compositions, so a copy can never be shown anyway.
+                duplicates += 1
+                logger.info(
+                    f"Duplicate portfolio not stored for {risk_profile}: "
+                    f"{[sym for sym, _ in composition][:4]}"
+                )
+                continue
+            seen.add(composition)
+            validated.append(portfolio)
+
         if rejected > 0:
             logger.warning(f"Rejected {rejected} non-compliant portfolios before storage for {risk_profile}")
+        if duplicates > 0:
+            logger.warning(
+                f"Dropped {duplicates} duplicate portfolios before storage for {risk_profile}; "
+                f"{len(validated)} distinct portfolios remain"
+            )
         
         return validated
 
@@ -372,12 +534,71 @@ class RedisPortfolioManager:
             if not available_portfolios:
                 return []
 
-            # Which portfolios are shown changes every minute
-            rotation = int(time.time() // 60) % len(available_portfolios)
-            selected_portfolios = (available_portfolios[rotation:] + available_portfolios[:rotation])[:count]
+            # Decision 3: a suggestion above the risk limit is shown only when
+            # it is needed. When at least `count` portfolios are within the
+            # limit, only those are offered. When fewer are within, all of them
+            # are shown and the empty places are filled with the lowest-risk of
+            # the rest, so the user is never pushed further above the limit
+            # than necessary.
+            try:
+                from .risk_profile_config import get_max_risk_for_profile
+                max_risk = get_max_risk_for_profile(risk_profile)
+            except Exception:
+                max_risk = None
 
-            # The highest compound return comes first, and only that one is the top pick
-            selected_portfolios.sort(key=compound_or_lowest, reverse=True)
+            if max_risk is None:
+                pool, fillers = available_portfolios, []
+            else:
+                pool = [p for p in available_portfolios
+                        if float(p.get('risk') or 0.0) <= max_risk]
+                fillers = sorted(
+                    (p for p in available_portfolios
+                     if float(p.get('risk') or 0.0) > max_risk),
+                    key=lambda p: float(p.get('risk') or 0.0)
+                )
+
+            if len(pool) >= count:
+                # Decision 4: which of the eligible ones are shown still
+                # changes every minute.
+                rotation = int(time.time() // 60) % len(pool)
+                selected_portfolios = (pool[rotation:] + pool[:rotation])[:count]
+            else:
+                if fillers:
+                    logger.info(
+                        f"{risk_profile}: only {len(pool)} portfolios are within the "
+                        f"{max_risk*100:.0f}% limit, filling {count - len(pool)} place(s) "
+                        f"with the lowest-risk portfolios above it"
+                    )
+                selected_portfolios = (pool + fillers)[:count]
+
+            for portfolio in selected_portfolios:
+                portfolio['aboveRiskLimit'] = (
+                    max_risk is not None and float(portfolio.get('risk') or 0.0) > max_risk
+                )
+                portfolio['riskLimit'] = max_risk
+
+            # The highest compound return comes first, and only that one is the
+            # top pick. Decision 2: the three shown portfolios are ranked over
+            # the months they all share, so a portfolio with a short history is
+            # not compared against one with twenty years. When they share too
+            # few months the stored figures are used and the page is told that
+            # the periods differ.
+            window = self._rank_on_shared_months(selected_portfolios)
+            if window is None:
+                selected_portfolios.sort(key=compound_or_lowest, reverse=True)
+                for portfolio in selected_portfolios:
+                    portfolio['comparablePeriod'] = False
+                logger.warning(
+                    f"{risk_profile}: the shown portfolios share too few months, "
+                    f"so they are compared over their own periods"
+                )
+            else:
+                for portfolio in selected_portfolios:
+                    portfolio['comparablePeriod'] = True
+                logger.info(
+                    f"{risk_profile}: ranked over {window['months']} shared months "
+                    f"({window['from']} to {window['to']})"
+                )
             for position, portfolio in enumerate(selected_portfolios):
                 portfolio['isTopPick'] = position == 0
                 portfolio['name'] = portfolio.get('name', 'Portfolio').removeprefix('Top Pick - ')
