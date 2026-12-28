@@ -196,6 +196,20 @@ async def calculate_portfolio_metrics(request: Request, body: PortfolioMetricsRe
     if not allocations:
         raise HTTPException(status_code=400, detail="Portfolio allocations required")
 
+    # The weights have to describe a whole portfolio. Without this check a set
+    # that adds up to, say, 10% is accepted and the figures are worked out as
+    # though it were the whole portfolio, which shows a confident figure for a
+    # portfolio the user never had.
+    weight_total = sum(float(a.allocation or 0.0) for a in allocations)
+    if abs(weight_total - 100.0) > 0.5:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"The weights add up to {weight_total:.2f}%, not 100%. "
+                f"Adjust the holdings so they total 100% and try again."
+            )
+        )
+
     symbols = list({a.symbol for a in allocations if a.symbol})
     try:
         if _rds.tickers_needing_refresh(symbols):
