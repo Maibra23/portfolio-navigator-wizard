@@ -5,7 +5,7 @@
  * throughout the Portfolio Navigator Wizard application.
  */
 
-import React, { createContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useEffect, useRef, useState, ReactNode } from 'react';
 import {
   ThemeType,
   DEFAULT_THEME,
@@ -46,6 +46,10 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   });
 
   const [isApplying, setIsApplying] = useState(false);
+  // Holds the pending transition timer so it can be cleared. Without this the
+  // callback can fire after the provider is gone and set state on an unmounted
+  // component.
+  const applyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Get current theme configuration
   const themeConfig = getThemeConfig(theme);
@@ -68,7 +72,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     }
 
     // Small delay to ensure smooth transition
-    setTimeout(() => {
+    if (applyTimerRef.current !== null) {
+      clearTimeout(applyTimerRef.current);
+    }
+    applyTimerRef.current = setTimeout(() => {
+      applyTimerRef.current = null;
       setIsApplying(false);
     }, 50);
   };
@@ -93,6 +101,15 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   /**
    * Apply theme on mount and when theme changes
    */
+  useEffect(() => {
+    return () => {
+      if (applyTimerRef.current !== null) {
+        clearTimeout(applyTimerRef.current);
+        applyTimerRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);

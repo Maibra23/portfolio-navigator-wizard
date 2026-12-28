@@ -29,7 +29,7 @@ DRAWS = {"uniform", "normal", "gauss", "randint", "random", "dirichlet", "standa
 
 def random_draws(path):
     found = set()
-    for function in ast.walk(ast.parse(path.read_text())):
+    for function in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         for node in ast.walk(function):

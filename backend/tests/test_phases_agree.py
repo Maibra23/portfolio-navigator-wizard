@@ -61,6 +61,6 @@ def test_the_weights_of_three_equal_shares_add_up_to_100(monkeypatch):
 
 
 def test_the_pages_use_the_same_risk_limits_as_the_optimizer():
-    source = (FRONTEND / "lib" / "riskLimits.ts").read_text()
+    source = (FRONTEND / "lib" / "riskLimits.ts").read_text(encoding="utf-8")
     shown = {name: float(value) for name, value in re.findall(r'"?([a-z-]+)"?: (0\.\d+)', source)}
     assert shown == RISK_PROFILE_MAX_RISK
