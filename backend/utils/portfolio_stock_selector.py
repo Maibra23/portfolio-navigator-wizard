@@ -65,8 +65,14 @@ class PortfolioStockSelector:
         
         # Risk profile volatility targets (annualized) - Using centralized config
         # Import from risk_profile_config.py for consistency across the project
-        from .risk_profile_config import RISK_PROFILE_VOLATILITY
+        from .risk_profile_config import RISK_PROFILE_VOLATILITY, RISK_PROFILE_STOCK_VOLATILITY
+        # The portfolio range, shown to the user and used as the target.
         self.RISK_PROFILE_VOLATILITY = RISK_PROFILE_VOLATILITY
+        # The wider band used to screen and score individual shares. A basket of
+        # imperfectly correlated shares is far less volatile than its holdings,
+        # so screening shares against the portfolio ceiling discards most of the
+        # feasible set. The ceiling is still enforced by max_portfolio_risk.
+        self.RISK_PROFILE_STOCK_VOLATILITY = RISK_PROFILE_STOCK_VOLATILITY
         
         # Variable stock count ranges by risk profile (replaces fixed sizes)
         self.STOCK_COUNT_RANGES = {
@@ -645,6 +651,7 @@ class PortfolioStockSelector:
         
         # Score stocks within a sector by proximity to desired profile volatility
         def _sector_score(stock: Dict) -> float:
+            # Target from the PORTFOLIO range, not the wider screening band.
             lo, hi = self.RISK_PROFILE_VOLATILITY[risk_profile]
             target = (lo + hi) / 2
             return abs(stock['volatility'] - target)
@@ -734,6 +741,7 @@ class PortfolioStockSelector:
         
         # Start with the candidate with lowest average correlation proxy (vol distance)
         # Seed by best volatility alignment
+        # Target from the PORTFOLIO range, not the wider screening band.
         lo, hi = self.RISK_PROFILE_VOLATILITY.get(risk_profile, (0.15, 0.30))
         target = (lo + hi) / 2
         filtered.sort(key=lambda x: abs(x['volatility'] - target))

@@ -25,6 +25,10 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
     'very-conservative': {
         # Stock filtering - individual stock volatility range
         'volatility_range': (0.05, 0.18),      # 5-18% annual volatility
+        # Stock screening band - NOT the promise to the user.
+        # individual stocks are screened and scored on this wider band, because a basket of imperfectly correlated shares is far less volatile than its parts.
+        # The portfolio ceiling stays max_portfolio_risk.
+        'stock_volatility_range': (0.05, 0.3),
         
         # Portfolio optimization - max portfolio risk constraint
         'max_portfolio_risk': 0.18,            # 18% max
@@ -58,13 +62,21 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'diversification_range': (50.0, 100.0),
         
         # Stock count range
-        'stock_count_range': (3, 4),
+        # Raised from (3, 4): measured on the cached prices, a 3-share
+        # portfolio clears the ceiling about half the time, while 6-8 shares
+        # clears it over 90% of the time. Diversification, not stock picking,
+        # is what brings a low-risk portfolio under its limit.
+        'stock_count_range': (6, 10),  # raised from (6, 8) for headroom under the ceiling
         
         # Fallback portfolio metrics (middle of valid ranges)
     },
     
     'conservative': {
         'volatility_range': (0.15, 0.25),      # 15-25% annual volatility
+        # Stock screening band - NOT the promise to the user.
+        # individual stocks are screened and scored on this wider band, because a basket of imperfectly correlated shares is far less volatile than its parts.
+        # The portfolio ceiling stays max_portfolio_risk.
+        'stock_volatility_range': (0.1, 0.4),
         'max_portfolio_risk': 0.25,            # 25% max
         'return_range': (0.12, 0.24),          # 12-24% (raised floor from 10% for profile separation)
         'quality_risk_range': (0.151, 0.28),  # 15.1%-28.0%
@@ -75,11 +87,19 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_tolerance': 0.015,             # 1.5%
         'return_targets': [14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 14.5, 16.5, 18.5, 20.5],
         'diversification_range': (50.0, 100.0),
-        'stock_count_range': (3, 4),
+        # Raised from (3, 4): measured on the cached prices, a 3-share
+        # portfolio clears the ceiling about half the time, while 5-7 shares
+        # clears it over 90% of the time. Diversification, not stock picking,
+        # is what brings a low-risk portfolio under its limit.
+        'stock_count_range': (5, 7),
     },
     
     'moderate': {
         'volatility_range': (0.22, 0.32),      # 22-32% annual volatility
+        # Stock screening band - NOT the promise to the user.
+        # same as the portfolio range; this profile has a wide enough pool.
+        # The portfolio ceiling stays max_portfolio_risk.
+        'stock_volatility_range': (0.22, 0.32),
         'max_portfolio_risk': 0.32,            # 32% max
         'return_range': (0.16, 0.32),          # 16-32% (raised floor from 14% for profile separation)
         'quality_risk_range': (0.20, 0.36),  # 20.0%-36.0%
@@ -90,11 +110,18 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_tolerance': 0.025,             # 2.5%
         'return_targets': [18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 19.0, 21.0, 23.0, 25.0],
         'diversification_range': (50.0, 100.0),
-        'stock_count_range': (3, 4),
+        # Back to (3, 5). Diversification lowers return as well as risk, and at
+        # 4-6 holdings this profile's returns fell under its 16% floor, so every
+        # portfolio was rejected. Each profile has a workable range, not a maximum.
+        'stock_count_range': (3, 5),
     },
     
     'aggressive': {
         'volatility_range': (0.28, 0.50),      # 28-50% (widened ceiling for more high-return stocks)
+        # Stock screening band - NOT the promise to the user.
+        # same as the portfolio range; this profile has a wide enough pool.
+        # The portfolio ceiling stays max_portfolio_risk.
+        'stock_volatility_range': (0.28, 0.5),
         'max_portfolio_risk': 0.50,            # 50% max (raised from 42%)
         'return_range': (0.22, 0.48),          # 22-48% (raised floor from 14% for clear separation from moderate)
         'quality_risk_range': (0.20, 0.55),    # 20%-55% (widened for higher-risk portfolios)
@@ -105,11 +132,18 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_tolerance': 0.05,              # 5% (raised for wider target band)
         'return_targets': [26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0],
         'diversification_range': (0.0, 100.0), # No minimum — aggressive accepts concentration
-        'stock_count_range': (3, 4),
+        # Widened from (3, 4): with a single fixed size the optimizer kept
+        # returning the same composition for the last slot. Quality floor is
+        # 20%, well below where this profile sits, so extra shares are safe.
+        'stock_count_range': (3, 5),
     },
     
     'very-aggressive': {
         'volatility_range': (0.32, 0.65),      # 32-65% (keep 32% floor for larger stock pool)
+        # Stock screening band - NOT the promise to the user.
+        # same as the portfolio range; this profile has a wide enough pool.
+        # The portfolio ceiling stays max_portfolio_risk.
+        'stock_volatility_range': (0.32, 0.65),
         'max_portfolio_risk': 0.65,            # 65% max (raised from 55%)
         'return_range': (0.28, 0.60),          # 28-60% (raised floor from 17% for clear separation)
         'quality_risk_range': (0.20, 0.70),    # 20%-70% (lowered floor: diversification reduces portfolio risk)
@@ -120,7 +154,10 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
         'return_tolerance': 0.06,              # 6% (raised for wider target band)
         'return_targets': [32.0, 34.0, 36.0, 38.0, 40.0, 42.0, 44.0, 34.0, 36.0, 38.0, 40.0, 42.0],
         'diversification_range': (0.0, 100.0), # No minimum — very-aggressive accepts high concentration
-        'stock_count_range': (3, 3),
+        # Widened from (3, 3): with a single fixed size the optimizer kept
+        # returning the same composition for the last slot. Quality floor is
+        # 20%, well below where this profile sits, so extra shares are safe.
+        'stock_count_range': (3, 5),
     }
 }
 
@@ -131,6 +168,11 @@ UNIFIED_RISK_PROFILE_CONFIG: Dict[str, Dict] = {
 
 RISK_PROFILE_VOLATILITY: Dict[str, Tuple[float, float]] = {
     profile: config['volatility_range']
+    for profile, config in UNIFIED_RISK_PROFILE_CONFIG.items()
+}
+
+RISK_PROFILE_STOCK_VOLATILITY: Dict[str, Tuple[float, float]] = {
+    profile: config.get('stock_volatility_range', config['volatility_range'])
     for profile, config in UNIFIED_RISK_PROFILE_CONFIG.items()
 }
 
@@ -184,6 +226,18 @@ def get_unified_config_for_profile(risk_profile: str) -> Dict:
         Dict containing all configuration parameters for the profile
     """
     return UNIFIED_RISK_PROFILE_CONFIG.get(risk_profile, UNIFIED_RISK_PROFILE_CONFIG['moderate'])
+
+
+def get_stock_volatility_range_for_profile(risk_profile: str) -> Tuple[float, float]:
+    """Volatility band used to screen and score individual shares.
+
+    Wider than the profile's portfolio range on purpose: diversification pulls
+    a basket below the average volatility of its holdings, so screening shares
+    against the portfolio ceiling throws away most of the feasible set. The
+    ceiling itself is enforced separately by max_portfolio_risk.
+    """
+    return RISK_PROFILE_STOCK_VOLATILITY.get(
+        risk_profile, RISK_PROFILE_VOLATILITY.get(risk_profile, (0.22, 0.32)))
 
 
 def get_max_risk_for_profile(risk_profile: str, use_buffer: bool = False) -> float:

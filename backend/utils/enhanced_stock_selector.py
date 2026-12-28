@@ -103,6 +103,14 @@ class EnhancedStockSelector(PortfolioStockSelector):
                     'sector': stock.get('sector', 'Unknown')
                 })
             
+            # Rounded weights must still add up to exactly 100
+            if allocations:
+                total = sum(a['allocation'] for a in allocations)
+                if abs(total - 100.0) > 1e-9:
+                    largest = max(allocations, key=lambda a: a['allocation'])
+                    rest = sum(a['allocation'] for a in allocations if a is not largest)
+                    largest['allocation'] = round(100.0 - rest, 1)
+
             # Validate weights
             validation = self.dynamic_weighting.validate_weights(optimal_weights)
             if not validation['valid']:
@@ -144,7 +152,18 @@ class EnhancedStockSelector(PortfolioStockSelector):
 
             stock_return = stock['return']
             return_score = max(0.1, 1.0 - abs(stock_return - return_target))
-            targeting_score = sector_weight * 0.6 + return_score * 0.4
+
+            # Volatility has to count as well. Scoring on return alone picks a
+            # share whose return is near the target whatever its risk, so a
+            # low-risk profile ends up holding high-volatility shares and the
+            # finished portfolio sits above its own ceiling. The target is the
+            # middle of the profile's portfolio range.
+            vol_lo, vol_hi = self.RISK_PROFILE_VOLATILITY.get(risk_profile, (0.22, 0.32))
+            vol_target = (vol_lo + vol_hi) / 2.0
+            stock_vol = stock.get('volatility') or 0.0
+            vol_score = max(0.1, 1.0 - abs(stock_vol - vol_target))
+
+            targeting_score = sector_weight * 0.4 + return_score * 0.3 + vol_score * 0.3
 
             scored_stocks.append({**stock, 'targeting_score': targeting_score})
 
@@ -348,10 +367,16 @@ class EnhancedStockSelector(PortfolioStockSelector):
             }
             allocations.append(allocation)
         
-        # Ensure sum is exactly 100%
-        total = sum(a['allocation'] for a in allocations)
-        if abs(total - 100.0) > 0.1:
-            diff = 100.0 - total
-            allocations[-1]['allocation'] = round(allocations[-1]['allocation'] + diff, 1)
+        # Ensure sum is exactly 100%.
+        # The remainder is given to the largest holding, so the correction is
+        # never visible as an odd weight on a tiny position. Any difference is
+        # corrected: three weights of 33.3 add up to 99.9, which is off by
+        # exactly 0.1 and was previously left uncorrected.
+        if allocations:
+            total = sum(a['allocation'] for a in allocations)
+            if abs(total - 100.0) > 1e-9:
+                largest = max(allocations, key=lambda a: a['allocation'])
+                rest = sum(a['allocation'] for a in allocations if a is not largest)
+                largest['allocation'] = round(100.0 - rest, 1)
         
         return allocations

@@ -362,9 +362,12 @@ class EnhancedPortfolioGenerator:
         failed_combinations = set()
         # SOLUTION 2 & 3: Increase retries for very-aggressive to ensure 12 portfolios
         if risk_profile == 'very-aggressive':
-            MAX_RETRIES_PER_PORTFOLIO = 10  # More retries for very-aggressive
+            MAX_RETRIES_PER_PORTFOLIO = 20  # More retries for very-aggressive
         else:
-            MAX_RETRIES_PER_PORTFOLIO = 5  # Standard retries for other profiles
+            # Raised from 5. With a large candidate pool the optimiser often
+            # overshoots the profile's return range and the portfolio is
+            # rejected, so more attempts are needed to land inside it.
+            MAX_RETRIES_PER_PORTFOLIO = 20  # Standard retries for other profiles
         
         for portfolio_index in range(self.PORTFOLIOS_PER_PROFILE):
             logger.info(f"📊 Generating portfolio {portfolio_index + 1}/{self.PORTFOLIOS_PER_PROFILE}")
@@ -1029,7 +1032,7 @@ class EnhancedPortfolioGenerator:
             from .risk_profile_config import UNIFIED_RISK_PROFILE_CONFIG
             config = UNIFIED_RISK_PROFILE_CONFIG.get(risk_profile, {})
 
-            vr = stock_selector.RISK_PROFILE_VOLATILITY[risk_profile]
+            vr = stock_selector.RISK_PROFILE_STOCK_VOLATILITY[risk_profile]
             filtered = stock_selector._filter_stocks_by_volatility(available_stocks, vr)
 
             # Sector diversity

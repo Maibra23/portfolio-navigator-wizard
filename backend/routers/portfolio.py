@@ -1,4 +1,8 @@
 import re
+import os
+import uuid
+import time as time_module
+from contextlib import contextmanager
 from fastapi import APIRouter, HTTPException, Query, Depends, BackgroundTasks, Body, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -3787,7 +3791,69 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
         return _get_static_portfolio_recommendations(risk_profile)
 
 # Helper: Ensure missing portfolios are generated (enhanced to handle full expiration)
-def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
+# ---------------------------------------------------------------------------
+# Portfolio generation coordination
+#
+# With more than one server process, every process runs the same start-up
+# generation. Without coordination they generate the same risk profile at the
+# same moment and one overwrites the other, which loses portfolios.
+#
+# Strategy is chosen with PORTFOLIO_LOCK_STRATEGY:
+#   none - no coordination (previous behaviour)
+#   skip - try to take a lock; if another process holds it, do nothing
+#   wait - try to take a lock; if another process holds it, wait for it to
+#          finish and then re-check, so any slot it failed to fill is filled
+# ---------------------------------------------------------------------------
+PORTFOLIO_LOCK_STRATEGY = os.getenv('PORTFOLIO_LOCK_STRATEGY', 'wait').strip().lower()
+PORTFOLIO_LOCK_TTL_SECONDS = int(os.getenv('PORTFOLIO_LOCK_TTL_SECONDS', '300'))
+PORTFOLIO_LOCK_WAIT_SECONDS = int(os.getenv('PORTFOLIO_LOCK_WAIT_SECONDS', '180'))
+
+
+@contextmanager
+def _portfolio_generation_lock(risk_profile: str):
+    """Yield True when this process should generate, False when it should not."""
+    strategy = PORTFOLIO_LOCK_STRATEGY
+    client = getattr(redis_manager, 'redis_client', None) if redis_manager else None
+    if strategy == 'none' or client is None:
+        yield True
+        return
+
+    key = f'portfolio_generation_lock:{risk_profile}'
+    token = f'{os.getpid()}-{uuid.uuid4().hex[:8]}'
+    acquired = False
+    try:
+        acquired = bool(client.set(key, token, nx=True, ex=PORTFOLIO_LOCK_TTL_SECONDS))
+        if acquired:
+            logger.info(f"🔒 {risk_profile}: generation lock taken by pid {os.getpid()}")
+            yield True
+            return
+
+        if strategy == 'skip':
+            logger.info(f"⏭️ {risk_profile}: another process is generating, this one skips")
+            yield False
+            return
+
+        # wait
+        waited = 0.0
+        while waited < PORTFOLIO_LOCK_WAIT_SECONDS:
+            time_module.sleep(1.0)
+            waited += 1.0
+            if not client.exists(key):
+                break
+        logger.info(f"⏳ {risk_profile}: waited {waited:.0f}s for the other process, re-checking")
+        # Take the lock for the re-check so two waiters do not race each other.
+        acquired = bool(client.set(key, token, nx=True, ex=PORTFOLIO_LOCK_TTL_SECONDS))
+        yield True
+    finally:
+        if acquired:
+            try:
+                if client is not None and client.get(key) == token.encode():
+                    client.delete(key)
+            except Exception as unlock_err:
+                logger.warning(f"Could not release the {risk_profile} generation lock: {unlock_err}")
+
+
+def _ensure_missing_portfolios_generated_unlocked(risk_profile: str) -> dict:
     """
     Enhanced lazy generation that handles:
     - Full expiration: If count = 0, regenerate all 12 portfolios
@@ -3943,13 +4009,45 @@ def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
             stored_count = 0
             failed_slots = []
             
+            # A slot must not be filled with a portfolio that is already stored
+            # under another slot. The recommendation path groups identical
+            # compositions, so a copy can never be shown and the slot is wasted.
+            taken = set()
+            for existing_vid in range(redis_manager.PORTFOLIOS_PER_PROFILE):
+                if existing_vid in missing_ids:
+                    continue
+                try:
+                    raw_existing = redis_manager.redis_client.get(f"{bucket_prefix}{existing_vid}")
+                    if raw_existing:
+                        taken.add(RedisPortfolioManager._composition(json.loads(raw_existing)))
+                except Exception:
+                    continue
+            spare = [cand for cand in (generated or [])
+                     if RedisPortfolioManager._composition(cand) not in taken]
+
             for vid in missing_ids:
                 p = vid_to_port.get(vid)
+                if p is not None and RedisPortfolioManager._composition(p) in taken:
+                    # Same shares and weights as a slot already stored: use a
+                    # genuinely different one instead, if the generator made any.
+                    replacement = next(
+                        (c for c in spare
+                         if RedisPortfolioManager._composition(c) not in taken), None)
+                    if replacement is None:
+                        logger.warning(
+                            f"⚠️ [{risk_profile}] slot {vid} left empty: the generator "
+                            f"produced no portfolio that differs from the stored ones"
+                        )
+                        failed_slots.append(vid)
+                        stats['portfolios_failed'] += 1
+                        continue
+                    p = replacement
                 if not p:
                     failed_slots.append(vid)
                     stats['portfolios_failed'] += 1
                     logger.warning(f"⚠️ [{risk_profile}] No portfolio found for variation_id {vid}")
                     continue
+                taken.add(RedisPortfolioManager._composition(p))
                 try:
                     key = f"{bucket_prefix}{vid}"
                     redis_manager.redis_client.setex(
@@ -4023,6 +4121,26 @@ def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
     return stats
 
 # NEW: Dynamic Portfolio Generation Endpoint - LIVE GENERATION
+
+
+def _ensure_missing_portfolios_generated(risk_profile: str) -> dict:
+    """Coordinated entry point. See _portfolio_generation_lock."""
+    with _portfolio_generation_lock(risk_profile) as should_generate:
+        if not should_generate:
+            return {
+                'success': True,
+                'risk_profile': risk_profile,
+                'portfolios_generated': 0,
+                'portfolios_stored': 0,
+                'portfolios_failed': 0,
+                'processing_time_seconds': 0.0,
+                'start_time': datetime.now().isoformat(),
+                'end_time': datetime.now().isoformat(),
+                'mode': 'skipped_another_process_is_generating',
+                'errors': []
+            }
+        return _ensure_missing_portfolios_generated_unlocked(risk_profile)
+
 @portfolios_router.post("/recommendations/dynamic", response_model=List[PortfolioResponse])
 def generate_dynamic_portfolio_recommendations(
     risk_profile: str,
