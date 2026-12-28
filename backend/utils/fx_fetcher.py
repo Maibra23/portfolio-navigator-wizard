@@ -32,6 +32,17 @@ CURRENCY_TO_YAHOO_TICKER = {
     "PLN": "PLNUSD=X",
 }
 
+# Quote units that are a fraction of their currency. Yahoo quotes London
+# shares in pence (GBp/GBX), not pounds, so the price must be divided by 100
+# before the GBP rate is applied. Without this a London share is stored at
+# 100x its true USD value.
+MINOR_UNITS = {
+    "GBX": ("GBP", 100.0),   # pence sterling
+    "GBP_PENCE": ("GBP", 100.0),
+    "ZAC": ("ZAR", 100.0),   # South African cents
+    "ILA": ("ILS", 100.0),   # Israeli agorot
+}
+
 FX_CACHE_TTL_SECONDS = 86400  # 24 hours
 FX_CACHE_KEY_PREFIX = "fx_rates"
 
@@ -213,6 +224,13 @@ class FXRateFetcher:
         if from_currency == "USD" or from_currency == "UNKNOWN":
             return prices.copy()
 
+        # A price quoted in a minor unit (pence) must be scaled to its major
+        # currency before the exchange rate is applied.
+        minor_scale = 1.0
+        if from_currency in MINOR_UNITS:
+            from_currency, divisor = MINOR_UNITS[from_currency]
+            minor_scale = 1.0 / divisor
+
         if prices is None or prices.empty:
             return prices
 
@@ -252,7 +270,7 @@ class FXRateFetcher:
                         break
             if rate is None:
                 continue
-            usd_prices.append(float(prices.iloc[i]) * rate)
+            usd_prices.append(float(prices.iloc[i]) * minor_scale * rate)
             usd_dates.append(ts)
         if not usd_prices:
             raise ValueError(f"There are no exchange rates for {from_currency} in the period of the prices")
