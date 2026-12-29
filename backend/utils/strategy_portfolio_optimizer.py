@@ -18,6 +18,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from .portfolio_stock_selector import PortfolioStockSelector
 from .port_analytics import PortfolioAnalytics
 from . import portfolio_cache_keys as cache_keys
+from .redis_first_data_service import is_fund
 from .redis_portfolio_manager import RedisPortfolioManager
 from .return_metrics import MIN_MONTHS, cached_average_return, returns_from_prices, summarize_returns
 
@@ -890,6 +891,9 @@ class StrategyPortfolioOptimizer:
                     
                     if not cached_sector or not isinstance(cached_sector, dict):
                         cache_miss_count += 1
+                        continue
+                    
+                    if is_fund(cached_sector):
                         continue
                     
                     # Parse metrics data

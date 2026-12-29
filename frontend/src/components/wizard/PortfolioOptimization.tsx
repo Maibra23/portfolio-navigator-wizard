@@ -4883,7 +4883,7 @@ export const PortfolioOptimization = ({
                               • Focus on capital preservation with stable
                               dividend stocks
                             </p>
-                            <p>• Consider adding bond ETFs for stability</p>
+                            <p>• Favour shares whose price has moved little</p>
                             <p>
                               • Maintain high diversification across defensive
                               sectors
@@ -4900,7 +4900,7 @@ export const PortfolioOptimization = ({
                               fundamentals
                             </p>
                             <p>
-                              • Consider defensive sector ETFs for stability
+                              • Consider shares in defensive sectors for stability
                             </p>
                           </>
                         )}
@@ -4928,7 +4928,7 @@ export const PortfolioOptimization = ({
                               • Maximize growth potential with high-conviction
                               picks
                             </p>
-                            <p>• Consider sector-specific ETFs for trends</p>
+                            <p>• Consider several shares in a sector you follow</p>
                             <p>• Include disruptive technology companies</p>
                           </>
                         )}

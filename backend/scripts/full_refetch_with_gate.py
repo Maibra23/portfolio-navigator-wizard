@@ -149,12 +149,11 @@ def main():
                 redis_first_data_service.invalidate_ticker_list_cache()
                 out(f"  Loaded {len(all_tickers)} tickers from CSV and seeded Redis.")
         if not all_tickers:
-            out("Bootstrapping from S&P 500 + NASDAQ 100 + ETFs...")
+            out("Bootstrapping from S&P 500 + NASDAQ 100...")
             try:
                 sp500 = fetcher._fetch_sp500_tickers()
                 nasdaq = fetcher._fetch_nasdaq100_tickers()
-                etfs = fetcher._fetch_top_etfs()
-                all_tickers = list(dict.fromkeys(sp500 + nasdaq + etfs))
+                all_tickers = list(dict.fromkeys(sp500 + nasdaq))
                 fetcher.all_tickers = all_tickers
                 if redis_first_data_service.redis_client and all_tickers:
                     redis_first_data_service.redis_client.setex(

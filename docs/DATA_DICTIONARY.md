@@ -174,11 +174,11 @@ This document maps every Redis key pattern used in the Portfolio Navigator Wizar
 
 ## 7. Optimization Cache Keys
 
-### optimization:eligible_tickers:{hash}
+### optimization:eligible_tickers:v2:{hash}
 
 | Attribute | Value |
 |----------|--------|
-| **Pattern** | `optimization:eligible_tickers:{hash}` — hash is MD5 of optimization parameters |
+| **Pattern** | `optimization:eligible_tickers:v2:{hash}` — hash is MD5 of optimization parameters |
 | **Data type** | String (JSON) |
 | **Schema** | Cached response of eligible tickers list (structure as returned by the eligible-tickers endpoint) |
 | **Source** | Computed by portfolio router / optimization logic; cached to avoid recomputation |
@@ -241,7 +241,7 @@ Keys below may be used for caching or internal state; exact patterns and TTLs ar
 | portfolio:stats:{profile} | scheduled_regen | 14d | no |
 | strategy_portfolios:pure:{strategy} | StrategyPortfolioOptimizer | 7d | no |
 | strategy_portfolios:personalized:{strategy}:{profile} | StrategyPortfolioOptimizer | 7d | no |
-| optimization:eligible_tickers:{hash} | Portfolio router | 7d | no |
+| optimization:eligible_tickers:v2:{hash} | Portfolio router | 7d | no |
 | shareable_link:{id} | ShareableLinkGenerator | configurable (default 7d) | no |
 | shareable_password:{id} | ShareableLinkGenerator | same as link | no |
 

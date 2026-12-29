@@ -55,16 +55,15 @@ This document is the single source of truth for data provenance, processing pipe
 
 | Source | Description | When used |
 |--------|-------------|-----------|
-| **Validated master list (CSV)** | `backend/scripts/reports/fetchable_master_list_validated_latest.csv`; ~1,432 validated tickers | Loaded when Redis `master_ticker_list_validated` is empty |
+| **Validated master list (CSV)** | `backend/scripts/reports/fetchable_master_list_validated_latest.csv`; ~1,323 validated tickers | Loaded when Redis `master_ticker_list_validated` is empty |
 | **Redis master list** | Keys `master_ticker_list`, `master_ticker_list_validated` | Primary; validated list has 1-year TTL |
 | **Wikipedia** | S&P 500: List_of_S%26P_500_companies; NASDAQ 100: Nasdaq-100 (tables scraped via pandas `read_html`) | Bootstrap when master list is empty |
-| **Hardcoded ETF list** | 15 major ETFs: SPY, IVV, VOO, QQQ, VTI, EFA, IWM, GLD, VEA, DIA, VWO, BND, AGG, VXUS, VTV | Always included in universe; defined in `_fetch_top_etfs()` in `enhanced_data_fetcher.py` |
 
 ---
 
 ## 2. Ticker Universe
 
-- **Universe size**: ~1,432 validated tickers (S&P 500, NASDAQ 100, 15 major ETFs). Exact count depends on validation run.
+- **Universe size**: ~1,323 validated tickers. ETFs and other funds are left out of the whole app. Exact count depends on validation run.
 - **Validation**: A ticker is “validated” only if it has both prices and sector data successfully fetched and cached. The validated list is published to Redis and CSV after a full fetch run.
 - **Feature flag**: `USE_VALIDATED_MASTER_LIST` (default false) restricts the fetcher to the validated list only; when false, the full master list with inference path is used.
 
@@ -259,8 +258,7 @@ flowchart TD
         YF["Yahoo Finance\n(yfinance/yahooquery)\nMonthly Adj Close, 20yr"]
         YFFX["Yahoo Finance FX\n(SEKUSD=X, EURUSD=X, etc.)"]
         Wiki["Wikipedia\n(S&P 500 / NASDAQ 100\nconstituent lists)"]
-        CSV["CSV Master List\n(~1,432 validated tickers)"]
-        ETF["Hardcoded ETF List\n(15 major ETFs)"]
+        CSV["CSV Master List\n(~1,323 validated tickers)"]
     end
 
     subgraph ingestion ["Ingestion Layer"]
@@ -307,7 +305,6 @@ flowchart TD
 
     Wiki --> ML
     CSV --> ML
-    ETF --> ML
     ML --> Fetch
     YF --> Fetch
     YFFX --> FXFetch

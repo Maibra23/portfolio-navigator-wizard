@@ -365,7 +365,7 @@ async def lifespan(app: FastAPI):
             import hashlib
             cache_key_str = json.dumps(default_cache_params, sort_keys=True)
             cache_hash = hashlib.md5(cache_key_str.encode()).hexdigest()
-            cache_key = f"optimization:eligible_tickers:{cache_hash}"
+            cache_key = f"optimization:eligible_tickers:v2:{cache_hash}"
             
             # Check if cache exists
             cache_exists = False
@@ -1009,7 +1009,7 @@ async def lifespan(app: FastAPI):
                         import hashlib
                         cache_key_str = json.dumps(default_cache_params, sort_keys=True)
                         cache_hash = hashlib.md5(cache_key_str.encode()).hexdigest()
-                        cache_key = f"optimization:eligible_tickers:{cache_hash}"
+                        cache_key = f"optimization:eligible_tickers:v2:{cache_hash}"
 
                         ttl_s = r.ttl(cache_key) if r.exists(cache_key) else 0
                         job_name = "eligible tickers cache (default)"

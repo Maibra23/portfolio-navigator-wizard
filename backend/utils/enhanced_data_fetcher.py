@@ -5,7 +5,7 @@ Data source: Yahoo Finance (yfinance 0.2.66, yahooquery >= 2.4.1). Fetches up to
 of monthly close prices (adjusted for splits, not for dividends) and sector/metadata. Rate-limited (batch 20, 1.3–4 s delay,
 ~2000 req/day). Validation: min 12 data points, missing < 20%, price range 0.01–10,000.
 Non-USD prices are converted to USD via FXRateFetcher before storage. Ticker universe:
-master list from Redis/CSV or Wikipedia (S&P 500, NASDAQ 100) plus 15 hardcoded ETFs.
+master list from Redis/CSV or Wikipedia (S&P 500, NASDAQ 100). Funds are not used.
 
 Full data provenance and methodology: see docs/DATA_SOURCES_AND_METHODOLOGY.md
 """
@@ -75,8 +75,7 @@ class EnhancedDataFetcher:
     Enhanced data fetcher with proper rate limiting and sector data support.
     Fetches 15-year monthly close prices (adjusted for splits, not for dividends) AND sector information for:
     - All S&P 500 companies
-    - All NASDAQ 100 companies  
-    - Top 15 ETFs by market capitalization
+    - All NASDAQ 100 companies
     """
 
     def __init__(self):
@@ -348,28 +347,6 @@ class EnhancedDataFetcher:
         except Exception as e:
             logger.error(f"Error fetching NASDAQ 100 from Wikipedia: {e}")
             raise
-
-    def _fetch_top_etfs(self) -> List[str]:
-        """Fetch top 15 ETFs by market capitalization"""
-        # Updated list based on 2024-2025 market cap data
-        top_etfs = [
-            'SPY',   # SPDR S&P 500 ETF Trust (~$400B AUM)
-            'IVV',   # iShares Core S&P 500 ETF (~$300B AUM)
-            'VOO',   # Vanguard S&P 500 ETF (~$250B AUM)
-            'QQQ',   # Invesco QQQ Trust (~$200B AUM)
-            'VTI',   # Vanguard Total Stock Market ETF (~$200B AUM)
-            'EFA',   # iShares MSCI EAFE ETF (~$70B AUM)
-            'IWM',   # iShares Russell 2000 ETF (~$60B AUM)
-            'GLD',   # SPDR Gold Shares (~$55B AUM)
-            'VEA',   # Vanguard FTSE Developed Markets ETF (~$90B AUM)
-            'DIA',   # SPDR Dow Jones Industrial Average ETF (~$30B AUM)
-            'VWO',   # Vanguard FTSE Emerging Markets ETF (~$75B AUM)
-            'BND',   # Vanguard Total Bond Market ETF (~$85B AUM)
-            'AGG',   # iShares Core U.S. Aggregate Bond ETF (~$90B AUM)
-            'VXUS',  # Vanguard Total International Stock ETF (~$80B AUM)
-            'VTV'    # Vanguard Value ETF (~$70B AUM)
-        ]
-        return top_etfs
 
     def _get_cache_key(self, ticker: str, data_type: str = 'prices') -> str:
         """Generate cache key for ticker data"""

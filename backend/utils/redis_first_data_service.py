@@ -10,6 +10,7 @@ import random
 import redis
 import json
 import gzip
+import re
 import time
 import pandas as pd
 from datetime import datetime, timedelta
@@ -17,6 +18,22 @@ from typing import Optional, Dict, List, Any, Union
 from functools import lru_cache, wraps
 from .timestamp_utils import normalize_timestamp, try_parse_iso_datetime_index
 from .logging_utils import get_job_logger
+
+
+_FUND_NAME = re.compile(r"\b(ETFs?|ETPs?|ETNs?|Funds?|SPDR|iShares)\b", re.IGNORECASE)
+
+
+def is_fund(sector_data: Any) -> bool:
+    """
+    Whether this is a fund (ETF or similar), which the app does not use.
+
+    A fund has no sector of its own. The name alone would also match companies
+    such as Jupiter Fund Management, and a missing sector alone would also match
+    companies whose details are not stored, so both have to hold.
+    """
+    if not isinstance(sector_data, dict) or sector_data.get('sector') not in (None, '', 'Unknown'):
+        return False
+    return bool(_FUND_NAME.search(str(sector_data.get('companyName') or '')))
 
 
 def redis_retry(max_retries: int = 3, base_delay: float = 0.1, max_delay: float = 2.0):
@@ -295,6 +312,8 @@ class RedisFirstDataService:
 
                 try:
                     sector_data = json.loads(sector_raw) if isinstance(sector_raw, (str, bytes)) else sector_raw
+                    if is_fund(sector_data):
+                        continue
                     company_name = sector_data.get('companyName', ticker)
                     sector = sector_data.get('sector', 'Unknown')
                     industry = sector_data.get('industry', 'Unknown')
@@ -779,7 +798,7 @@ class RedisFirstDataService:
                 except Exception as e:
                     logger.warning(f"⚠️ Failed to load from cached tickers: {e}")
 
-                # Fallback to EnhancedDataFetcher (S&P 500 + NASDAQ + ETFs)
+                # Fallback to EnhancedDataFetcher (S&P 500 + NASDAQ)
                 if self.enhanced_data_fetcher:
                     self._ticker_list = self.enhanced_data_fetcher.all_tickers
                     # Cache the ticker list

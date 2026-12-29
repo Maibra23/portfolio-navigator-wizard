@@ -54,7 +54,7 @@ Number of strategies and profiles is finite; total typically well under 2 MB.
 
 | Key pattern | Description | TTL | Est. size |
 |------------|-------------|-----|-----------|
-| `optimization:eligible_tickers:{hash}` | Cached eligible tickers list for optimization UI | 7 days | ~200 KB–2 MB (depends on filters and list size) |
+| `optimization:eligible_tickers:v2:{hash}` | Cached eligible tickers list for optimization UI | 7 days | ~200 KB–2 MB (depends on filters and list size) |
 
 Usually 1–2 keys; total under ~2–4 MB.
 

@@ -106,7 +106,7 @@ def refresh_eligible_tickers_cache():
     }
     cache_key_str = json.dumps(cache_params, sort_keys=True)
     cache_hash = hashlib.md5(cache_key_str.encode()).hexdigest()
-    cache_key = f"optimization:eligible_tickers:{cache_hash}"
+    cache_key = f"optimization:eligible_tickers:v2:{cache_hash}"
     
     result_to_cache = {
         "eligible_tickers": eligible_tickers,

@@ -96,27 +96,26 @@ backend/scripts/reports/fetchable_master_list_validated_latest.csv
 | Property | Value |
 |----------|-------|
 | Format | CSV with columns: `ticker`, `validated_date` |
-| Ticker Count | ~1,432 validated tickers |
+| Ticker Count | ~1,323 validated tickers |
 | Last Validated | Check file for latest date |
-| Coverage | S&P 500 + NASDAQ 100 + Top 15 ETFs |
+| Coverage | Listed companies only. ETFs and other funds are left out |
 
-**Three-Tier Source Strategy:**
+**Two-Tier Source Strategy:**
 
 | Source | Method | Code Location |
 |--------|--------|---------------|
 | S&P 500 | Wikipedia scrape | `enhanced_data_fetcher.py:269-287` |
 | NASDAQ 100 | Wikipedia scrape | `enhanced_data_fetcher.py:289-326` |
-| Top 15 ETFs | Hardcoded list | `enhanced_data_fetcher.py:330-347` |
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
 │                    MASTER LIST GENERATION                          │
 │                                                                    │
-│   ┌───────────────┐  ┌───────────────┐  ┌───────────────┐         │
-│   │   S&P 500     │  │  NASDAQ 100   │  │  Top 15 ETFs  │         │
-│   │  (Wikipedia)  │  │  (Wikipedia)  │  │  (Hardcoded)  │         │
-│   └───────┬───────┘  └───────┬───────┘  └───────┬───────┘         │
-│           └──────────────────┼──────────────────┘                  │
+│            ┌───────────────┐  ┌───────────────┐                    │
+│            │   S&P 500     │  │  NASDAQ 100   │                    │
+│            │  (Wikipedia)  │  │  (Wikipedia)  │                    │
+│            └───────┬───────┘  └───────┬───────┘                    │
+│                    └─────────┬────────┘                            │
 │                              ▼                                     │
 │              ┌────────────────────────────┐                        │
 │              │  Validation Process        │                        │
@@ -157,7 +156,7 @@ When the application needs the master ticker list, it checks sources in this ord
 │              │ not found                                           │
 │              ▼                                                     │
 │   6. EnhancedDataFetcher (live scrape) ───► ✓ Scrape & seed Redis │
-│      (last resort - S&P 500 + NASDAQ + ETFs)                       │
+│      (last resort - S&P 500 + NASDAQ)                              │
 └────────────────────────────────────────────────────────────────────┘
 ```
 

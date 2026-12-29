@@ -260,7 +260,7 @@ master_ticker_list_validated    → Only tickers confirmed to work with Yahoo Fi
 ### Optimization Cache
 
 ```
-optimization:eligible_tickers:{hash}    → Cached eligible tickers for optimization
+optimization:eligible_tickers:v2:{hash}    → Cached eligible tickers for optimization
 ```
 
 ### Other Keys

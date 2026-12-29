@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, date
 import gzip
 import redis
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
-from utils.redis_first_data_service import redis_first_data_service as _rds
+from utils.redis_first_data_service import is_fund, redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
 from utils import portfolio_cache_keys as cache_keys
 from utils.return_metrics import (
@@ -898,7 +898,7 @@ def _trigger_eligible_tickers_refresh():
             }
             cache_key_str = json.dumps(cache_params, sort_keys=True)
             cache_hash = hashlib.md5(cache_key_str.encode()).hexdigest()
-            cache_key = f"optimization:eligible_tickers:{cache_hash}"
+            cache_key = f"optimization:eligible_tickers:v2:{cache_hash}"
             
             result_to_cache = {
                 "eligible_tickers": eligible_tickers,
@@ -1154,6 +1154,10 @@ def _compute_eligible_tickers_internal(
                 
                 sector = 'Unknown'
                 industry = 'Unknown'
+                if is_fund(sector_data):
+                    batch_filtered_stats['sector'] += 1
+                    continue
+                
                 company_name = ticker
                 
                 if sector_data and isinstance(sector_data, dict):
@@ -1523,7 +1527,7 @@ def _get_eligible_tickers_internal(
                 }
                 cache_key_str = json.dumps(cache_params, sort_keys=True)
                 cache_hash = hashlib.md5(cache_key_str.encode()).hexdigest()
-                cache_key = f"optimization:eligible_tickers:{cache_hash}"
+                cache_key = f"optimization:eligible_tickers:v2:{cache_hash}"
                 
                 cached_data = _rds.redis_client.get(cache_key)
                 if cached_data:
@@ -1661,7 +1665,7 @@ def _get_eligible_tickers_internal(
                 }
                 cache_key_str = json.dumps(cache_params, sort_keys=True)
                 cache_hash = hashlib.md5(cache_key_str.encode()).hexdigest()
-                cache_key = f"optimization:eligible_tickers:{cache_hash}"
+                cache_key = f"optimization:eligible_tickers:v2:{cache_hash}"
                 
                 result_to_cache = {
                     "eligible_tickers": eligible_tickers,
