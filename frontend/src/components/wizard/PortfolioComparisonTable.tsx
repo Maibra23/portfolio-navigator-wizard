@@ -173,7 +173,7 @@ export const PortfolioComparisonTable: React.FC<
                   <span className="font-medium text-foreground cursor-help">Market-Opt</span>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
-                  <p>Explores the entire market to find the best stocks and allocations, potentially replacing some of your current holdings for better risk-adjusted returns.</p>
+                  <p>Keeps part of what you hold and adds other shares that earned a lot for the risk taken and moved differently from yours, over the months measured.</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>

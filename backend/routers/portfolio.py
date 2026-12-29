@@ -26,7 +26,9 @@ from utils.return_metrics import (
 )
 from utils.redis_portfolio_manager import RedisPortfolioManager
 from utils.portfolio_bucket_policy import RECOMMENDATIONS_COUNT, should_regenerate_bucket
-from utils.portfolio_stock_selector import PortfolioStockSelector
+from utils.portfolio_stock_selector import (
+    MAX_PLAUSIBLE_RETURN, MAX_PLAUSIBLE_VOLATILITY, PortfolioStockSelector
+)
 from utils.strategy_portfolio_optimizer import StrategyPortfolioOptimizer
 from utils.portfolio_mvo_optimizer import PortfolioMVOptimizer
 from utils.logging_utils import get_job_logger
@@ -1152,12 +1154,12 @@ def _compute_eligible_tickers_internal(
                 if sector_data is None:
                     sector_data = _rds._load_from_cache(ticker, 'sector')
                 
-                sector = 'Unknown'
-                industry = 'Unknown'
                 if is_fund(sector_data):
                     batch_filtered_stats['sector'] += 1
                     continue
                 
+                sector = 'Unknown'
+                industry = 'Unknown'
                 company_name = ticker
                 
                 if sector_data and isinstance(sector_data, dict):
@@ -2232,7 +2234,10 @@ def optimize_portfolio_mvo(request: MVOOptimizationRequest):
             tickers=tickers,
             optimization_type=request.optimization_type,
             target_return=request.target_return,
-            max_risk=request.max_risk,
+            # The caller may ask for a tighter risk than the profile allows, but
+            # not a looser one, so the stricter of the two is used.
+            max_risk=min([v for v in (request.max_risk, _risk_cap_for(request.risk_profile))
+                          if v is not None], default=None),
             risk_profile=request.risk_profile,
             constraints=request.constraints
         )
@@ -2394,19 +2399,198 @@ def _postprocess_weights(weights: Dict[str, float], max_assets: int = 10, min_we
     if total <= 0:
         return trimmed
     return {k: v / total for k, v in trimmed.items()}
+def _candidate_sharpe(row: Dict[str, Any]) -> float:
+    """Sharpe ratio of one eligible share. The rows hold return and volatility, not the ratio itself."""
+    value = sharpe_ratio(row.get('expected_return') or 0.0, row.get('volatility') or 0.0, RISK_FREE_RATE)
+    return value if value is not None else float('-inf')
+
 def _candidates_best_first(eligible: List[Dict[str, Any]], user_tickers: set, pool_size: int = 200) -> List[str]:
     """
     The user's own shares first, then the market's shares with the highest Sharpe ratio.
 
-    Nothing is drawn at random, so the same portfolio gets the same answer every time.
+    Shares whose figures are too extreme to be real are left out, as they are for
+    the suggested portfolios. Nothing is drawn at random, so the same portfolio
+    gets the same answer every time.
     """
-    ranked = sorted(
-        (t for t in eligible if t.get('ticker')),
-        key=lambda t: (-(t.get('sharpe_ratio') or 0.0), t['ticker'])
-    )
+    believable = [
+        t for t in eligible
+        if t.get('ticker')
+        and (t.get('expected_return') or 0.0) <= MAX_PLAUSIBLE_RETURN
+        and (t.get('volatility') or 0.0) <= MAX_PLAUSIBLE_VOLATILITY
+    ]
+    ranked = sorted(believable, key=lambda t: (-_candidate_sharpe(t), t['ticker']))
     symbols = [t['ticker'].upper() for t in ranked]
     own = [t for t in symbols if t in user_tickers]
     return own + [t for t in symbols if t not in user_tickers][:pool_size]
+
+def _suited_to_profile(eligible: List[Dict[str, Any]], user_tickers: set, risk_profile: str) -> List[Dict[str, Any]]:
+    """
+    The shares whose own volatility suits the profile. The user's own shares always stay.
+
+    Apply this before the best shares are picked, so the best are picked among
+    shares that suit the profile. All shares are returned when too few suit it.
+    """
+    from utils.risk_profile_config import get_max_risk_for_profile
+    ceiling = get_max_risk_for_profile(risk_profile)
+    lowest = SUITED_VOLATILITY_LOW * ceiling
+    highest = SUITED_VOLATILITY_HIGH_BY_PROFILE.get(risk_profile, SUITED_VOLATILITY_HIGH) * ceiling
+
+    def held(t):
+        return str(t.get('ticker', '')).upper() in user_tickers
+
+    suited = [t for t in eligible if held(t) or lowest <= (t.get('volatility') or 0.0) <= highest]
+    if sum(not held(t) for t in suited) < 2:
+        logger.warning(f"{risk_profile}: too few shares suit a {ceiling:.0%} ceiling, using all of them")
+        return eligible
+    return suited
+
+def _stored_monthly_returns(tickers: List[str]) -> pd.DataFrame:
+    """
+    Monthly returns from the prices in Redis, one column per share.
+
+    Shares without stored prices are left out. Nothing is fetched, because a few
+    hundred candidates are read for every request.
+    """
+    if not _rds.redis_client or not tickers:
+        return pd.DataFrame()
+    stored = _rds.redis_client.mget([_rds._get_cache_key(t, 'prices') for t in tickers])
+    prices = {}
+    for ticker, raw in zip(tickers, stored):
+        if not raw:
+            continue
+        try:
+            try:
+                by_date = json.loads(gzip.decompress(raw).decode())
+            except (gzip.BadGzipFile, OSError):
+                by_date = json.loads(raw.decode())
+            # The first ten characters are the date, without the time zone
+            prices[ticker] = prices_by_month(
+                ticker, {'prices': list(by_date.values()), 'dates': [str(d)[:10] for d in by_date]}
+            )
+        except Exception as e:
+            logger.debug(f"Stored prices of {ticker} could not be read: {e}")
+    if not prices:
+        return pd.DataFrame()
+    table = pd.DataFrame(prices).sort_index()
+    # With every month in the table, a gap can not count several months as one
+    table = table.reindex(pd.period_range(table.index.min(), table.index.max(), freq='M'))
+    return table / table.shift(1) - 1
+
+def _order_by_fit(
+    candidates: List[str], eligible: List[Dict[str, Any]],
+    returns: pd.DataFrame, user_weights: Dict[str, float]
+) -> List[str]:
+    """
+    Candidates ordered by how much each would add to the user's own portfolio.
+
+    A new share improves a portfolio when its Sharpe ratio is above the Sharpe
+    ratio of the portfolio times the correlation between the two. The difference
+    is the order used here, so two users with different shares get different
+    candidates. A share with too little shared history counts as moving exactly
+    like the portfolio.
+    """
+    held = [t for t in user_weights if t in returns.columns]
+    if len(held) < len(user_weights):
+        return candidates
+    portfolio = returns[held].dropna().dot(pd.Series(user_weights)[held])
+    if len(portfolio) < FIT_MIN_SHARED_MONTHS:
+        return candidates
+    own_sharpe = max(
+        sharpe_ratio(average_yearly_return(portfolio), yearly_risk(portfolio), RISK_FREE_RATE) or 0.0, 0.0
+    )
+    sharpe = {str(t.get('ticker', '')).upper(): _candidate_sharpe(t) for t in eligible}
+
+    def adds(ticker):
+        correlation = float('nan')
+        if ticker in returns.columns:
+            correlation = portfolio.corr(returns[ticker], min_periods=FIT_MIN_SHARED_MONTHS)
+        return sharpe[ticker] - (1.0 if math.isnan(correlation) else correlation) * own_sharpe
+
+    return sorted(candidates, key=lambda t: (-adds(t), t))
+
+def _market_basket(candidates: List[str], user_tickers: set, returns: pd.DataFrame, size: int) -> List[str]:
+    """
+    The user's own shares, then the best candidates that share enough months with them.
+
+    Newcomers must not shorten the period the three portfolios are compared over,
+    so each has to share MARKET_CANDIDATE_MIN_OVERLAP_MONTHS with the basket. The
+    user may hold a share younger than that. Then the period is already short, and
+    newcomers only have to cover what the user's own shares cover. Asking them for
+    a long history of their own as well did not help on later months.
+    """
+    basket = [t for t in candidates if t in user_tickers and t in returns.columns]
+    size = max(size, len(basket) + MIN_NEW_SHARES)
+
+    def shared_months(tickers):
+        return int(returns[tickers].notna().all(axis=1).sum())
+
+    needed = MARKET_CANDIDATE_MIN_OVERLAP_MONTHS
+    if basket:
+        needed = min(needed, shared_months(basket))
+    for ticker in candidates:
+        if len(basket) >= size:
+            break
+        if ticker in returns.columns and ticker not in basket and shared_months(basket + [ticker]) >= needed:
+            basket.append(ticker)
+    return basket
+
+def _optimize_market_basket(
+    optimizer, basket: List[str], user_tickers: set, risk_profile: str, optimization_type: str
+) -> Dict[str, Any]:
+    """
+    Weights for the basket, with a smallest part for the user's own shares.
+
+    That part is given up when it would put the portfolio above the risk the
+    profile allows, because the ceiling matters more than keeping the shares.
+    """
+    from utils.risk_profile_config import get_max_risk_for_profile
+    cap = _risk_cap_for(risk_profile)
+    allowed = cap or get_max_risk_for_profile(risk_profile)
+    settings = {
+        "tickers": basket,
+        "optimization_type": "min_variance" if risk_profile in LOWEST_RISK_PROFILES else optimization_type,
+        "risk_profile": risk_profile,
+        "max_risk": cap,
+        "min_overlap_months": 36,
+        "strict_overlap": False,
+    }
+    own = [t for t in basket if t in user_tickers]
+    if own:
+        part = OWN_SHARES_MIN_PART_BY_PROFILE.get(risk_profile, OWN_SHARES_MIN_PART)
+        try:
+            result = optimizer.optimize_portfolio(
+                **settings, constraints={"min_group_weight": {"tickers": own, "weight": part}}
+            )
+            if result["risk"] <= allowed * 1.001:
+                return result
+            logger.info(
+                f"{risk_profile}: keeping {part:.0%} in the user's own shares gives a risk of "
+                f"{result['risk']:.1%}, above {allowed:.1%}, so the shares are weighted freely"
+            )
+        except Exception as e:
+            logger.warning(f"Could not keep {part:.0%} in the user's own shares: {e}")
+    return optimizer.optimize_portfolio(**settings)
+
+def _market_portfolio_caution(weights: Dict[str, float], user_tickers: set, risk_profile: str) -> str:
+    """How the market portfolio was put together, in the words shown to the user."""
+    kept = sum(w for t, w in weights.items() if t in user_tickers)
+    if all(t in user_tickers for t in weights):
+        how = "All of this portfolio is in shares you already hold. No other share was given a part."
+    else:
+        held = (
+            f"About {kept:.0%} of this portfolio is in shares you already hold. The others were chosen "
+            if kept > 0 else "None of this portfolio is in shares you already hold. These were chosen "
+        )
+        how = (
+            f"{held}because, over the months measured, they earned a lot for the risk taken and "
+            "moved differently from yours."
+        )
+    if risk_profile in LOWEST_RISK_PROFILES:
+        how += " The amounts were then set for the lowest risk, not for the highest return."
+    return (
+        f"{how} The figures describe those same months, so they flatter the choice and are not a "
+        "forecast. The risk shown is what this mix did before, not a limit it has to keep to."
+    )
 
 def _portfolio_metrics_for_weights(weights: Dict[str, float]) -> Dict[str, Any]:
     """
@@ -2466,6 +2650,11 @@ def optimize_weights_only(tickers: List[str], risk_profile: str, optimizer,
             tickers=tickers,
             optimization_type=optimization_type,
             risk_profile=risk_profile,
+            # Held to the same ceiling as the market route. Passing the profile
+            # alone stops at the ceiling itself, which leaves no room for the
+            # drift between risk estimated on past months and risk realised on
+            # later ones.
+            max_risk=_risk_cap_for(risk_profile),
             min_overlap_months=24,
             strict_overlap=False
         )
@@ -2854,6 +3043,8 @@ def optimize_dual_portfolio(request: DualOptimizationRequest):
                 tickers=best_tickers,
                 optimization_type=request.optimization_type,
                 risk_profile=request.risk_profile,
+                # Same ceiling as every other route that builds a portfolio.
+                max_risk=_risk_cap_for(request.risk_profile),
                 min_overlap_months=24,  # 24 months overlap (eligible tickers have 36mo individually)
                 strict_overlap=False     # Lenient: use available overlap even if slightly less than 24mo
             )
@@ -3170,21 +3361,26 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
             logger.info(f"🔧 Step 3: Market exploration - optimizing from eligible market tickers...")
             try:
                 # Use similar logic to dual optimization for market exploration
-                # CRITICAL: Sort by data_points first to get tickers with long histories (better overlap)
+                # The order does not matter here, the shares are ranked below
                 per_page_size = max(request.max_eligible_tickers * 50, 2000)
                 eligible_response = _get_eligible_tickers_internal(
                     min_data_points=36,  # Relaxed to 36 months (3 years) for better coverage
                     filter_negative_returns=True,
                     per_page=per_page_size,
-                    page=1,
-                    sort_by='sharpe_ratio'  # Sort by Sharpe ratio for quality-first selection
+                    page=1
                 )
                 
                 eligible_tickers_data = eligible_response.get('eligible_tickers', [])
                 if not eligible_tickers_data:
                     logger.warning("⚠️ No eligible tickers found for market exploration")
                 else:
-                    candidates = _candidates_best_first(eligible_tickers_data, set(user_tickers))
+                    own_tickers = set(user_tickers)
+                    suited = _suited_to_profile(eligible_tickers_data, own_tickers, request.risk_profile)
+                    candidates = _candidates_best_first(suited, own_tickers)
+                    returns = _stored_monthly_returns(list(dict.fromkeys(user_tickers + candidates)))
+                    candidates = _order_by_fit(
+                        candidates, suited, returns, _scenario_weights(user_tickers, request.user_weights)
+                    )
 
                     # Basket size by risk profile
                     BASKET_SIZE_BY_PROFILE = {
@@ -3195,70 +3391,21 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                         'very-aggressive': 10
                     }
                     target_pool_size = BASKET_SIZE_BY_PROFILE.get(request.risk_profile, 14)
-                    # Validate each ticker has sufficient data overlap with others
-                    # by checking metrics calculation doesn't produce NaN
-                    best_tickers = []
-                    logger.info(f"🔍 Validating {len(candidates)} candidate tickers for data overlap...")
+                    best_tickers = _market_basket(candidates, own_tickers, returns, target_pool_size)
+                    logger.info(
+                        f"📊 Market basket for {request.risk_profile}: {len(best_tickers)} shares "
+                        f"from {len(candidates)} candidates"
+                    )
 
-                    # Try to find a subset with valid overlap
-                    # Build the basket from the best candidates first
-                    for candidate in candidates:
-                        test_set = best_tickers + [candidate]
-                        if len(test_set) >= 2:
-                            try:
-                                # Quick validation: check if metrics are valid
-                                # Using 36 months (3 years) - balances data quality with coverage
-                                mu, sigma = optimizer.get_ticker_metrics(
-                                    tickers=test_set,
-                                    annualize=True,
-                                    # A candidate decides the period the three
-                                    # portfolios are compared over. At 36 months
-                                    # a single newcomer cut the shared window
-                                    # from 239 months to 89, which roughly halved
-                                    # the Sharpe ratio of the current portfolio
-                                    # and made the comparison one between eras
-                                    # rather than between portfolios. 87% of the
-                                    # universe has 120 months or more, so this
-                                    # costs little choice.
-                                    min_overlap_months=MARKET_CANDIDATE_MIN_OVERLAP_MONTHS,
-                                    strict_overlap=True
-                                )
-                                # Check for NaN/Inf values
-                                if mu and sigma is not None:
-                                    has_nan = any(np.isnan(v) for v in mu.values()) or np.isnan(sigma.values).any()
-                                    has_inf = np.isinf(sigma.values).any()
-                                    if not has_nan and not has_inf:
-                                        best_tickers.append(candidate)
-                                        logger.info(f"  ✅ {candidate} added (valid overlap with {len(best_tickers)-1} others)")
-                                        if len(best_tickers) >= target_pool_size:
-                                            break
-                                    else:
-                                        logger.debug(f"  ⚠️ {candidate} skipped (NaN/Inf in metrics)")
-                            except Exception as e:
-                                logger.debug(f"  ⚠️ {candidate} skipped (metrics error: {e})")
-                        else:
-                            # First ticker, just add it
-                            best_tickers.append(candidate)
-                    
-                    logger.info(f"📊 Found {len(best_tickers)} tickers with valid data overlap")
-                    
-                    # Fallback: include user tickers if not enough diversity
-                    if len(best_tickers) < 2:
-                        logger.warning("⚠️ Not enough valid market tickers, trying with user tickers...")
-                        best_tickers = [t['ticker'].upper() for t in eligible_tickers_data[:target_pool_size]]
-                    
                     if len(best_tickers) >= 2:
                         # PRIORITY 2: Add fallback mechanisms for market exploration
                         # The optimize_portfolio method now has built-in fallback (constraint relaxation + min_variance)
                         # So we just call it once and it will handle fallbacks internally
                         try:
                             logger.info(f"🔄 Attempting market optimization with max_sharpe (with automatic fallbacks)...")
-                            optimized_result = optimizer.optimize_portfolio(
-                                tickers=best_tickers,
-                                optimization_type=request.optimization_type,  # Usually 'max_sharpe'
-                                risk_profile=request.risk_profile,
-                                min_overlap_months=36,  # Relaxed to 36 months (3 years) for better coverage
-                                strict_overlap=False
+                            optimized_result = _optimize_market_basket(
+                                optimizer, best_tickers, own_tickers,
+                                request.risk_profile, request.optimization_type  # Usually 'max_sharpe'
                             )
                             logger.info(f"✅ Market optimization succeeded")
                         except Exception as e:
@@ -3281,6 +3428,9 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                         raw_weights = optimized_result.get('weights', {})
                         optimized_weights = _postprocess_weights(raw_weights, max_assets=10, min_weight=0.005)
                         final_tickers = list(optimized_weights.keys()) if optimized_weights else final_tickers
+                        market_caution = _market_portfolio_caution(
+                            optimized_weights, own_tickers, request.risk_profile
+                        )
                         
                         # Generate efficient frontier if requested
                         efficient_frontier = []
@@ -3350,14 +3500,10 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                                 "metrics": _portfolio_metrics_for_weights(optimized_weights),
                                 # How this portfolio came about, so the page can
                                 # say it rather than present the figures as a
-                                # forecast. The shares were chosen because they
-                                # had the best risk adjusted returns over the
-                                # months measured, and the figures are then shown
-                                # for those same months, so they flatter the
-                                # choice by construction.
+                                # forecast.
                                 "selectionBasis": MARKET_SELECTION_BASIS,
                                 "figuresAreHistorical": True,
-                                "caution": MARKET_PORTFOLIO_CAUTION,
+                                "caution": market_caution,
                             },
                             current_portfolio=current_portfolio_data,
                             efficient_frontier=efficient_frontier,
@@ -3371,7 +3517,7 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                                 "risk_free_rate": optimizer.risk_free_rate,
                                 "selection_basis": MARKET_SELECTION_BASIS,
                                 "figures_are_historical": True,
-                                "caution": MARKET_PORTFOLIO_CAUTION,
+                                "caution": market_caution,
                             }
                         )
                         market_exploration_successful = True
@@ -3520,7 +3666,8 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                     else "figures measured from stored prices"
                 ),
                 "recommendationCaution": (
-                    MARKET_PORTFOLIO_CAUTION if recommendation == "market" else None
+                    market_optimized_response.optimized_portfolio["caution"]
+                    if recommendation == "market" else None
                 ),
                 "comparedOverSharedMonths": bool(shared_window),
                 "sharedMonths": (shared_window["current"]["months"] if shared_window else None),
@@ -3969,17 +4116,58 @@ MARKET_CANDIDATE_MIN_OVERLAP_MONTHS = int(os.getenv('MARKET_CANDIDATE_MIN_OVERLA
 # Risk-free rate used for Sharpe ratios in the comparison.
 RISK_FREE_RATE = 0.038
 
-# What the market portfolio is, said plainly. Its shares are picked because
-# they had the best risk adjusted returns over the months measured, and the
-# figures are then shown for those same months, so they flatter the choice by
-# construction. Tested on months it had not seen, this way of choosing did not
-# beat leaving the holdings alone, and the risk it then ran was far higher than
-# the figure shown. The page has to say so.
-MARKET_SELECTION_BASIS = "best risk adjusted returns over the months measured"
-MARKET_PORTFOLIO_CAUTION = (
-    "These shares were chosen because they did best over the months measured, "
-    "so the figures describe the past and are not a forecast. The risk shown is "
-    "what this mix did before, not a limit it has to keep to."
+# Profiles whose portfolios are held below their risk ceiling when they are
+# optimised. Measured on months the optimiser had not seen, these two went above
+# their ceilings and the other three stayed under theirs.
+RISK_CONSTRAINED_PROFILES = {"very-conservative", "conservative"}
+
+# The constraint is set below the ceiling, because risk estimated on past
+# months drifts when applied to future ones and the margin absorbs the drift.
+RISK_CEILING_MARGIN = float(os.getenv("RISK_CEILING_MARGIN", "0.85"))
+
+# A share suits a profile when its own volatility is near the profile's ceiling.
+# The limits are parts of that ceiling. Without them every profile picks from the
+# same shares and gets nearly the same portfolio.
+SUITED_VOLATILITY_LOW = 0.55
+SUITED_VOLATILITY_HIGH = 1.30
+SUITED_VOLATILITY_HIGH_BY_PROFILE = {"very-conservative": 1.10}
+
+# Profiles that get the mix with the lowest risk instead of the highest Sharpe
+# ratio. On later months the highest Sharpe ratio broke the 18% ceiling in 21 runs
+# of 80, the lowest risk in 5.
+LOWEST_RISK_PROFILES = {"very-conservative"}
+
+# The smallest part of the market portfolio that stays in the user's own shares.
+# At 30% very-conservative broke its ceiling in 9 runs of 80, at 20% in 5, the
+# same as with no smallest part.
+OWN_SHARES_MIN_PART = 0.30
+OWN_SHARES_MIN_PART_BY_PROFILE = {"very-conservative": 0.20}
+
+# Room for new shares when the user already holds as many as a basket has.
+MIN_NEW_SHARES = 4
+
+# Months a share and the user's portfolio must share before their correlation counts.
+FIT_MIN_SHARED_MONTHS = 36
+
+def _risk_cap_for(risk_profile: Optional[str]) -> Optional[float]:
+    """The risk a portfolio for this profile may be optimised up to, or None.
+
+    One place for the policy, so every path that builds a portfolio is held to
+    the same ceiling. Missing it on one path is how a fallback ends up
+    unconstrained while the main route is constrained.
+    """
+    if not risk_profile or risk_profile not in RISK_CONSTRAINED_PROFILES:
+        return None
+    try:
+        from utils.risk_profile_config import get_max_risk_for_profile
+        return get_max_risk_for_profile(risk_profile) * RISK_CEILING_MARGIN
+    except Exception as err:
+        logger.warning(f"Could not work out a risk cap for {risk_profile}: {err}")
+        return None
+
+
+MARKET_SELECTION_BASIS = (
+    "return for the risk taken, and moving differently from your own shares, over the months measured"
 )
 
 PORTFOLIO_LOCK_STRATEGY = os.getenv('PORTFOLIO_LOCK_STRATEGY', 'wait').strip().lower()

@@ -161,3 +161,34 @@ it("replaces an earlier portfolio when another one is chosen, and keeps own chan
   await waitFor(() => expect(saved().constructedPortfolio.map((s: any) => s.symbol)).toEqual(market.tickers));
   expect(saved().optimizedPortfolio).toBeNull();
 });
+
+it.each(["About 30% is in shares you already hold.", undefined])(
+  "says how the market portfolio was put together when a portfolio is optimized again (note: %s)", async (caution) => {
+    const optimized = {
+      optimized_portfolio: {
+        tickers: ["AAA"], weights: { AAA: 1 }, caution,
+        metrics: { expected_return: 0.1, compound_return: 0.08, risk: 0.2, sharpe_ratio: 0.3, data_points: 120 },
+      },
+      efficient_frontier: [], inefficient_frontier: [], random_portfolios: [],
+    };
+    answers["optimization/triple"] = {
+      body: {
+        current_portfolio: optimized.optimized_portfolio, weights_optimized_portfolio: optimized,
+        market_optimized_portfolio: optimized, optimization_metadata: { recommendation: "weights" },
+      },
+    };
+    render(
+      <ThemeProvider><TooltipProvider>
+        <FinalizePortfolio onComplete={() => {}} onPrev={() => {}} capital={100000} riskProfile="moderate"
+          initialSelectedStocks={holdings} initialTab="optimize" />
+      </TooltipProvider></ThemeProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Run Optimization" }));
+
+    await screen.findAllByRole("row", { name: /Yearly return .compound./ });
+    const note = screen.queryByTestId("market-portfolio-caution");
+    if (caution) expect(note).toHaveTextContent(`About the market portfolio: ${caution}`);
+    // Nothing is made up when the backend sent no note
+    else expect(note).not.toBeInTheDocument();
+  },
+);

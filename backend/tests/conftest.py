@@ -92,13 +92,24 @@ class MarketDataStub:
             return {"sector": self.sectors[ticker], "companyName": ticker}
         return None
 
+    def stored_monthly_returns(self, tickers):
+        import pandas as pd
+
+        table = pd.DataFrame({t: self.series[t] for t in tickers if t in self.series})
+        if table.empty:
+            return table
+        table.index = table.index.to_period("M")
+        return table / table.shift(1) - 1
+
 
 @pytest.fixture
 def market_data(monkeypatch):
     """Serve made up prices to the whole backend, with no Redis and no network."""
+    from routers import portfolio
     from utils.redis_first_data_service import redis_first_data_service as service
 
     stub = MarketDataStub()
+    monkeypatch.setattr(portfolio, "_stored_monthly_returns", stub.stored_monthly_returns)
     monkeypatch.setattr(service, "get_monthly_data", stub.get_monthly_data)
     monkeypatch.setattr(service, "get_cached_metrics", stub.get_cached_metrics)
     monkeypatch.setattr(service, "get_ticker_info", stub.get_ticker_info)

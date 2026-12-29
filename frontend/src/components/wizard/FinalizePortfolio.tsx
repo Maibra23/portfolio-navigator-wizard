@@ -48,6 +48,7 @@ import { formatPct, formatRatio } from "@/lib/format";
 import { sameAllocations } from "@/lib/portfolioMetrics";
 import { StressTest } from "./StressTest";
 import { EfficientFrontierChart } from "./EfficientFrontierChart";
+import { MarketPortfolioCaution } from "./MarketPortfolioCaution";
 import { PortfolioComparisonTable } from "./PortfolioComparisonTable";
 import {
   PerformanceSummaryCard,
@@ -1156,6 +1157,8 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                   );
                 })()}
               </div>
+
+              <MarketPortfolioCaution results={state.optimizedPortfolio} />
 
               {/* Portfolio Comparison with animation */}
               {state.optimizedPortfolio.current_portfolio &&

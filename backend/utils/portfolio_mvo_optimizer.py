@@ -98,6 +98,22 @@ class PortfolioMVOptimizer:
             logger.error(f"❌ Error processing ticker metrics: {e}")
             raise
     
+    @staticmethod
+    def _apply_constraints(ef: EfficientFrontier, constraints: Optional[Dict[str, Any]],
+                           tickers: List[str]) -> None:
+        """Put the caller's constraints on a solver. Every solve needs its own, fallbacks included."""
+        if not constraints:
+            return
+        if 'min_weight' in constraints:
+            ef.add_constraint(lambda w: w >= constraints['min_weight'])
+        if 'max_weight' in constraints:
+            ef.add_constraint(lambda w: w <= constraints['max_weight'])
+        group = constraints.get('min_group_weight')
+        if group:
+            members = [i for i, t in enumerate(tickers) if t in set(group['tickers'])]
+            if members:
+                ef.add_constraint(lambda w: sum(w[i] for i in members) >= group['weight'])
+
     def optimize_portfolio(self, 
                           tickers: List[str],
                           optimization_type: str = "max_sharpe",
@@ -121,6 +137,9 @@ class PortfolioMVOptimizer:
             max_risk: Maximum risk constraint (for target_risk optimization)
             risk_profile: Risk profile for constraints
             constraints: Additional constraints dict
+                - "min_weight", "max_weight": limits for every single share
+                - "min_group_weight": {"tickers": [...], "weight": x}, the smallest
+                  part these shares must hold together
             min_overlap_months: Minimum date overlap required (default: 12)
             strict_overlap: If True, raise error if overlap is insufficient (default: True)
             
@@ -151,11 +170,7 @@ class PortfolioMVOptimizer:
                     max_risk = max_risk_constraint
             
             # Apply additional constraints
-            if constraints:
-                if 'min_weight' in constraints:
-                    ef.add_constraint(lambda w: w >= constraints['min_weight'])
-                if 'max_weight' in constraints:
-                    ef.add_constraint(lambda w: w <= constraints['max_weight'])
+            self._apply_constraints(ef, constraints, tickers_ordered)
             
             # Perform optimization based on type with fallback mechanisms
             if optimization_type == "max_sharpe":
@@ -185,11 +200,7 @@ class PortfolioMVOptimizer:
                         try:
                             ef_constrained = EfficientFrontier(mu, sigma_df)
                             # Apply same constraints if any
-                            if constraints:
-                                if 'min_weight' in constraints:
-                                    ef_constrained.add_constraint(lambda w: w >= constraints['min_weight'])
-                                if 'max_weight' in constraints:
-                                    ef_constrained.add_constraint(lambda w: w <= constraints['max_weight'])
+                            self._apply_constraints(ef_constrained, constraints, tickers_ordered)
                             weights = ef_constrained.efficient_risk(max_risk)
                             weights = ef_constrained.clean_weights()
                             ef = ef_constrained  # Use constrained optimizer for metrics calculation
@@ -217,11 +228,7 @@ class PortfolioMVOptimizer:
                                 if relaxed_risk <= profile_max * 1.2:  # Allow up to 20% over profile max
                                     logger.info(f"🔄 Attempting optimization with {description} (risk: {max_risk:.2%} → {relaxed_risk:.2%})")
                                     ef_relaxed = EfficientFrontier(mu, sigma_df)
-                                    if constraints:
-                                        if 'min_weight' in constraints:
-                                            ef_relaxed.add_constraint(lambda w: w >= constraints['min_weight'])
-                                        if 'max_weight' in constraints:
-                                            ef_relaxed.add_constraint(lambda w: w <= constraints['max_weight'])
+                                    self._apply_constraints(ef_relaxed, constraints, tickers_ordered)
                                     weights = ef_relaxed.efficient_risk(relaxed_risk)
                                     weights = ef_relaxed.clean_weights()
                                     ef = ef_relaxed
@@ -232,11 +239,7 @@ class PortfolioMVOptimizer:
                                 # Final fallback: min_variance
                                 logger.info(f"🔄 Attempting {description}...")
                                 ef_fallback = EfficientFrontier(mu, sigma_df)
-                                if constraints:
-                                    if 'min_weight' in constraints:
-                                        ef_fallback.add_constraint(lambda w: w >= constraints['min_weight'])
-                                    if 'max_weight' in constraints:
-                                        ef_fallback.add_constraint(lambda w: w <= constraints['max_weight'])
+                                self._apply_constraints(ef_fallback, constraints, tickers_ordered)
                                 weights = ef_fallback.min_volatility()
                                 weights = ef_fallback.clean_weights()
                                 ef = ef_fallback

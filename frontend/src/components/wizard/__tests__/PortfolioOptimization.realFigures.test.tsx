@@ -89,3 +89,24 @@ it.each([[0.41, true], [0.3, false]])("explains an optimized portfolio with risk
   const text = await screen.findByText(/Maximum risk 32%/, undefined, { timeout: 3000 });
   expect(/above the limit/.test(text.textContent ?? "")).toBe(explained);
 });
+
+it.each([[120, false], [37, true]])("says how the market portfolio was put together, over %i months", async (sharedMonths, short) => {
+  answers["optimization/triple"] = {
+    body: {
+      current_portfolio: { tickers: ["AAA", "BBB", "CCC"], weights: { AAA: 0.5, BBB: 0.3, CCC: 0.2 }, metrics },
+      weights_optimized_portfolio: optimized,
+      market_optimized_portfolio: {
+        ...optimized, optimized_portfolio: { ...optimized.optimized_portfolio, caution: "About 30% is in shares you already hold." },
+      },
+      comparison: {},
+      optimization_metadata: { recommendation: "market", comparedOverSharedMonths: true, sharedMonths },
+    },
+  };
+  page();
+  fireEvent.click(await screen.findByRole("button", { name: /^optimize/i }));
+
+  const note = await screen.findByTestId("market-portfolio-caution", undefined, { timeout: 3000 });
+  expect(note).toHaveTextContent("About the portfolio suggested here: About 30% is in shares you already hold.");
+  expect(note).toHaveTextContent(`compared over the ${sharedMonths} months they all share`);
+  expect(/a short period/.test(note.textContent ?? "")).toBe(short);
+});

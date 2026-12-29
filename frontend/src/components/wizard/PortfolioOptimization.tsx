@@ -14,6 +14,7 @@ import {
   QualityScoreCard,
   type TripleOptimizationResponse as SharedOptimizationResponse,
 } from "./FinalAnalysisComponents";
+import { MarketPortfolioCaution } from "./MarketPortfolioCaution";
 import { PortfolioComparisonTable } from "./PortfolioComparisonTable";
 import React, {
   useState,
@@ -2590,11 +2591,6 @@ export const PortfolioOptimization = ({
       }
 
       setSuccessMessage("Portfolio optimization completed successfully!");
-
-      // Auto-switch to Analysis tab after optimization
-      setTimeout(() => {
-        setActiveTab("analysis");
-      }, 500);
     } catch (err: any) {
       console.error("[PortfolioOptimization] Optimization error:", err);
 
@@ -3401,43 +3397,7 @@ export const PortfolioOptimization = ({
                   </p>
                 </div>
 
-                {/* How the market portfolio was arrived at. Its shares are
-                    picked because they did best over the months measured, and
-                    the figures are then shown for those same months, so they
-                    flatter the choice. The wording comes from the backend so
-                    the page and the figures cannot drift apart. */}
-                {tripleOptimizationResults?.market_optimized_portfolio
-                  ?.optimized_portfolio?.caution && (
-                  <Alert data-testid="market-portfolio-caution">
-                    <Info className="h-4 w-4" />
-                    <AlertDescription>
-                      <span className="font-medium">
-                        {tripleOptimizationResults.optimization_metadata
-                          ?.recommendation === "market"
-                          ? "About the portfolio suggested here: "
-                          : "About the market portfolio: "}
-                      </span>
-                      {
-                        tripleOptimizationResults.market_optimized_portfolio
-                          .optimized_portfolio.caution
-                      }
-                      {tripleOptimizationResults.optimization_metadata
-                        ?.comparedOverSharedMonths &&
-                        tripleOptimizationResults.optimization_metadata
-                          ?.sharedMonths ? (
-                        <>
-                          {" "}
-                          The three portfolios are compared over the{" "}
-                          {
-                            tripleOptimizationResults.optimization_metadata
-                              .sharedMonths
-                          }{" "}
-                          months they all share.
-                        </>
-                      ) : null}
-                    </AlertDescription>
-                  </Alert>
-                )}
+                <MarketPortfolioCaution results={tripleOptimizationResults} />
 
                 <ChartPanel
                   title="Efficient Frontier"

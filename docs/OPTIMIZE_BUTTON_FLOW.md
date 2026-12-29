@@ -8,7 +8,7 @@ This document describes how the Optimize button works on the Portfolio Optimizat
 
 1. User is on the Portfolio Optimization step with a built portfolio and a selected risk profile.
 2. User clicks **Optimize** → frontend calls `POST /api/v1/portfolio/optimization/triple` with tickers, actual weights, and risk profile.
-3. Backend: (a) computes current portfolio metrics, (b) runs weights-only optimization (same tickers, max Sharpe), (c) runs market exploration (new ticker set, max Sharpe with risk cap from profile), (d) decides recommendation, (e) builds comparison and returns triple response.
+3. Backend: (a) computes current portfolio metrics, (b) runs weights-only optimization (same tickers, max Sharpe), (c) runs market exploration (the user's own shares plus new ones chosen for them), (d) decides recommendation, (e) builds comparison and returns triple response.
 4. Frontend stores the triple result, fills efficient frontier / random / CML from the response, updates chart and comparison table, and switches to the Analysis tab.
 5. Risk profile sets the **maximum volatility** for the market path and drives **which of the three portfolios is recommended**; the math (max Sharpe, frontier, CML) is the same for all profiles.
 
@@ -72,8 +72,8 @@ Safeguards: return capped at 50%, risk floored at 8%, Sharpe capped at 2.5.
 - **Endpoint**: `POST /api/v1/portfolio/optimization/triple` → `optimize_triple_portfolio` in `backend/routers/portfolio.py`.
 - **Steps**:
   1. **Current portfolio**: Try Redis for precomputed metrics for same tickers+weights; else `compute_portfolio_metrics_with_weights(tickers, weights, optimizer)`.
-  2. **Weights-only**: `optimize_weights_only(user_tickers, risk_profile, optimizer, optimization_type)` — same tickers, max_sharpe (or min_volatility), no risk cap. Then generate efficient frontier, inefficient frontier, random portfolios, CML for that universe.
-  3. **Market exploration**: Get eligible tickers, build candidate pool with overlap validation (e.g. 96 months), choose basket size by profile. Call `optimizer.optimize_portfolio(..., risk_profile=request.risk_profile)` (applies profile max_risk). Generate frontier, random, inefficient frontier, CML from market-optimized portfolio.
+  2. **Weights-only**: `optimize_weights_only(user_tickers, risk_profile, optimizer, optimization_type)` — same tickers, max_sharpe (or min_volatility). Very-conservative and conservative are held to 0.85 of their risk ceiling, the other profiles have no cap here. Then generate efficient frontier, inefficient frontier, random portfolios, CML for that universe.
+  3. **Market exploration**: Get eligible tickers and keep those whose own volatility suits the profile (`_suited_to_profile`). Take the 200 with the highest Sharpe ratio (`_candidates_best_first`) and order them by how much each adds to the user's own shares (`_order_by_fit`). Fill the basket with shares that have 120 months in common, or as many as the user's own shares have when that is fewer (`_market_basket`). `_optimize_market_basket` then sets the weights: at least 30% stays in the user's own shares (20% for very-conservative) unless that breaks the risk limit, and very-conservative gets the mix with the lowest risk instead of the highest Sharpe ratio. Generate frontier, random, inefficient frontier, CML from market-optimized portfolio.
   4. **Recommendation**: `decide_best_portfolio_v2(current, weights_opt, market_opt, risk_profile)` using profile max risk (with buffer) and Sharpe/risk deltas.
   5. **Comparison**: `build_triple_comparison(...)` → return/risk/Sharpe differences (weights vs current, market vs current), best_sharpe. Optionally add Monte Carlo and quality scores.
   6. Return `TripleOptimizationResponse`.
