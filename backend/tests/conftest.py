@@ -10,6 +10,9 @@ import os
 # Add backend to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# A test run never downloads prices by itself
+os.environ["AUTOMATIC_PRICE_FETCH"] = "false"
+
 
 def pytest_configure(config):
     """Register custom markers."""

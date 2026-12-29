@@ -31,6 +31,7 @@ from .redis_first_data_service import redis_first_data_service as _rds, scan_key
 from .timestamp_utils import normalize_timestamp, normalize_ticker_format, suggest_ticker_alternatives, get_ticker_country_exchange_currency
 from .fx_fetcher import FXRateFetcher
 from .logging_utils import get_job_logger
+from .redis_startup import automatic_price_fetch_enabled
 # Handle both relative and absolute imports
 try:
     from ..config.settings import config
@@ -1267,6 +1268,10 @@ class EnhancedDataFetcher:
             logger.debug(f"✅ {ticker} served from cache")
             return {'prices': cached_prices, 'sector': cached_sector}
 
+        if not automatic_price_fetch_enabled():
+            logger.warning(f"⚠️ {ticker} not in cache and automatic price download is off (AUTOMATIC_PRICE_FETCH)")
+            return None
+
         # Only fetch from external API if not in cache AND manual regeneration is approved
         if os.environ.get('MANUAL_REGENERATION_REQUIRED', 'true').lower() == 'true':
             logger.warning(f"⚠️ MANUAL_REGENERATION_REQUIRED enabled - expired ticker {ticker} needs manual approval for regeneration")
@@ -1515,7 +1520,11 @@ class EnhancedDataFetcher:
         if not self.r:
             logger.info("❌ Redis unavailable - skipping auto-warm cache")
             return
-            
+
+        if not automatic_price_fetch_enabled():
+            logger.info("Automatic price download is off (AUTOMATIC_PRICE_FETCH) - skipping auto-warm cache")
+            return
+
         try:
             # Use SCAN (not KEYS) to reduce bandwidth
             price_keys = scan_keys(self.r, "ticker_data:prices:*")

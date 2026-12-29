@@ -81,6 +81,20 @@ it("says that a hypothetical scenario is built on assumptions and how the loss i
   expect(document.body.textContent).toMatch(/the yearly rate that gives the estimated loss/);
 });
 
+it("does not call a gain in a hypothetical scenario a loss", async () => {
+  await run({ metrics, missing_tickers: [], covered_weight: 1 }, 40);
+  const scenario = { scenario_type: "geopolitical", parameters: { market_decline: -0.05, duration_months: 6, recovery_rate: "moderate" },
+    estimated_loss: 0.05, capital_at_risk: 0, estimated_recovery_months: 2, sector_impact: { Energy: 0.2 }, monte_carlo: null };
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => scenario })));
+  fireEvent.click(screen.getByRole("button", { name: /show detailed/i }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Scenarios" }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: /run hypothetical scenario/i }));
+
+  expect((await screen.findByText("Estimated Gain")).parentElement).toHaveTextContent("5.0%");
+  expect(screen.queryByText("Estimated Loss")).not.toBeInTheDocument();
+  expect(screen.getByText("No loss")).toBeInTheDocument();
+});
+
 it("asks for no recovery when the portfolio is already above its old top", async () => {
   await run({ metrics: { ...metrics, recovery_needed_pct: -62.1 }, missing_tickers: [], covered_weight: 1 }, 40);
 

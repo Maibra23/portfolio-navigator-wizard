@@ -17,10 +17,10 @@ def test_no_recovery_time_is_invented_while_the_portfolio_still_falls(analyzer):
 
 
 def test_crisis_without_a_normal_period_marks_the_comparison_as_missing(market_data, analyzer):
-    # Prices start in January 2020, so the year before the crash is unknown
-    fall = [-0.05, -0.15, 0.05, 0.03, 0.02, 0.01, 0.02, 0.01, 0.0, 0.01, 0.02, 0.01, 0.01, 0.01]
-    market_data.add("AAA", fall, start="2020-01-31")
-    market_data.add("BBB", fall, start="2020-01-31")
+    # Prices start in December 2019, so the year before the crash is unknown
+    fall = [0.0, -0.05, -0.15, 0.05, 0.03, 0.02, 0.01, 0.02, 0.01, 0.0, 0.01, 0.02, 0.01, 0.01, 0.01]
+    market_data.add("AAA", fall, start="2019-12-31")
+    market_data.add("BBB", fall, start="2019-12-31")
 
     answer = analyzer.analyze_covid19_scenario(["AAA", "BBB"], {"AAA": 0.5, "BBB": 0.5})
 
@@ -172,6 +172,7 @@ def test_older_prices_of_a_young_share_are_asked_for_only_once(market_data, monk
         def refresh_specific_tickers(self, tickers):
             asked.extend(tickers)
 
+    monkeypatch.setenv("AUTOMATIC_PRICE_FETCH", "true")
     monkeypatch.setattr(type(service), "enhanced_data_fetcher", property(lambda _: Fetcher()))
     monkeypatch.setattr(StressTestAnalyzer, "_older_prices_asked_for", {}, raising=False)
     market_data.add("OLD", [0.01] * 60, start="2005-01-31")
@@ -187,3 +188,50 @@ def test_older_prices_of_a_young_share_are_asked_for_only_once(market_data, monk
     market_data.add("YOUNG", [0.01] * 36, start="2023-01-31")
     StressTestAnalyzer()._monthly_data_from(["YOUNG"], "2007-01-01")
     assert asked == ["YOUNG", "YOUNG"]
+
+
+@pytest.mark.parametrize("scenario, top, start, returns, fall", [
+    # The market stood highest in October 2007 and in December 2019, before the crisis months begin
+    ("analyze_2008_crisis_scenario", "2007-10", "2007-08-31", [0.0] * 2 + [-0.02] * 10 + [-0.10] * 6 + [0.02] * 40, 0.98 ** 10 * 0.90 ** 6 - 1),
+    ("analyze_covid19_scenario", "2019-12", "2018-11-30", [0.0] * 13 + [-0.05, -0.10, -0.20] + [0.02] * 20, 0.95 * 0.90 * 0.80 - 1),
+])
+def test_the_fall_is_measured_from_the_market_top(market_data, analyzer, scenario, top, start, returns, fall):
+    market_data.add("OLD", returns, start=start)
+
+    answer = getattr(analyzer, scenario)(["OLD"], {"OLD": 1.0})
+
+    assert answer["metrics"]["max_drawdown"] == pytest.approx(fall)
+    assert answer["metrics"]["max_drawdown_data"]["peak_date"][:7] == top
+    assert answer["monthly_performance"][0]["month"] == top
+
+
+@pytest.mark.parametrize("scenario, sector, fall", [
+    ("recession", "Financial Services", -0.35),
+    ("recession", "Consumer Cyclical", -0.40),
+    ("tech_crash", "Consumer Cyclical", -0.30),
+    ("inflation", "Consumer Defensive", -0.15),
+    ("geopolitical", "Financial Services", -0.25),
+])
+def test_a_made_up_scenario_uses_the_sector_names_of_the_stored_shares(market_data, portfolio_api, scenario, sector, fall):
+    market_data.add("AAA", [0.01, -0.02] * 30, start="2020-01-31", sector=sector)
+    market_data.add("BBB", [0.02, -0.01] * 30, start="2020-01-31", sector=sector)
+
+    answer = portfolio_api.post("/api/v1/portfolio/hypothetical-scenario", json={
+        "tickers": ["AAA", "BBB"], "weights": {"AAA": 0.5, "BBB": 0.5}, "scenario_type": scenario,
+        "market_decline": -0.3, "capital": 100000}).json()
+
+    assert sector in answer["assumptions"]["sector_impacts"]
+    assert answer["sector_impact"] == {sector: fall}
+    assert answer["estimated_loss"] == pytest.approx(-0.3 + fall / 2)
+
+
+def test_a_made_up_scenario_that_ends_in_a_gain_puts_no_money_at_risk(market_data, portfolio_api):
+    for ticker in ("AAA", "BBB"):
+        market_data.add(ticker, [0.01, -0.02] * 30, start="2020-01-31", sector="Energy")
+
+    answer = portfolio_api.post("/api/v1/portfolio/hypothetical-scenario", json={
+        "tickers": ["AAA", "BBB"], "weights": {"AAA": 0.5, "BBB": 0.5}, "scenario_type": "geopolitical",
+        "market_decline": -0.05, "capital": 100000}).json()
+
+    assert answer["estimated_loss"] == pytest.approx(0.05)
+    assert answer["capital_at_risk"] == 0

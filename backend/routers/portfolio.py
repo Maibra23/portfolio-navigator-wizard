@@ -40,6 +40,7 @@ from utils.csv_export_generator import CSVExportGenerator
 from utils.report_model import build_report_model
 from utils.shareable_link_generator import ShareableLinkGenerator
 from utils.five_year_projection import run_five_year_projection
+from utils.redis_startup import automatic_price_fetch_enabled
 from utils.redis_ttl_monitor import RedisTTLMonitor
 from utils.stress_test_analyzer import StressTestAnalyzer
 from utils.timestamp_utils import normalize_ticker_format
@@ -214,7 +215,7 @@ async def calculate_portfolio_metrics(request: Request, body: PortfolioMetricsRe
 
     symbols = list({a.symbol for a in allocations if a.symbol})
     try:
-        if _rds.tickers_needing_refresh(symbols):
+        if automatic_price_fetch_enabled() and _rds.tickers_needing_refresh(symbols):
             _rds.smart_refresh_tickers(symbols)
     except Exception as e:
         # Older prices are still real prices. Missing prices are reported below.
@@ -3894,11 +3895,12 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
         baseline = _real_metrics_or_error([{'symbol': t, 'allocation': w * 100} for t, w in weights.items()])
         
         # Scenario-specific parameters
+        # The sector names are those of the stored shares. Any other name would silently get the default.
         scenario_configs = {
-            'tech_crash': {'volatility_mult': 2.5, 'sector_impacts': {'Technology': -0.50, 'Communication Services': -0.40, 'Consumer Discretionary': -0.30, 'default': -0.20}},
-            'inflation': {'volatility_mult': 2.0, 'sector_impacts': {'Real Estate': -0.35, 'Utilities': -0.25, 'Consumer Staples': -0.15, 'default': -0.20}},
-            'geopolitical': {'volatility_mult': 3.0, 'sector_impacts': {'Energy': 0.20, 'Industrials': -0.30, 'Financials': -0.25, 'default': -0.25}},
-            'recession': {'volatility_mult': 2.2, 'sector_impacts': {'Consumer Discretionary': -0.40, 'Financials': -0.35, 'Real Estate': -0.30, 'default': -0.25}}
+            'tech_crash': {'volatility_mult': 2.5, 'sector_impacts': {'Technology': -0.50, 'Communication Services': -0.40, 'Consumer Cyclical': -0.30, 'default': -0.20}},
+            'inflation': {'volatility_mult': 2.0, 'sector_impacts': {'Real Estate': -0.35, 'Utilities': -0.25, 'Consumer Defensive': -0.15, 'default': -0.20}},
+            'geopolitical': {'volatility_mult': 3.0, 'sector_impacts': {'Energy': 0.20, 'Industrials': -0.30, 'Financial Services': -0.25, 'default': -0.25}},
+            'recession': {'volatility_mult': 2.2, 'sector_impacts': {'Consumer Cyclical': -0.40, 'Financial Services': -0.35, 'Real Estate': -0.30, 'default': -0.25}}
         }
         if scenario_type not in scenario_configs:
             raise HTTPException(status_code=400, detail=f"Unknown scenario: {scenario_type}")
@@ -3920,8 +3922,8 @@ def _handle_hypothetical_scenario(request: Dict[str, Any], start_time: float):
         base_recovery_months = abs(market_decline) * 100 * 0.5
         estimated_recovery_months = int(base_recovery_months * recovery_multipliers.get(recovery_rate, 1.0))
         
-        # Capital at risk
-        capital_at_risk = capital * abs(estimated_loss)
+        # Capital at risk. The assumptions can also give a gain, and then nothing is lost.
+        capital_at_risk = capital * max(0.0, -estimated_loss)
         
         # The loss is for the whole period and the simulation needs a yearly figure.
         # A total loss has no spread to simulate.

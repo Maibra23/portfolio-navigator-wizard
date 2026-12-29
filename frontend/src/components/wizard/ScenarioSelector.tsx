@@ -31,7 +31,7 @@ const SCENARIOS: ScenarioOption[] = [
     title: "2008 Financial Crisis",
     description:
       "Most severe crisis since Great Depression (Sep 2008 - Mar 2010). Tests prolonged drawdown and recovery behavior.",
-    details: ["Crisis Duration: 18 months", "Recovery Pattern: Prolonged"],
+    details: ["Crisis Duration: 19 months", "Recovery Pattern: Prolonged"],
     icon: Landmark,
   },
 ];

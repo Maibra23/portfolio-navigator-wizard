@@ -227,8 +227,8 @@ export const StressTest: React.FC<StressTestProps> = ({
         type: "policy",
       },
       {
-        date: "2020-06",
-        event: "Markets recover to pre-crisis levels",
+        date: "2020-08",
+        event: "S&P 500 back above its February top",
         type: "recovery",
       },
     ],
@@ -848,13 +848,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     height="100%"
                                   >
                                     {(() => {
-                                      // Normalize data so January 2020 starts at 100%
-                                      const jan2020Value =
-                                        stressTestResults.scenarios.covid19.monthly_performance.find(
-                                          (m: any) => m.month === "2020-01",
-                                        )?.value || 1.0;
+                                      // Normalize data so the first month starts at 100%
+                                      const firstValue =
+                                        stressTestResults.scenarios.covid19.monthly_performance[0]?.value || 1.0;
                                       const normalizationFactor =
-                                        1.0 / jan2020Value;
+                                        1.0 / firstValue;
 
                                       // Store recovery peak info for rendering (if it exists)
                                       let recoveryPeakInfo: {
@@ -879,9 +877,20 @@ export const StressTest: React.FC<StressTestProps> = ({
 
                                       // Find recovery point and truncate chart to show only relevant period
                                       // This prevents showing long periods of stable post-recovery data
-                                      const peakValue = 100; // Normalized peak (January 2020 = 100%)
+                                      const peakValue =
+                                        (stressTestResults.scenarios.covid19
+                                          .peaks_troughs?.peak?.value ?? firstValue) *
+                                        normalizationFactor *
+                                        100;
+                                      const troughMonth =
+                                        stressTestResults.scenarios.covid19.peaks_troughs?.trough?.date?.substring(
+                                          0,
+                                          7,
+                                        ) || "";
                                       const recoveryIndex = baseData.findIndex(
-                                        (d: any) => d.value >= peakValue,
+                                        (d: any) =>
+                                          d.date > troughMonth &&
+                                          d.value >= peakValue,
                                       );
 
                                       // Check if recovery peak exists and find its index
@@ -1478,13 +1487,10 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             )}
                                           {(() => {
                                             // Calculate both peak and trough values first to detect overlap
-                                            const jan2020Value =
-                                              stressTestResults.scenarios.covid19.monthly_performance.find(
-                                                (m: any) =>
-                                                  m.month === "2020-01",
-                                              )?.value || 1.0;
+                                            const firstValue =
+                                              stressTestResults.scenarios.covid19.monthly_performance[0]?.value || 1.0;
                                             const normalizationFactor =
-                                              1.0 / jan2020Value;
+                                              1.0 / firstValue;
 
                                             const peak =
                                               stressTestResults.scenarios
@@ -1507,8 +1513,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                 peakDateFull.length >= 7
                                                   ? peakDateFull.substring(0, 7)
                                                   : peakDateFull;
-                                              // Peak is always at 100% since we normalize to Jan 2020 = 100%
-                                              peakValue = 100.0;
+                                              peakValue =
+                                                peak.value * normalizationFactor * 100;
                                             }
 
                                             if (trough) {
@@ -1723,8 +1729,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                   over the period, maximum drawdown (peak to
                                   trough), recovery time and pattern, and a
                                   month-by-month value chart. Values are
-                                  normalized so the start of the scenario (e.g.
-                                  Jan 2020) equals 100%.
+                                  normalized so the first month (December 2019,
+                                  when the market stood highest) equals 100%.
                                 </p>
                                 <p>
                                   <strong className="text-foreground">
@@ -2143,15 +2149,13 @@ export const StressTest: React.FC<StressTestProps> = ({
                                     height="100%"
                                   >
                                     {(() => {
-                                      // Normalize data so August 2008 starts at 100% (pre-crisis baseline)
-                                      const aug2008Value =
+                                      // Normalize data so the first month starts at 100%
+                                      const firstValue =
                                         stressTestResults.scenarios[
                                           "2008_crisis"
-                                        ].monthly_performance.find(
-                                          (m: any) => m.month === "2008-08",
-                                        )?.value || 1.0;
+                                        ].monthly_performance[0]?.value || 1.0;
                                       const normalizationFactor =
-                                        1.0 / aug2008Value;
+                                        1.0 / firstValue;
 
                                       // Store recovery peak info for rendering (if it exists)
                                       let recoveryPeakInfo: {
@@ -2175,8 +2179,17 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         }));
 
                                       // Find recovery point and truncate chart to show only relevant period
-                                      // CRITICAL: Always show the full crisis period (Sep 2008 - Mar 2010 = 18 months from Aug 2008 baseline)
-                                      const peakValue = 100; // Normalized peak (August 2008 = 100%)
+                                      // CRITICAL: Always show the full crisis period (Sep 2008 - Mar 2010)
+                                      const peakValue =
+                                        (stressTestResults.scenarios["2008_crisis"]
+                                          .peaks_troughs?.peak?.value ?? firstValue) *
+                                        normalizationFactor *
+                                        100;
+                                      const troughMonth =
+                                        stressTestResults.scenarios["2008_crisis"].peaks_troughs?.trough?.date?.substring(
+                                          0,
+                                          7,
+                                        ) || "";
 
                                       // Find crisis end date (2010-03) to ensure we always show full crisis period
                                       const crisisEndDate = "2010-03";
@@ -2206,7 +2219,9 @@ export const StressTest: React.FC<StressTestProps> = ({
                                       }
 
                                       const recoveryIndex = baseData.findIndex(
-                                        (d: any) => d.value >= peakValue,
+                                        (d: any) =>
+                                          d.date > troughMonth &&
+                                          d.value >= peakValue,
                                       );
 
                                       // Calculate end index ensuring we show at least the full crisis period
@@ -2233,8 +2248,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         endIndex = Math.min(
                                           endIndex,
                                           baseData.length - 1,
-                                          32,
-                                        ); // Cap at 32 months (crisis + full recovery period)
+                                          42,
+                                        ); // Cap at 42 months (fall, crisis and recovery)
                                       } else {
                                         // No recovery found - ensure we show full crisis period + recovery tracking period
                                         const minEndIndex =
@@ -2251,8 +2266,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                         endIndex = Math.min(
                                           maxIndex,
                                           baseData.length - 1,
-                                          32,
-                                        ); // Cap at 32 months
+                                          42,
+                                        ); // Cap at 42 months
                                       }
 
                                       baseData = baseData.slice(
@@ -2280,8 +2295,11 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             (d: any) => d.date === peakDate,
                                           )
                                         ) {
-                                          // Peak is always at 100% since we normalize to Aug 2008 = 100%
-                                          const peakValue = 100.0;
+                                          const peakValue =
+                                            stressTestResults.scenarios["2008_crisis"]
+                                              .peaks_troughs.peak.value *
+                                            normalizationFactor *
+                                            100;
                                           baseData.push({
                                             date: peakDate,
                                             value: peakValue,
@@ -2812,15 +2830,12 @@ export const StressTest: React.FC<StressTestProps> = ({
                                             )}
                                           {(() => {
                                             // Calculate both peak and trough values first to detect overlap
-                                            const aug2008Value =
+                                            const firstValue =
                                               stressTestResults.scenarios[
                                                 "2008_crisis"
-                                              ].monthly_performance.find(
-                                                (m: any) =>
-                                                  m.month === "2008-08",
-                                              )?.value || 1.0;
+                                              ].monthly_performance[0]?.value || 1.0;
                                             const normalizationFactor =
-                                              1.0 / aug2008Value;
+                                              1.0 / firstValue;
 
                                             const peak =
                                               stressTestResults.scenarios[
@@ -2845,8 +2860,8 @@ export const StressTest: React.FC<StressTestProps> = ({
                                                 peakDateFull.length >= 7
                                                   ? peakDateFull.substring(0, 7)
                                                   : peakDateFull;
-                                              // Peak is always at 100% since we normalize to Aug 2008 = 100%
-                                              peakValue = 100.0;
+                                              peakValue =
+                                                peak.value * normalizationFactor * 100;
                                             }
 
                                             if (trough) {
@@ -3752,19 +3767,14 @@ export const StressTest: React.FC<StressTestProps> = ({
                             <ResponsiveContainer width="100%" height="100%">
                               <AreaChart
                                 data={(() => {
-                                  // Normalize to match Portfolio Value Over Time graph (January 2020 = 100%)
-                                  const jan2020Value =
-                                    stressTestResults.scenarios[
-                                      selectedScenario || "covid19"
-                                    ].monthly_performance.find(
-                                      (m: any) => m.month === "2020-01",
-                                    )?.value ||
+                                  // Normalize to match Portfolio Value Over Time graph (first month = 100%)
+                                  const firstValue =
                                     stressTestResults.scenarios[
                                       selectedScenario || "covid19"
                                     ].monthly_performance[0]?.value ||
                                     1.0;
                                   const normalizationFactor =
-                                    1.0 / jan2020Value;
+                                    1.0 / firstValue;
 
                                   return stressTestResults.scenarios[
                                     selectedScenario || "covid19"
@@ -4461,9 +4471,15 @@ export const StressTest: React.FC<StressTestProps> = ({
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
                             <div className="p-4 rounded-lg border border-border bg-card min-w-0">
                               <div className="text-sm text-muted-foreground mb-1">
-                                Estimated Loss
+                                {hypotheticalResults.estimated_loss > 0
+                                  ? "Estimated Gain"
+                                  : "Estimated Loss"}
                               </div>
-                              <div className="tabular text-2xl font-bold text-loss">
+                              <div
+                                className={`tabular text-2xl font-bold ${
+                                  hypotheticalResults.estimated_loss > 0 ? "" : "text-loss"
+                                }`}
+                              >
                                 {(
                                   hypotheticalResults.estimated_loss * 100
                                 ).toFixed(1)}
@@ -4474,10 +4490,16 @@ export const StressTest: React.FC<StressTestProps> = ({
                               <div className="text-sm text-muted-foreground mb-1">
                                 Portfolio Impact
                               </div>
-                              <div className="tabular text-2xl font-bold text-loss">
+                              <div
+                                className={`tabular text-2xl font-bold ${
+                                  hypotheticalResults.estimated_loss > 0 ? "" : "text-loss"
+                                }`}
+                              >
                                 {hypotheticalResults.capital_at_risk
                                   ? formatSEK(hypotheticalResults.capital_at_risk)
-                                  : "N/A"}
+                                  : hypotheticalResults.estimated_loss > 0
+                                    ? "No loss"
+                                    : "N/A"}
                               </div>
                             </div>
                             <div className="p-4 rounded-lg border border-border bg-card min-w-0">

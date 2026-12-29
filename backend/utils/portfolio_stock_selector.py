@@ -10,7 +10,7 @@ import numpy as np
 from typing import Dict, List, Tuple, Optional
 from collections import defaultdict
 import random
-from .redis_first_data_service import redis_first_data_service as _rds
+from .redis_first_data_service import is_fund, redis_first_data_service as _rds
 from .return_metrics import cached_average_return
 from .volatility_weighted_sector import get_volatility_weighted_sector_weights
 
@@ -330,7 +330,12 @@ class PortfolioStockSelector:
             if sector_data:
                 sector_info = json.loads(sector_data.decode())
             
-            # FILTER: Exclude ETFs and Unknown sectors
+            # Checked before a missing sector is filled in below, because a fund is known by having none
+            if is_fund(sector_info):
+                logger.debug(f"❌ {ticker}: Excluded (fund)")
+                return None
+
+            # FILTER: Exclude Unknown sectors
             sector = sector_info.get('sector', 'Unknown')
             if not sector or sector == 'Unknown':
                 # Try inference, but still exclude if remains Unknown
@@ -339,13 +344,9 @@ class PortfolioStockSelector:
                 sector_info['sector'] = inferred_sector
                 logger.debug(f"✅ {ticker}: Applied sector inference: {inferred_sector}")
             
-            # Exclude ETFs and Unknown sectors
             company_name = sector_info.get('companyName', ticker)
-            etf_indicators = ['ETF', 'Fund', 'Trust', 'Index', 'Diversified ETF']
-            is_etf = any(indicator in str(company_name) for indicator in etf_indicators) or 'ETF' in str(sector)
-            
-            if is_etf or sector == 'Unknown':
-                logger.debug(f"❌ {ticker}: Excluded (ETF={is_etf}, sector={sector})")
+            if sector == 'Unknown':
+                logger.debug(f"❌ {ticker}: Excluded (sector={sector})")
                 return None
             
             # Parse metrics data

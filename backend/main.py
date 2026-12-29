@@ -115,6 +115,7 @@ async def lifespan(app: FastAPI):
                 from utils.redis_startup import (
                     RedisStartupState,
                     classify_redis_state,
+                    automatic_price_fetch_enabled,
                     needs_ticker_warm,
                 )
 
@@ -175,7 +176,11 @@ async def lifespan(app: FastAPI):
                     logger.warning("=" * 80)
                     logger.warning(f"🧊 TICKER CACHE RECOVERY NEEDED - state={redis_state.value}")
                     logger.warning(f"   db_size={db_size}, price_keys={price_key_count}, portfolio_keys={portfolio_key_count}")
-                    logger.warning("   Per-ticker price cache is empty. Auto-warming will run in the background.")
+                    logger.warning(
+                        "   Per-ticker price cache is empty. "
+                        + ("Auto-warming will run in the background." if automatic_price_fetch_enabled()
+                           else "Automatic price download is off (AUTOMATIC_PRICE_FETCH), so nothing is fetched.")
+                    )
                     logger.warning("=" * 80)
 
                     send_notification(
@@ -185,6 +190,10 @@ async def lifespan(app: FastAPI):
                             "The per-ticker Redis cache is empty. Automatic warm-up is starting. "
                             "Users may see slower responses / limited Mini-Lesson data for the next "
                             "5-15 minutes while ticker data is regenerated."
+                        ) if automatic_price_fetch_enabled() else (
+                            "The per-ticker Redis cache is empty and automatic price download is off. "
+                            "Portfolios can not be calculated until someone starts the download "
+                            "or restores a backup."
                         ),
                         fields={
                             "state": redis_state.value,
@@ -236,7 +245,8 @@ async def lifespan(app: FastAPI):
                                 min_interval_seconds=60,
                             )
 
-                    asyncio.create_task(auto_warm_ticker_cache())
+                    if automatic_price_fetch_enabled():
+                        asyncio.create_task(auto_warm_ticker_cache())
                 else:
                     logger.info(f"✅ Warm start - Redis has {db_size} keys ({price_key_count} prices, {portfolio_key_count} portfolios)")
                     logger.info("🔍 Building search index for instant search...")
@@ -716,6 +726,7 @@ async def lifespan(app: FastAPI):
         # Start TTL monitoring background task
         async def ttl_monitoring_task():
             """Background task to monitor TTL and send email notifications"""
+            from utils.redis_startup import automatic_price_fetch_enabled
             from utils.redis_ttl_monitor import RedisTTLMonitor, email_notification_callback
 
             # Wait 5 minutes after startup before first check
@@ -750,8 +761,11 @@ async def lifespan(app: FastAPI):
                         f"Healthy: {categories.get('healthy', 0)}"
                     )
 
-                    # Auto-refresh if critical or expired
-                    if categories.get('critical', 0) > 0 or categories.get('expired', 0) > 0:
+                    # Auto-refresh if critical or expired. The check above has already sent the warning.
+                    needs_refresh = categories.get('critical', 0) > 0 or categories.get('expired', 0) > 0
+                    if needs_refresh and not automatic_price_fetch_enabled():
+                        logger.warning("⚠️ Prices need a refresh, but automatic price download is off (AUTOMATIC_PRICE_FETCH)")
+                    elif needs_refresh:
                         pre_notice_seconds = int(os.getenv("CACHE_REGEN_PRENOTICE_SECONDS", "7200"))
 
                         # If anything is already expired, refresh immediately (cannot pre-notify 2 hours ahead).

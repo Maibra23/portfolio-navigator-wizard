@@ -261,3 +261,16 @@ def test_the_pdf_text_makes_sense_when_the_volatility_is_missing():
     finally:
         PDFReportGenerator._p = original
     assert not [t for t in text if "is rated missing" in t or "a missing risk profile" in t]
+
+
+def test_the_shock_scenario_is_called_an_assumption_in_both_files():
+    from utils.pdf_report_generator import PDFReportGenerator
+    data = {**REPORT, "projectionSettings": {"shockScenario": "rate_hike"}}
+    text = []
+    PDFReportGenerator._p, original = (lambda self, t, style="body": text.append(t) or original(self, t, style)), PDFReportGenerator._p
+    try:
+        PDFReportGenerator().generate_portfolio_report(build_report_model(data))
+    finally:
+        PDFReportGenerator._p = original
+    assert "Its size is an assumption" in " ".join(text)
+    assert "Its size is an assumption" in " ".join(csv_files(data).values())

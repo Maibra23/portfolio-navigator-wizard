@@ -14,6 +14,7 @@ from collections import defaultdict
 from datetime import datetime
 import logging
 from .redis_first_data_service import redis_first_data_service
+from .redis_startup import automatic_price_fetch_enabled
 from .return_metrics import MissingMarketDataError, average_yearly_return, prices_by_month, yearly_risk
 
 logger = logging.getLogger(__name__)
@@ -246,14 +247,14 @@ class StressTestAnalyzer:
         return result
 
     def _monthly_data_from(self, tickers: List[str], start_date: str) -> Dict[str, Optional[Dict[str, Any]]]:
-        """Monthly prices per ticker, fetching older history once when the saved prices start too late."""
+        """Monthly prices per ticker, fetching older history once when the saved prices start too late and that is allowed."""
         data = {t: self.data_service.get_monthly_data(t) for t in tickers}
         fetcher = getattr(self.data_service, 'enhanced_data_fetcher', None)
         starts = {t: str(min(d['dates'])) for t, d in data.items() if d and d.get('dates')}
         # A share that is younger than the crisis has no older prices, so it is asked for once only
         too_short = [t for t, first in starts.items()
                      if first > start_date and self._older_prices_asked_for.get(t) != first]
-        if fetcher and too_short:
+        if fetcher and too_short and automatic_price_fetch_enabled():
             try:
                 fetcher.refresh_specific_tickers(too_short)
                 self._older_prices_asked_for.update({t: starts[t] for t in too_short})
@@ -853,21 +854,30 @@ class StressTestAnalyzer:
         }
     
     def analyze_covid19_scenario(self, tickers: List[str], weights: Dict[str, float]) -> Dict[str, Any]:
-        """Portfolio performance during the COVID-19 crash (February to April 2020)."""
+        """
+        Portfolio performance during the COVID-19 crash (February to April 2020).
+
+        The graph starts at the highest month end before the crash, so the whole fall is counted.
+        """
         return self._analyze_crisis(
             tickers, weights,
             name='2020 COVID-19 Crash', short_name='COVID-19 crisis',
-            graph_start='2020-01-01', crisis=('2020-02-01', '2020-04-30'), recovery_end='2020-08-31',
+            graph_start='2019-12-01', crisis=('2020-02-01', '2020-04-30'), recovery_end='2020-08-31',
             normal=('2019-02-01', '2020-01-31'),
             lookback_months=6,
         )
 
     def analyze_2008_crisis_scenario(self, tickers: List[str], weights: Dict[str, float]) -> Dict[str, Any]:
-        """Portfolio performance during the 2008 Financial Crisis (September 2008 to March 2010)."""
+        """
+        Portfolio performance during the 2008 Financial Crisis (September 2008 to March 2010).
+
+        The graph starts in October 2007, when the market stood highest. From August 2008 a large part
+        of the fall would already be over.
+        """
         return self._analyze_crisis(
             tickers, weights,
             name='2008 Financial Crisis', short_name='2008 Financial Crisis',
-            graph_start='2008-08-01', crisis=('2008-09-01', '2010-03-31'), recovery_end='2011-03-31',
+            graph_start='2007-10-01', crisis=('2008-09-01', '2010-03-31'), recovery_end='2011-03-31',
             normal=('2007-09-01', '2008-08-31'),
             lookback_months=12,
         )

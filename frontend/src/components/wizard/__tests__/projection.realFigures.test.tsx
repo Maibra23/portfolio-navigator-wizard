@@ -4,7 +4,7 @@
  * and an old projection never follows into the report.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FiveYearProjectionChart } from "../FiveYearProjectionChart";
 import { MonteCarloCard, PerformanceSummaryCard, QualityScoreCard } from "../FinalAnalysisComponents";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -85,6 +85,16 @@ it("ignores a late answer that belongs to an earlier portfolio", async () => {
   await act(async () => late(reply(answerFor(300000))));
   expect(text()).toMatch(/120\s000/);
   expect(text()).not.toMatch(/300\s000/);
+});
+
+it("calls a chosen stress scenario an assumption", async () => {
+  Element.prototype.scrollIntoView = () => {};
+  answers = [async () => reply(answerFor(120000)), async () => reply(answerFor(90000))];
+  scenarios = async () => reply({ scenarios: [{ id: "rate_hike", name: "Rate hike", description: "Higher rates", duration_months: 12, severity: "moderate", return_impact: "-8%" }] });
+  render(chart(0.2));
+  fireEvent.keyDown(await screen.findByRole("combobox"), { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Rate hike" }), { key: "Enter" });
+  expect(await screen.findByText(/This scenario is an assumption, not a measured event or a forecast/)).toBeInTheDocument();
 });
 
 it("says so when the stress scenarios can not be loaded", async () => {

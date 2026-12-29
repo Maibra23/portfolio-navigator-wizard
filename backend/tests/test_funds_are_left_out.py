@@ -1,4 +1,5 @@
 """Funds (ETFs and similar) are not used anywhere, companies with a fund-like name are."""
+import gzip
 import json
 
 import numpy as np
@@ -6,6 +7,7 @@ import pandas as pd
 import pytest
 
 import routers.portfolio as portfolio
+from utils.portfolio_stock_selector import PortfolioStockSelector
 from utils.redis_first_data_service import is_fund
 from utils.return_metrics import summarize_returns
 from utils.strategy_portfolio_optimizer import StrategyPortfolioOptimizer
@@ -110,3 +112,15 @@ def test_the_strategy_portfolios_do_not_use_funds(stored):
     optimizer.data_service = stored
 
     assert {s["ticker"] for s in optimizer._get_stocks_from_redis_only()} == set(COMPANIES)
+
+
+def test_the_suggestions_use_companies_with_a_fund_like_name_but_no_funds(stored):
+    selector = PortfolioStockSelector(stored)
+    # Unlike the other lists, the suggestions are built from zipped prices
+    for key in [k for k in stored.redis_client.data if ":prices:" in k]:
+        stored.redis_client.data[key] = gzip.compress(stored.redis_client.data[key])
+
+    stocks = selector._process_ticker_batch_optimized(stored.all_tickers, 0)
+
+    assert {"CPT", "NTRS", "JUP.L"} <= {s["ticker"] for s in stocks}
+    assert not set(FUNDS) & {s["ticker"] for s in stocks}

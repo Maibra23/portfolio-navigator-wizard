@@ -406,6 +406,8 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                 <br />
                 Duration: {activeShock.duration_months} months | Severity:{" "}
                 {activeShock.severity}
+                <br />
+                This scenario is an assumption, not a measured event or a forecast.
               </AlertDescription>
             </Alert>
           )}

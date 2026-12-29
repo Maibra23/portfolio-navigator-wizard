@@ -224,7 +224,7 @@ TTL_JITTER_PERCENT = 10-15%  # Prevents cache stampede
 | **Cold Start Detection** | Checks Redis `dbsize()` on startup | ✅ Automatic |
 | **Ticker List Loading** | Falls back through 6 sources (see hierarchy above) | ✅ Automatic |
 | **CSV → Redis Seeding** | When CSV loaded, auto-seeds Redis with 365-day TTL | ✅ Automatic |
-| **Price Data Fetching** | On-demand when cache miss occurs | ✅ Automatic |
+| **Price Data Fetching** | On a cache miss, at start-up and before prices expire. Set `AUTOMATIC_PRICE_FETCH=false` to turn this off, for example on a local machine | ✅ Automatic |
 | **TTL-Based Expiry** | Redis auto-expires keys per configured TTL | ✅ Automatic |
 | **Cache Warm Endpoint** | `/api/v1/portfolio/warm-cache` available | ✅ Available |
 
@@ -993,6 +993,8 @@ The backend detects empty Redis on startup and:
 1. Logs a warning: "🧊 COLD START DETECTED - Redis is empty"
 2. Sends email notification (if configured)
 3. Can auto-regenerate portfolios (if MANUAL_REGENERATION_REQUIRED=false)
+
+It also downloads prices by itself, unless `AUTOMATIC_PRICE_FETCH=false` is set. With `false`, an empty Redis stays empty until someone starts a refresh, and stored prices expire after about 90 days unless someone refreshes them.
 
 ```python
 # From main.py - Cold start detection

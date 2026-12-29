@@ -229,6 +229,7 @@ def main():
         # Temporarily disable manual regeneration requirement
         original_manual_regen = os.environ.get('MANUAL_REGENERATION_REQUIRED', 'true')
         os.environ['MANUAL_REGENERATION_REQUIRED'] = 'false'
+        os.environ['AUTOMATIC_PRICE_FETCH'] = 'true'  # someone started this script to fetch
         
         successful = 0
         failed = 0

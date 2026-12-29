@@ -664,7 +664,7 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
                  "weights; market-optimized may choose other holdings from the eligible universe."),
     ]
     if proj:
-        shock = f" A '{proj['shock_label'] or proj['shock']}' shock scenario is applied." if proj["shock"] else ""
+        shock = f" A '{proj['shock_label'] or proj['shock']}' shock scenario is applied. Its size is an assumption, not a measured event." if proj["shock"] else ""
         items.append(("Five-year projection", f"{group(proj['num_simulations'])} simulated monthly paths (geometric "
                  f"Brownian motion) with an average yearly return r of {fmt_pct(proj['average_return'])} and a volatility of "
                  f"{fmt_pct(proj['volatility'])}. The yearly growth rate is ln(1 + r), so before tax and costs the average of all "

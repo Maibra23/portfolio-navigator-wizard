@@ -431,7 +431,7 @@ class PDFReportGenerator:
         if proj["af_basis"]:
             note.append("AF values are shown as if sold at that date (30% tax on the gain).")
         if proj["shock"]:
-            note.append(f"Includes the '{proj['shock_label'] or proj['shock']}' shock scenario selected in the app.")
+            note.append(f"Includes the '{proj['shock_label'] or proj['shock']}' shock scenario selected in the app. Its size is an assumption, not a measured event.")
         self._table(s, "Projected value by year (SEK, after tax and costs)", header, rows, [w] + [rest] * (len(header) - 1),
                     align_right_from=1, note=" ".join(note))
         self._figure(s, charts.get("five_year_projection"), "Five-year projection: median and percentile bands")
@@ -539,7 +539,8 @@ class PDFReportGenerator:
             self._table(s, "Stress test results", ["Scenario", "Crisis period", "Max drawdown", "Return over window", "Recovery"],
                         rows, [0.27, 0.25, 0.15, 0.17, 0.16], right={2, 3, 4},
                         note=(f"Resilience score {fmt_num(st['resilience_score'], 0)} of 100: {st['resilience_label'].lower()}. " if st.get("resilience_score") is not None else "")
-                             + "Return over window runs from the start of the crisis to the end of the recovery window."
+                             + "Max drawdown is the largest fall from the top, counted from the month the market stood highest "
+                             + "(October 2007 and December 2019). Return over window covers the crisis period only."
                              + "".join(f" {sc['label']}: {sc['missing']}" for sc in st["scenarios"] if sc.get("missing")))
             self._figure(s, charts.get("stress_max_drawdown"), "Max drawdown by scenario", 0.9)
             for sc in st["scenarios"]:

@@ -20,7 +20,17 @@ The fix: treat *an empty ticker cache* as requiring an automatic re-warm,
 regardless of whether other key families survived.
 """
 
+import os
 from enum import Enum
+
+
+def automatic_price_fetch_enabled() -> bool:
+    """Whether the app may download prices that nobody asked for.
+
+    On unless AUTOMATIC_PRICE_FETCH=false, which suits a local machine. Refreshes that
+    someone starts themselves, such as the admin endpoints, do not depend on it.
+    """
+    return os.environ.get("AUTOMATIC_PRICE_FETCH", "true").strip().lower() not in ("false", "0", "no", "off")
 
 
 class RedisStartupState(str, Enum):
