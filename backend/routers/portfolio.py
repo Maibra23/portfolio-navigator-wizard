@@ -21,8 +21,8 @@ from utils.redis_first_data_service import redis_first_data_service as _rds
 from utils.port_analytics import PortfolioAnalytics
 from utils import portfolio_cache_keys as cache_keys
 from utils.return_metrics import (
-    HISTORY_WARNING, MIN_MONTHS, aligned_monthly_returns, cached_average_return, returns_from_prices, sharpe_ratio,
-    summarize_returns, unusual_figures
+    HISTORY_WARNING, MIN_MONTHS, aligned_monthly_returns, average_yearly_return, cached_average_return,
+    prices_by_month, returns_from_prices, sharpe_ratio, summarize_returns, unusual_figures, yearly_risk
 )
 from utils.redis_portfolio_manager import RedisPortfolioManager
 from utils.portfolio_bucket_policy import RECOMMENDATIONS_COUNT, should_regenerate_bucket
@@ -2492,6 +2492,71 @@ def _difference(a: Optional[float], b: Optional[float]) -> Optional[float]:
     """a minus b, or None when one of them is unknown."""
     return None if a is None or b is None else a - b
 
+def _shared_window_sharpe(variants: Dict[str, Dict[str, float]]) -> Optional[Dict[str, Dict[str, float]]]:
+    """Return and risk for each variant over the months they all share.
+
+    The three portfolios hold different shares, so each is otherwise measured
+    over its own period and the comparison is between eras rather than between
+    portfolios. Returns None when they share too few months to compare, which
+    is reported rather than guessed.
+    """
+    try:
+        series: Dict[str, pd.Series] = {}
+        for weights in variants.values():
+            for sym in weights:
+                if sym in series:
+                    continue
+                data = _rds.get_monthly_data(sym)
+                prices = prices_by_month(sym, data) if data else None
+                if prices is None or prices.empty:
+                    return None
+                series[sym] = prices
+        if not series:
+            return None
+
+        # prices_by_month indexes by pandas Period, so the shared months are
+        # Periods too and must not be forced into a DatetimeIndex.
+        shared = None
+        for prices in series.values():
+            idx = set(prices.index)
+            shared = idx if shared is None else (shared & idx)
+        if not shared or len(shared) < 13:
+            return None
+        months = sorted(shared)
+
+        out: Dict[str, Dict[str, float]] = {}
+        for label, weights in variants.items():
+            frame = pd.concat({s: series[s].reindex(months) for s in weights}, axis=1).sort_index()
+            frame = frame.dropna()
+            if len(frame) < 13:
+                return None
+            rets = frame.pct_change()
+            ordinals = pd.Series([m.year * 12 + m.month for m in frame.index], index=frame.index)
+            rets = rets[ordinals.diff() == 1]
+            if len(rets) < 12:
+                return None
+            vector = np.array([float(weights[s]) for s in weights], dtype=float)
+            total = vector.sum()
+            if total <= 0:
+                return None
+            vector = vector / total
+            port = pd.Series(rets.values @ vector, index=rets.index)
+            yearly_return = average_yearly_return(port)
+            risk = yearly_risk(port)
+            out[label] = {
+                'expected_return': yearly_return,
+                'risk': risk,
+                'sharpe_ratio': ((yearly_return - RISK_FREE_RATE) / risk) if risk > 0 else None,
+                'months': len(port),
+                'from': str(months[0])[:7],
+                'to': str(months[-1])[:7],
+            }
+        return out
+    except Exception as err:
+        logger.warning(f"Could not compare the portfolios over shared months: {err}")
+        return None
+
+
 def decide_best_portfolio_v2(current: Dict[str, Any], weights_opt: Dict[str, Any], 
                              market_opt: Optional[Dict[str, Any]], risk_profile: str) -> str:
     """
@@ -3142,7 +3207,16 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                                 mu, sigma = optimizer.get_ticker_metrics(
                                     tickers=test_set,
                                     annualize=True,
-                                    min_overlap_months=36,  # Relaxed from 96 to include more high-performers
+                                    # A candidate decides the period the three
+                                    # portfolios are compared over. At 36 months
+                                    # a single newcomer cut the shared window
+                                    # from 239 months to 89, which roughly halved
+                                    # the Sharpe ratio of the current portfolio
+                                    # and made the comparison one between eras
+                                    # rather than between portfolios. 87% of the
+                                    # universe has 120 months or more, so this
+                                    # costs little choice.
+                                    min_overlap_months=MARKET_CANDIDATE_MIN_OVERLAP_MONTHS,
                                     strict_overlap=True
                                 )
                                 # Check for NaN/Inf values
@@ -3291,10 +3365,49 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
         # Step 4: Decision framework (for recommendation) - Using improved v2 logic
         # NOTE: No artificial Sharpe harmonization - Market-Opt competes naturally
         # via hybrid pool (user tickers + market) and relaxed data requirements
+        # Decision 2: rank the three over the months they all share, so a
+        # portfolio is not preferred merely for having been measured over a
+        # kinder period. The figures shown stay each portfolio's own, and the
+        # shared-window figures are reported beside them.
+        market_opt_payload = market_optimized_response.optimized_portfolio if market_optimized_response else None
+        decision_current = current_metrics
+        decision_weights = weights_optimized_data
+        decision_market = market_opt_payload
+        shared_window = None
+        try:
+            variant_weights = {'current': dict(request.user_weights)}
+            w_weights = (weights_optimized_data or {}).get('weights')
+            if w_weights:
+                variant_weights['weights'] = dict(w_weights)
+            m_weights = (market_opt_payload or {}).get('weights')
+            if m_weights:
+                variant_weights['market'] = dict(m_weights)
+            if len(variant_weights) >= 2:
+                shared_window = _shared_window_sharpe(variant_weights)
+        except Exception as err:
+            logger.warning(f"Shared-month comparison skipped: {err}")
+            shared_window = None
+
+        if shared_window:
+            logger.info(
+                f"Comparing the portfolios over {shared_window['current']['months']} shared months "
+                f"({shared_window['current']['from']} to {shared_window['current']['to']})"
+            )
+            decision_current = {**current_metrics, **{
+                k: shared_window['current'][k] for k in ('expected_return', 'risk', 'sharpe_ratio')}}
+            if 'weights' in shared_window and weights_optimized_data:
+                decision_weights = {**weights_optimized_data,
+                                    'metrics': {**(weights_optimized_data.get('metrics') or {}),
+                                                **shared_window['weights']}}
+            if 'market' in shared_window and market_opt_payload:
+                decision_market = {**market_opt_payload,
+                                   'metrics': {**(market_opt_payload.get('metrics') or {}),
+                                               **shared_window['market']}}
+
         recommendation = decide_best_portfolio_v2(
-            current=current_metrics,
-            weights_opt=weights_optimized_data,
-            market_opt=market_optimized_response.optimized_portfolio if market_optimized_response else None,
+            current=decision_current,
+            weights_opt=decision_weights,
+            market_opt=decision_market,
             risk_profile=request.risk_profile
         )
         
@@ -3818,6 +3931,14 @@ def get_portfolio_recommendations(risk_profile: str, background_tasks: Backgroun
 #   wait - try to take a lock; if another process holds it, wait for it to
 #          finish and then re-check, so any slot it failed to fill is filled
 # ---------------------------------------------------------------------------
+# Months a market candidate must share with the basket it joins. This sets the
+# period the current, weights-optimised and market-optimised portfolios are
+# compared over, so it decides whether that comparison is like for like.
+MARKET_CANDIDATE_MIN_OVERLAP_MONTHS = int(os.getenv('MARKET_CANDIDATE_MIN_OVERLAP_MONTHS', '120'))
+
+# Risk-free rate used for Sharpe ratios in the comparison.
+RISK_FREE_RATE = 0.038
+
 PORTFOLIO_LOCK_STRATEGY = os.getenv('PORTFOLIO_LOCK_STRATEGY', 'wait').strip().lower()
 PORTFOLIO_LOCK_TTL_SECONDS = int(os.getenv('PORTFOLIO_LOCK_TTL_SECONDS', '300'))
 PORTFOLIO_LOCK_WAIT_SECONDS = int(os.getenv('PORTFOLIO_LOCK_WAIT_SECONDS', '180'))
