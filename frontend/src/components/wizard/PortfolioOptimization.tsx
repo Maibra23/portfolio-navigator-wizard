@@ -170,6 +170,12 @@ interface MVOOptimizationResponse {
     weights: Record<string, number>;
     weights_list: number[];
     metrics: PortfolioFigures;
+    /** How the shares were chosen, so the page can say it. */
+    selectionBasis?: string;
+    /** True when the figures describe months already gone, not a forecast. */
+    figuresAreHistorical?: boolean;
+    /** Plain wording for the page, written by the backend. */
+    caution?: string;
   };
   current_portfolio?: {
     weights: Record<string, number>;
@@ -196,7 +202,15 @@ interface TripleOptimizationResponse {
   weights_optimized_portfolio: MVOOptimizationResponse;
   market_optimized_portfolio: MVOOptimizationResponse | null;
   comparison: SharedOptimizationResponse["comparison"];
-  optimization_metadata: SharedOptimizationResponse["optimization_metadata"];
+  optimization_metadata: SharedOptimizationResponse["optimization_metadata"] & {
+    /** What the suggestion rests on, named by the backend. */
+    recommendationBasis?: string;
+    /** Set when the suggested portfolio was chosen on its own past figures. */
+    recommendationCaution?: string | null;
+    /** Whether the three were ranked over the months they all share. */
+    comparedOverSharedMonths?: boolean;
+    sharedMonths?: number | null;
+  };
 }
 
 // Helper function to get risk profile display name
@@ -3386,6 +3400,44 @@ export const PortfolioOptimization = ({
                     optimization results
                   </p>
                 </div>
+
+                {/* How the market portfolio was arrived at. Its shares are
+                    picked because they did best over the months measured, and
+                    the figures are then shown for those same months, so they
+                    flatter the choice. The wording comes from the backend so
+                    the page and the figures cannot drift apart. */}
+                {tripleOptimizationResults?.market_optimized_portfolio
+                  ?.optimized_portfolio?.caution && (
+                  <Alert data-testid="market-portfolio-caution">
+                    <Info className="h-4 w-4" />
+                    <AlertDescription>
+                      <span className="font-medium">
+                        {tripleOptimizationResults.optimization_metadata
+                          ?.recommendation === "market"
+                          ? "About the portfolio suggested here: "
+                          : "About the market portfolio: "}
+                      </span>
+                      {
+                        tripleOptimizationResults.market_optimized_portfolio
+                          .optimized_portfolio.caution
+                      }
+                      {tripleOptimizationResults.optimization_metadata
+                        ?.comparedOverSharedMonths &&
+                        tripleOptimizationResults.optimization_metadata
+                          ?.sharedMonths ? (
+                        <>
+                          {" "}
+                          The three portfolios are compared over the{" "}
+                          {
+                            tripleOptimizationResults.optimization_metadata
+                              .sharedMonths
+                          }{" "}
+                          months they all share.
+                        </>
+                      ) : null}
+                    </AlertDescription>
+                  </Alert>
+                )}
 
                 <ChartPanel
                   title="Efficient Frontier"

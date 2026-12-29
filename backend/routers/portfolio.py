@@ -3343,7 +3343,17 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                                 "tickers": final_tickers,
                                 "weights": optimized_weights,
                                 "weights_list": list(optimized_weights.values()),
-                                "metrics": _portfolio_metrics_for_weights(optimized_weights)
+                                "metrics": _portfolio_metrics_for_weights(optimized_weights),
+                                # How this portfolio came about, so the page can
+                                # say it rather than present the figures as a
+                                # forecast. The shares were chosen because they
+                                # had the best risk adjusted returns over the
+                                # months measured, and the figures are then shown
+                                # for those same months, so they flatter the
+                                # choice by construction.
+                                "selectionBasis": MARKET_SELECTION_BASIS,
+                                "figuresAreHistorical": True,
+                                "caution": MARKET_PORTFOLIO_CAUTION,
                             },
                             current_portfolio=current_portfolio_data,
                             efficient_frontier=efficient_frontier,
@@ -3354,7 +3364,10 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                                 "ticker_count": len(final_tickers),
                                 "risk_profile": request.risk_profile,
                                 "optimization_type": "market_exploration",
-                                "risk_free_rate": optimizer.risk_free_rate
+                                "risk_free_rate": optimizer.risk_free_rate,
+                                "selection_basis": MARKET_SELECTION_BASIS,
+                                "figures_are_historical": True,
+                                "caution": MARKET_PORTFOLIO_CAUTION,
                             }
                         )
                         market_exploration_successful = True
@@ -3494,6 +3507,19 @@ def optimize_triple_portfolio(request: TripleOptimizationRequest):
                 "market_exploration_attempted": request.attempt_market_exploration,
                 "market_exploration_successful": market_exploration_successful,
                 "recommendation": recommendation,
+                # When the market portfolio is the one put forward, the page
+                # must say what that recommendation rests on. It is chosen on
+                # the months it is then judged by, so its lead is partly the
+                # choosing itself.
+                "recommendationBasis": (
+                    MARKET_SELECTION_BASIS if recommendation == "market"
+                    else "figures measured from stored prices"
+                ),
+                "recommendationCaution": (
+                    MARKET_PORTFOLIO_CAUTION if recommendation == "market" else None
+                ),
+                "comparedOverSharedMonths": bool(shared_window),
+                "sharedMonths": (shared_window["current"]["months"] if shared_window else None),
                 "processing_time_seconds": processing_time
             }
         )
@@ -3938,6 +3964,19 @@ MARKET_CANDIDATE_MIN_OVERLAP_MONTHS = int(os.getenv('MARKET_CANDIDATE_MIN_OVERLA
 
 # Risk-free rate used for Sharpe ratios in the comparison.
 RISK_FREE_RATE = 0.038
+
+# What the market portfolio is, said plainly. Its shares are picked because
+# they had the best risk adjusted returns over the months measured, and the
+# figures are then shown for those same months, so they flatter the choice by
+# construction. Tested on months it had not seen, this way of choosing did not
+# beat leaving the holdings alone, and the risk it then ran was far higher than
+# the figure shown. The page has to say so.
+MARKET_SELECTION_BASIS = "best risk adjusted returns over the months measured"
+MARKET_PORTFOLIO_CAUTION = (
+    "These shares were chosen because they did best over the months measured, "
+    "so the figures describe the past and are not a forecast. The risk shown is "
+    "what this mix did before, not a limit it has to keep to."
+)
 
 PORTFOLIO_LOCK_STRATEGY = os.getenv('PORTFOLIO_LOCK_STRATEGY', 'wait').strip().lower()
 PORTFOLIO_LOCK_TTL_SECONDS = int(os.getenv('PORTFOLIO_LOCK_TTL_SECONDS', '300'))
