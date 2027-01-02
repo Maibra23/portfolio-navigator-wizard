@@ -162,6 +162,24 @@ it("replaces an earlier portfolio when another one is chosen, and keeps own chan
   expect(saved().optimizedPortfolio).toBeNull();
 });
 
+it("holds exactly the weights of the latest choice when the user goes back and chooses again", async () => {
+  const weights = { source: "weights" as const, tickers: ["AAA", "BBB", "CCC"], metrics: null,
+    weights: { AAA: 0.123456, BBB: 0.345678, CCC: 0.530866 } };
+  const sameSharesOtherWeights = { ...weights, source: "current" as const, weights: { AAA: 0.5, BBB: 0.3, CCC: 0.2 } };
+  for (const chosen of [market, weights, sameSharesOtherWeights, market]) {
+    requests = [];
+    const view = builder(chosen);
+    await waitFor(() => expect(saved().constructedPortfolio).toHaveLength(chosen.tickers.length));
+    for (const { symbol, allocation } of saved().constructedPortfolio)
+      expect(allocation / 100).toBeCloseTo((chosen.weights as Record<string, number>)[symbol], 10);
+    // The return and risk on the page are asked for with the same portfolio
+    await waitFor(() => expect(requests.filter((r) => r.url.includes("calculate-metrics")).length).toBeGreaterThan(0));
+    const asked = JSON.stringify(requests.filter((r) => r.url.includes("calculate-metrics")).pop()!.body);
+    for (const symbol of chosen.tickers) expect(asked).toContain(`"${symbol}"`);
+    view.unmount();
+  }
+});
+
 it.each(["About 30% is in shares you already hold.", undefined])(
   "says how the market portfolio was put together when a portfolio is optimized again (note: %s)", async (caution) => {
     const optimized = {

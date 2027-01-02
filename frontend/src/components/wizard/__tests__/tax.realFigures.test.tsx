@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, renderHook, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -44,6 +44,17 @@ it("explains the rates of the chosen year from the dated source", () => {
   show(<TaxEducationPanel initialCapital={350000} initialTaxYear={2027} />);
   expect(text()).toContain("3.88%");
   expect(text()).toContain("300 000 SEK".replace(/ /g, "\u00a0").replace("\u00a0SEK", " SEK"));
+});
+
+it("says how deposits and losses are taxed and what the figures leave out", () => {
+  show(<TaxEducationPanel initialCapital={350000} initialTaxYear={2026} />);
+  const page = text().replace(/\s+/g, " ");
+  expect(page).toContain("deposits from July onwards count as half");
+  expect(page).not.toContain("identically to ISK");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /AF/ }));
+  expect(text().replace(/\s+/g, " ")).toContain("70% of the rest against other tax (not included in the figures here)");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Compare" }));
+  expect(text()).toContain("assumes that the whole amount is in the account all year");
 });
 
 it("does not advise anyone to change the tax year", () => {

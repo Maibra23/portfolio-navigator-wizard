@@ -8,6 +8,8 @@ export const TaxSource = ({ taxYear }: { taxYear: number }) => (
       Skatteverket
     </a>
     , checked {TAX_RATES_CHECKED_ON}. Rates after {LATEST_TAX_YEAR} are not confirmed yet.
+    The tax for ISK and KF assumes that the whole amount is in the account all year. Money deposited later in the year
+    gives a lower tax the first year.
   </p>
 );
 

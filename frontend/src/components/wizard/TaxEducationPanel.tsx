@@ -193,8 +193,11 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
             KF (Kapitalforsakring) -- Capital Insurance
           </p>
           <p className="text-xs text-muted-foreground">
-            Taxed <strong>identically to ISK</strong> (same schablonrantan, same
-            tax-free levels). The key difference: KF includes{" "}
+            Taxed with the <strong>same rate and tax-free level as ISK</strong>, but
+            the capital is counted differently when you deposit during the year. ISK:
+            the value at the start of each quarter plus the deposits of the year,
+            divided by four. KF: the value on 1 January plus deposits, where deposits
+            from July onwards count as half. Another difference: KF includes{" "}
             <strong>life insurance protection</strong> -- beneficiaries receive
             the portfolio value directly, bypassing the estate. Choose KF for
             inheritance/estate-planning needs.
@@ -226,7 +229,10 @@ export const TaxEducationPanel: React.FC<TaxEducationPanelProps> = ({
               <ul className="list-disc ml-4 space-y-0.5 text-muted-foreground">
                 <li>Tax only on realized gains</li>
                 <li>No tax while holding long-term</li>
-                <li>Losses deductible against gains</li>
+                <li>
+                  Losses deductible against gains on shares the same year, and 70% of the
+                  rest against other tax (not included in the figures here)
+                </li>
                 <li>Good for buy-and-hold strategies</li>
               </ul>
             </div>

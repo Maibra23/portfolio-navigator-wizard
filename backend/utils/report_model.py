@@ -681,6 +681,9 @@ def _methodology(m: Dict[str, Any]) -> List[Tuple[str, str]]:
                  "compound yearly return, assumes the holdings are sold after five years and does not model dividends. "
                  f"Fund tax is not included, because every holding is treated as a share. {tax['assumption']} "
                  "In the yearly calculations the value at the end of the year stands in for the capital base. "
+                 "The whole amount is assumed to be in the account all year: money deposited later in the year gives a "
+                 "lower ISK or KF tax the first year. In an AF, 70% of a loss that is left after gains can be deducted "
+                 "from other tax; that is not included. "
                  f"Source of the rates: Skatteverket, checked {tax['checked_on']}."))
     items.append(("Costs", f"Courtage class {costs['class_label']} ({costs['class_rule']}). Foreign-currency trades "
                  f"carry a currency-exchange fee of {fmt_pct(costs['fx_fee_rate'], 2)}. Quarterly rebalancing is assumed "
