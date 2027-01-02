@@ -7,6 +7,7 @@ import { STORAGE_KEY, usePortfolioState } from "@/hooks/usePortfolioState";
 import { useWizardState } from "@/hooks/useWizardState";
 import { FinalizePortfolio } from "../FinalizePortfolio";
 import { PortfolioComparisonTable } from "../PortfolioComparisonTable";
+import { validateTab } from "@/utils/tabValidation";
 
 const holdings = [
   { symbol: "AAA", allocation: 50 },
@@ -210,3 +211,30 @@ it.each(["About 30% is in shares you already hold.", undefined])(
     else expect(note).not.toBeInTheDocument();
   },
 );
+
+it("shows no fixed number of available shares", async () => {
+  answers["ticker-universe"] = { body: { selectable_count: 1270 } };
+  const { container } = builder(market);
+  await waitFor(() => expect(container).toHaveTextContent(/1[,.  ]?270/));
+  expect(container).not.toHaveTextContent(/1,432/);
+});
+
+it("does not list a share that the optimizer gave no money", async () => {
+  builder({ ...market, source: "weights", tickers: ["M1", "M2", "M3", "M4"], weights: { M1: 0.5, M2: 0, M3: 0.3, M4: 0.2 } });
+  await waitFor(() => expect(saved().constructedPortfolio.map((s: any) => s.symbol)).toEqual(["M1", "M3", "M4"]));
+  expect(saved().startedFrom.holdings).toBe(3);
+});
+
+it("lets the user go on after picking a larger portfolio on the final step itself", () => {
+  const { result } = renderHook(() => usePortfolioState());
+  const eight = Array.from({ length: 8 }, (_, i) => ({ symbol: `M${i}`, allocation: 12.5 }));
+  act(() => result.current.startFrom("own", holdings));
+  act(() => result.current.updateConstructedPortfolio(eight, true));
+  expect(validateTab("builder", result.current.state)).toMatchObject({ isValid: true, errors: [] });
+  expect(result.current.state.startedFrom?.key).toBe("own");
+
+  // The limit of four still holds for shares the user adds to an own portfolio
+  act(() => result.current.startFrom("own again", holdings));
+  act(() => result.current.updateConstructedPortfolio(eight));
+  expect(validateTab("builder", result.current.state).isValid).toBe(false);
+});

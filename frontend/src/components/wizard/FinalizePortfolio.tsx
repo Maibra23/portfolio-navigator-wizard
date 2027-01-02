@@ -159,11 +159,14 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
   useEffect(() => {
     const selected = new Map((initialSelectedStocks ?? []).map((s) => [s.symbol, s]));
     const start: PortfolioAllocation[] = initialSelectedPortfolio?.tickers?.length
-      ? initialSelectedPortfolio.tickers.map((symbol) => ({
-          ...selected.get(symbol),
-          symbol,
-          allocation: (initialSelectedPortfolio.weights[symbol] ?? 0) * 100,
-        }))
+      ? initialSelectedPortfolio.tickers
+          // The optimizer can give a share no money at all. Such a share is not held.
+          .filter((symbol) => initialSelectedPortfolio.weights[symbol] > 0)
+          .map((symbol) => ({
+            ...selected.get(symbol),
+            symbol,
+            allocation: initialSelectedPortfolio.weights[symbol] * 100,
+          }))
       : [...selected.values()];
     if (start.length < (initialSelectedPortfolio ? 1 : 3)) return;
     const key = JSON.stringify([riskProfile, start.map((s) => [s.symbol, Number(s.allocation.toFixed(2))])]);
@@ -292,6 +295,10 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
     setIsOptimizing(true);
     setOptimizationError(null);
 
+    // The limit holds until the whole reply is read (same as in PortfolioOptimization)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
+
     try {
       const userTickers = state.constructedPortfolio.map((s) => s.symbol);
       const userWeights = state.constructedPortfolio.reduce(
@@ -323,6 +330,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
           "Content-Type": "application/json",
         },
         body: JSON.stringify(requestPayload),
+        signal: controller.signal,
       });
 
       if (!response.ok) {
@@ -334,10 +342,13 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       markTabComplete("optimize");
     } catch (error: any) {
       console.error("Optimization error:", error);
-      const msg = error.message || "Failed to optimize portfolio";
+      const msg = controller.signal.aborted
+        ? "Optimization request timed out after 60 seconds. Please try again."
+        : error.message || "Failed to optimize portfolio";
       setOptimizationError(msg);
       toast.error(msg);
     } finally {
+      clearTimeout(timeoutId);
       setIsOptimizing(false);
       setOptimizeButtonClicked(false);
     }
@@ -396,13 +407,14 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
           .filter((s) => s.sector != null && s.sector !== "")
           .map((s) => [s.symbol, s.sector as string]),
       );
-      const newStocks: PortfolioAllocation[] = (tickers || []).map((symbol) => {
+      const held = (tickers || []).filter((symbol) => weights[symbol] > 0);
+      const newStocks: PortfolioAllocation[] = held.map((symbol) => {
         const existing = state.constructedPortfolio.find(
           (s) => s.symbol === symbol,
         );
         return {
           symbol,
-          allocation: (weights[symbol] || 0) * 100,
+          allocation: weights[symbol] * 100,
           name: existing?.name ?? "",
           sector: existing?.sector ?? sectorMap.get(symbol),
           assetType: existing?.assetType,
@@ -412,7 +424,7 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
       if (!sameAllocations(newStocks, state.constructedPortfolio)) {
         updateStressTestResults(null);
       }
-      updateConstructedPortfolio(newStocks);
+      updateConstructedPortfolio(newStocks, true);
       // Mark builder as done since we just selected a valid optimized portfolio
       setBuilderDone(true);
       markTabComplete("builder");
@@ -765,12 +777,6 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                     Risk:{" "}
                     {riskProfile.charAt(0).toUpperCase() + riskProfile.slice(1)}
                   </Badge>
-                  <Badge
-                    variant="outline"
-                    className="text-xs px-3 py-1 bg-series-market/10 border-series-market/30 text-series-market"
-                  >
-                    Available Tickers: ~1,432
-                  </Badge>
                 </div>
               </CardHeader>
             </Card>
@@ -1069,11 +1075,11 @@ export const FinalizePortfolio: React.FC<FinalizePortfolioProps> = ({
                 <Alert className="bg-gain/10 border-gain/30">
                   <CheckCircle className="h-4 w-4 text-gain" />
                   <AlertDescription className="text-gain">
-                    <strong>Optimization completed successfully!</strong>
+                    <strong>Optimization completed</strong>
                     <p className="text-sm mt-1">
-                      Your portfolio has been optimized to maximize returns
-                      while managing risk according to your {riskProfile}{" "}
-                      profile.
+                      The alternatives below aim for the most return per unit of
+                      risk. Your portfolio is not changed unless you select one
+                      of them.
                     </p>
                   </AlertDescription>
                 </Alert>

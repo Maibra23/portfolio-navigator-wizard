@@ -121,15 +121,19 @@ export const usePortfolioState = () => {
     }));
   }, []);
 
-  // Update constructed portfolio
-  const updateConstructedPortfolio = useCallback((portfolio: PortfolioAllocation[]) => {
+  // Update constructed portfolio. One that the app itself optimized sets the limits for the number of holdings.
+  const updateConstructedPortfolio = useCallback((portfolio: PortfolioAllocation[], optimizedByApp = false) => {
     const totalAllocation = portfolio.reduce((sum, s) => sum + (s.allocation || 0), 0);
     const isValidAllocation = Math.abs(totalAllocation - 100) < 0.1;
 
     setState(prev => {
-      const { min, max } = holdingLimits(prev);
+      const startedFrom = optimizedByApp
+        ? { key: prev.startedFrom?.key ?? '', holdings: portfolio.length }
+        : prev.startedFrom;
+      const { min, max } = holdingLimits({ startedFrom });
       return {
         ...prev,
+        startedFrom,
         constructedPortfolio: portfolio,
         tabCompletion: {
           ...prev.tabCompletion,
