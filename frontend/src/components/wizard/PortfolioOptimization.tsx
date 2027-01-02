@@ -2274,6 +2274,10 @@ export const PortfolioOptimization = ({
     setError(null);
     setSuccessMessage(null);
 
+    // The limit holds until the whole reply is read, so that a reply that stops halfway also ends in a message
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
+
     try {
       // Extract ticker symbols from current portfolio
       const tickers = currentPortfolio.map((stock) => stock.symbol);
@@ -2336,10 +2340,6 @@ export const PortfolioOptimization = ({
       });
 
       // Always use market optimization: Optimize from eligible market tickers
-      // Create an AbortController for timeout handling (60 seconds for optimization)
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
-
       let response: Response;
       try {
         response = await fetch("/api/v1/portfolio/optimization/triple", {
@@ -2350,16 +2350,8 @@ export const PortfolioOptimization = ({
           body: JSON.stringify(requestPayload),
           signal: controller.signal,
         });
-        clearTimeout(timeoutId);
       } catch (fetchError: any) {
-        clearTimeout(timeoutId);
-
-        // Distinguish network errors from other fetch errors
-        if (fetchError.name === "AbortError") {
-          throw new Error(
-            "Optimization request timed out after 60 seconds. This can happen with large portfolios. Please try again or select fewer tickers.",
-          );
-        }
+        if (fetchError.name === "AbortError") throw fetchError;
 
         // Network errors (connection refused, CORS, etc.)
         if (
@@ -2598,7 +2590,10 @@ export const PortfolioOptimization = ({
       let errorMessage =
         "Failed to run portfolio optimization. Please try again.";
 
-      if (err instanceof Error) {
+      if (controller.signal.aborted) {
+        errorMessage =
+          "Optimization request timed out after 60 seconds. This can happen with large portfolios. Please try again or select fewer tickers.";
+      } else if (err instanceof Error) {
         // Use the error message we created with detailed information
         errorMessage = err.message;
       } else if (typeof err === "string") {
@@ -2613,6 +2608,7 @@ export const PortfolioOptimization = ({
       setError(errorMessage);
       toast.error(errorMessage);
     } finally {
+      clearTimeout(timeoutId);
       setIsLoading(false);
     }
   };

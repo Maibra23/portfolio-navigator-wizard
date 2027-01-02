@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import http from "node:http";
 
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
@@ -33,6 +34,10 @@ export default defineConfig(() => ({
         target: "http://127.0.0.1:8000",
         changeOrigin: true,
         secure: false,
+        // Keep the connection to the backend open. Without an agent the proxy asks the backend to close it after
+        // each reply, and on Windows the end of a large reply is then sometimes lost and the page waits forever.
+        // Unused connections are dropped after 4 seconds, before the backend closes them itself after 5.
+        agent: new http.Agent({ keepAlive: true, timeout: 4000 }),
       },
     },
   },

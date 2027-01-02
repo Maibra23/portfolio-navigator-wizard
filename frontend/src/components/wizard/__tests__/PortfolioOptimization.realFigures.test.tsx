@@ -110,3 +110,24 @@ it.each([[120, false], [37, true]])("says how the market portfolio was put toget
   expect(note).toHaveTextContent(`compared over the ${sharedMonths} months they all share`);
   expect(/a short period/.test(note.textContent ?? "")).toBe(short);
 });
+
+it("stops waiting and says so when the reply stops halfway", async () => {
+  const normal = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+    if (!url.includes("optimization/triple")) return normal(url, options);
+    const body = new ReadableStream({
+      start(stream) {
+        stream.enqueue(new TextEncoder().encode('{"current_portfolio":'));
+        options?.signal?.addEventListener("abort", () => stream.error(new DOMException("aborted", "AbortError")));
+      },
+    });
+    return new Response(body);
+  }));
+  const wait = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (run: () => void, ms?: number) => wait(run, ms === 60000 ? 50 : ms));
+  page();
+  fireEvent.click(await screen.findByRole("button", { name: /^optimize/i }));
+
+  expect((await screen.findAllByText(/timed out after 60 seconds/, undefined, { timeout: 3000 })).length).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: /^optimize/i })).toBeEnabled();
+});
