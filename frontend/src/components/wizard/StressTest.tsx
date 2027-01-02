@@ -4,7 +4,6 @@ import { formatPct, formatRatio, formatSEK } from "@/lib/format";
 import { returnTone, type SelectedPortfolioData } from "@/lib/portfolioMetrics";
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { getAdminKeyHeaders } from "@/config/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -175,27 +174,6 @@ export const StressTest: React.FC<StressTestProps> = ({
   });
   const [showRecoveryThresholds, setShowRecoveryThresholds] = useState(true);
   // Keep Stress Test focused on 4 tabs: Overview, Timeline, Monte Carlo, Scenarios.
-
-  // Cache warm-up: Pre-warm Redis cache when portfolio is available
-  React.useEffect(() => {
-    if (
-      selectedPortfolio &&
-      selectedPortfolio.tickers &&
-      selectedPortfolio.tickers.length > 0
-    ) {
-      // Warm cache in background (non-blocking)
-      fetch("/api/v1/portfolio/warm-tickers", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getAdminKeyHeaders(),
-        },
-        body: JSON.stringify({ tickers: selectedPortfolio.tickers }),
-      }).catch(() => {
-        // Silently fail - cache warm-up is optional
-      });
-    }
-  }, [selectedPortfolio]);
 
   // Notify parent when loading state changes (for tab navigation blocking)
   useEffect(() => {

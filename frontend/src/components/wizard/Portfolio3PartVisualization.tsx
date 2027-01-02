@@ -33,7 +33,6 @@ import {
   getPortfolioColors,
 } from "@/utils/chartThemes";
 import { getRechartsTooltipProps } from "@/utils/rechartsTooltipConfig";
-import { getAdminKeyHeaders } from "@/config/api";
 import { LandscapeHint } from "@/components/ui/landscape-hint";
 import { formatPct } from "@/lib/format";
 import { isFigure, readApiError, sameAllocations, type PortfolioRecommendation } from "@/lib/portfolioMetrics";
@@ -486,43 +485,6 @@ export const Portfolio3PartVisualization: React.FC<
     return allRecommendations;
   }, [selectedStocks, strategyPortfolios, allRecommendations]);
 
-  const warmVisualizationTickers = useCallback(async () => {
-    const tickers = new Set<string>();
-
-    selectedStocks.forEach((stock) => {
-      if (stock.symbol) {
-        tickers.add(stock.symbol.toUpperCase());
-      }
-    });
-
-    // Use portfoliosForComparison to warm only relevant tickers
-    portfoliosForComparison.forEach((recommendation) => {
-      recommendation.allocations?.forEach((allocation) => {
-        if (allocation.symbol) {
-          tickers.add(allocation.symbol.toUpperCase());
-        }
-      });
-    });
-
-    const tickersToWarm = Array.from(tickers);
-    if (tickersToWarm.length === 0) {
-      return;
-    }
-
-    try {
-      await fetch("/api/v1/portfolio/warm-tickers", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getAdminKeyHeaders(),
-        },
-        body: JSON.stringify({ tickers: tickersToWarm }),
-      });
-    } catch (warmError) {
-      console.warn("Failed to warm visualization tickers", warmError);
-    }
-  }, [portfoliosForComparison, selectedStocks]);
-
   const payload = useMemo(
     () => ({
       selectedPortfolio: selectedStocks.map((allocation) => ({
@@ -564,12 +526,6 @@ export const Portfolio3PartVisualization: React.FC<
     setFetchState("loading");
     setError(null);
     resetHighlights();
-
-    try {
-      await warmVisualizationTickers();
-    } catch (error) {
-      console.warn("Visualization warm-up failed", error);
-    }
 
     try {
       const response = await fetchVisualizationData(payload, controller.signal);
@@ -639,7 +595,7 @@ export const Portfolio3PartVisualization: React.FC<
 
       setError(userFriendlyError);
     }
-  }, [payload, resetHighlights, warmVisualizationTickers]);
+  }, [payload, resetHighlights]);
 
   useEffect(() => {
     if (selectedStocks.length < 3) {
@@ -1311,7 +1267,7 @@ export const Portfolio3PartVisualization: React.FC<
                       💡 How to fix:
                     </p>
                     <ul className="list-disc list-inside text-warning space-y-1">
-                      <li>Click "Refresh" to warm up all ticker data</li>
+                      <li>Click "Refresh" to load the comparison again</li>
                       <li>
                         If the issue persists, try selecting a different
                         portfolio

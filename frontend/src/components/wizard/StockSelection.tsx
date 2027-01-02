@@ -2,7 +2,6 @@
 import { formatPct, formatSEK } from "@/lib/format";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { getAdminKeyHeaders } from "@/config/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StepCardHeader } from "@/components/wizard/StepCardHeader";
 import { Button } from "@/components/ui/button";
@@ -304,37 +303,6 @@ export const StockSelection = ({
   // FIX #1: AbortController for cancelling pending metrics requests
   const metricsAbortRef = useRef<AbortController | null>(null);
 
-  // Ticker warming function
-  const warmTickers = useCallback(async (tickers: string[]) => {
-    if (!tickers || tickers.length === 0) return;
-
-    try {
-      const uniqueTickers = Array.from(
-        new Set(tickers.map((t) => t.toUpperCase().trim()).filter(Boolean)),
-      );
-      if (uniqueTickers.length === 0) return;
-
-      const response = await fetch("/api/v1/portfolio/warm-tickers", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getAdminKeyHeaders(),
-        },
-        body: JSON.stringify({ tickers: uniqueTickers }),
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        console.log(`🔥 Warmed ${result.warmed}/${result.total} tickers`);
-      }
-    } catch (error) {
-      console.debug("Ticker warming failed (non-critical):", error);
-    }
-  }, []);
-
-  // Debounced ticker warming ref
-  const warmTickersTimeoutRef = useRef<number | null>(null);
-
   // Track last loaded risk profile and recommendations to prevent unnecessary refetches
   const lastLoadedRiskProfileRef = useRef<string | null>(null);
   const loadedRecommendationsRef = useRef<PortfolioRecommendation[]>([]);
@@ -425,7 +393,6 @@ export const StockSelection = ({
         setDynamicRecommendations(loaded);
         loadedRecommendationsRef.current = loaded;
         lastLoadedRiskProfileRef.current = riskProfile;
-        warmTickers(loaded.flatMap((rec) => rec.allocations.map((a) => a.symbol)));
       } catch (error) {
         if (!isCurrent) return;
         console.error("Error loading recommendations:", error);
@@ -1320,14 +1287,6 @@ export const StockSelection = ({
       document.activeElement.blur();
     }
 
-    // Warm the newly added ticker (debounced)
-    if (warmTickersTimeoutRef.current) {
-      window.clearTimeout(warmTickersTimeoutRef.current);
-    }
-    warmTickersTimeoutRef.current = window.setTimeout(() => {
-      warmTickers([stock.symbol]);
-    }, 500);
-
     // REMOVED: Explicit setTimeout call - useEffect (lines 902-922) will handle this automatically
     // This prevents double-triggering and glitches
   };
@@ -1647,10 +1606,6 @@ export const StockSelection = ({
         `Generated ${transformedPortfolios.length} ${selectedStrategy} strategy portfolios! (${newCount}/2 generations used)`,
       );
       setTimeout(() => setSuccessMessage(null), 3000);
-
-      warmTickers(
-        transformedPortfolios.flatMap((p) => p.allocations.map((a) => a.symbol)),
-      );
     } catch (error) {
       console.error("Error generating strategy portfolios:", error);
       setStrategyPortfolios([]);

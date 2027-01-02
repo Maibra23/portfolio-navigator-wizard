@@ -7906,7 +7906,7 @@ async def visualization_data(request: VisualizationDataRequest):
 
 # New: Consolidated HTML with two tabs (Tickers + Portfolios) and search inputs
 @portfolios_router.post("/portfolios/verify-tickers")
-async def verify_portfolio_tickers():
+async def verify_portfolio_tickers(_: None = Depends(require_admin_key)):
     """
     Verify all tickers in cached portfolios and fetch missing ones
     

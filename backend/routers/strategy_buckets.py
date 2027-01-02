@@ -3,9 +3,11 @@
 Strategy Buckets Router - Simple, focused router for strategy bucket operations
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from datetime import datetime
 import logging
+
+from .portfolio_shared import require_admin_key
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +32,7 @@ def test_strategy_router():
     }
 
 @router.post("/clear")
-def clear_strategy_buckets():
+def clear_strategy_buckets(_: None = Depends(require_admin_key)):
     """Clear all existing strategy portfolio buckets from Redis"""
     try:
         if not redis_service:
