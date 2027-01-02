@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from utils.five_year_projection import run_five_year_projection
-from utils.monte_carlo_projection import monte_carlo_projector
+from utils.monte_carlo_projection import mirrored_normals, monte_carlo_projector
 from utils.port_analytics import PortfolioAnalytics
 from utils.report_model import build_report_model
 from utils.transaction_cost_calculator import AvanzaCourtageCalculator
@@ -31,6 +31,66 @@ def test_the_five_year_average_matches_ordinary_compounding(yearly):
     # The middle outcome is lower, because losses weigh more than gains
     middle = 100_000 * (1 + yearly) ** 5 * math.exp(-0.5 * 0.2 ** 2 * 5)
     assert result["percentiles"]["p50"][-1] == pytest.approx(middle, rel=0.005)
+
+
+# Return and risk of the calmest, the middle and the two riskiest stored suggestions, and a loss
+@pytest.mark.parametrize("yearly, risk", [(0.10, 0.10), (0.18, 0.20), (0.30, 0.273), (0.35, 0.332), (0.35, 0.40), (-0.10, 0.25)])
+def test_the_projection_users_see_stays_within_two_percent_of_compounding(yearly, risk):
+    for seed in range(40):
+        result = monte_carlo_projector.simulate_paths(100_000, yearly, risk, seed=seed)
+        for year in range(1, 6):
+            assert result["mean_path"][year * 12] == pytest.approx(100_000 * (1 + yearly) ** year, rel=0.02)
+        middle = 100_000 * (1 + yearly) ** 5 * math.exp(-0.5 * risk ** 2 * 5)
+        assert result["percentiles"]["p50"][-1] == pytest.approx(middle, rel=0.0005)
+
+
+@pytest.mark.parametrize("yearly, risk", [(0.10, 0.13), (0.35, 0.33), (-0.10, 0.25)])
+@pytest.mark.parametrize("paths", [5000, 10000])
+def test_the_middle_of_the_one_year_simulation_is_not_off_by_chance(yearly, risk, paths):
+    result = PortfolioAnalytics().run_monte_carlo_simulation(yearly, risk, num_simulations=paths)
+
+    assert 1 + result["percentiles"]["p50"] == pytest.approx((1 + yearly) * math.exp(-0.5 * risk ** 2), rel=0.0005)
+    assert 1 + result["statistics"]["mean"] == pytest.approx(1 + yearly, rel=0.005)
+
+
+@pytest.mark.parametrize("paths", [1, 2, 7])
+def test_an_odd_number_of_paths_is_kept(paths):
+    draws = mirrored_normals(1, paths, 3)
+
+    assert draws.shape == (paths, 3)
+    half = (paths + 1) // 2
+    assert np.array_equal(draws[half:], -draws[:paths - half])
+
+
+@pytest.mark.parametrize("account", ["ISK", "KF", "AF"])
+def test_a_losing_portfolio_points_down_every_year(account):
+    result = project(expected_return=-0.10, risk=0.25, account_type=account, courtage_class="medium")
+
+    for name in ("base", "pessimistic"):
+        assert all(later < earlier for earlier, later in zip(result[name], result[name][1:]))
+    assert result["base"][-1] < 100_000 * 0.9 ** 5
+    assert result["probability_loss"] > 80
+
+
+# Two projections differ by what the user changed and never by luck
+
+SHOWN = ("optimistic", "base", "pessimistic")
+
+
+@pytest.mark.parametrize("average, risk", [(0.08, 0.15), (0.20, 0.25), (0.35, 0.33), (-0.10, 0.25)])
+def test_a_change_moves_the_projection_only_by_its_real_effect(average, risk):
+    inputs = dict(initial_capital=1_000_000, weights={"VOLV-B.ST": 0.5, "AAPL": 0.5}, expected_return=average,
+                  risk=risk, tax_year=2027, courtage_class="medium")
+    usual = project(**inputs)
+
+    # The standard tax is the same for both accounts
+    assert all(project(**inputs, account_type="KF")[name] == usual[name] for name in SHOWN)
+    for worse in ({"rebalancing_frequency": "monthly"}, {"expected_return": average - 0.0025}):
+        assert all(project(**{**inputs, **worse})[name][-1] < usual[name][-1] for name in SHOWN)
+
+
+def test_the_way_a_number_is_written_does_not_matter():
+    assert project(initial_capital=1_000_000, weights={"AAPL": 1}) == project(initial_capital=1e6, weights={"AAPL": 1.0, "B": 0})
 
 
 @pytest.mark.parametrize("yearly", [0.10, -0.10])

@@ -19,7 +19,7 @@ const answerFor = (final: number) => {
     confidence_bands: { p5: path(0.5), p10: path(0.6), p25: path(0.8), p50: path(1), p75: path(1.2), p90: path(1.4), p95: path(1.5) },
     monthly_points: Array.from({ length: 61 }, (_, i) => i / 12),
     probability_loss: 50.4, probability_loss_20pct: 0.2, statistics: { mean_final: final, median_final: final, p5_final: final / 2, p95_final: final * 1.5 },
-    tax_assumption: "",
+    tax_assumption: "", parameters: { num_simulations: 12345 },
   };
 };
 
@@ -58,9 +58,24 @@ it("calls the return in the simulation the average yearly return", async () => {
   expect(text()).not.toMatch(/expected return|worst case/i);
 });
 
+it("states the number of simulated paths that was really used", async () => {
+  answers = [async () => reply(answerFor(120000))];
+  render(chart(0.2));
+  await screen.findByText(/Median \(50th\)/);
+  expect(text()).toMatch(/12,345 paths/);
+  expect(text()).not.toMatch(/5,000/);
+});
+
 it("shows an error instead of zeros when a part of the answer is missing", async () => {
   const broken = answerFor(120000);
   broken.confidence_bands.p75 = broken.confidence_bands.p75.slice(0, 10);
+  answers = [async () => reply(broken)];
+  render(chart(0.2));
+  expect(await screen.findByText(/projection is incomplete/i)).toBeInTheDocument();
+});
+
+it("shows an error and does not crash when the number of paths is missing", async () => {
+  const { parameters: _left, ...broken } = answerFor(120000);
   answers = [async () => reply(broken)];
   render(chart(0.2));
   expect(await screen.findByText(/projection is incomplete/i)).toBeInTheDocument();

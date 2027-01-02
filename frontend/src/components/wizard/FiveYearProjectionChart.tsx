@@ -95,6 +95,7 @@ interface ProjectionResponse {
   probability_loss_20pct: number;
   /** Which years use tax rates that are not confirmed yet */
   tax_assumption: string;
+  parameters: { num_simulations: number };
 }
 
 /** The monthly points of the chart. Throws when a figure is missing, so nothing is drawn as zero. */
@@ -104,7 +105,8 @@ const toPoints = (json: ProjectionResponse): ProjectionDataPoint[] => {
     ...Object.fromEntries(BANDS.map((band) => [band, json.confidence_bands?.[band]?.[i]])),
   })) as ProjectionDataPoint[];
   const complete = points.every((point) => BANDS.every((band) => Number.isFinite(point[band])));
-  if (points.length < 2 || !complete || !Number.isFinite(json.probability_loss) || !Number.isFinite(json.probability_loss_20pct)) {
+  const figures = [json.probability_loss, json.probability_loss_20pct, json.parameters?.num_simulations];
+  if (points.length < 2 || !complete || !figures.every(Number.isFinite)) {
     throw new Error("The projection is incomplete and is not shown.");
   }
   return points;
@@ -288,6 +290,8 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
   const growthPercent = (value: number) => (value / capital - 1) * 100;
   const medianPerYear = (Math.pow(final.p50 / capital, 1 / 5) - 1) * 100;
 
+  const pathCount = result.parameters.num_simulations.toLocaleString("en-US");
+
   // Get selected shock scenario details
   const activeShock = shockScenarios.find((s) => s.id === selectedShock);
 
@@ -343,7 +347,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
                 <p className="font-semibold mb-2">Monte Carlo Projection</p>
                 <div className="space-y-2 text-xs">
                   <p>
-                    Based on <strong>5,000 simulated paths</strong> using Geometric
+                    Based on <strong>{pathCount} simulated paths</strong> using Geometric
                     Brownian Motion (GBM) with your portfolio's {`average yearly return of ${(expectedReturn * 100).toFixed(1)}%`} and
                     volatility of {(risk * 100).toFixed(1)}%.
                   </p>
@@ -595,7 +599,7 @@ export const FiveYearProjectionChart: React.FC<FiveYearProjectionChartProps> = (
           {/* Explanatory text */}
           <div className="text-xs text-muted-foreground space-y-2 border-t pt-3">
             <p>
-              This chart uses <strong>Monte Carlo simulation</strong> (5,000 paths) to
+              This chart uses <strong>Monte Carlo simulation</strong> ({pathCount} paths) to
               show a range of possible portfolio values. The past says little about the
               future, so real results can fall outside every band.
             </p>

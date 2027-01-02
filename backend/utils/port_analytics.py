@@ -17,6 +17,7 @@ import pandas as pd
 from typing import Dict, List, Tuple, Optional, Any
 import logging
 
+from utils.monte_carlo_projection import mirrored_normals
 from utils.return_metrics import (
     checked_risk,
     log_growth,
@@ -438,9 +439,9 @@ class PortfolioAnalytics:
         """
         drift = (log_growth(expected_return) - 0.5 * checked_risk(risk) ** 2) * time_horizon_years
         spread = risk * np.sqrt(time_horizon_years)
-        # The growth is lognormal, so no more than everything can be lost. A local generator
-        # with a fixed seed gives the same portfolio the same figures every time.
-        log_returns = np.random.default_rng(seed).normal(drift, spread, num_simulations)
+        # The growth is lognormal, so no more than everything can be lost. A fixed seed gives the
+        # same portfolio the same figures every time.
+        log_returns = drift + spread * mirrored_normals(seed, num_simulations, 1)[:, 0]
         simulated_returns = np.exp(log_returns) - 1
 
         # Calculate percentiles

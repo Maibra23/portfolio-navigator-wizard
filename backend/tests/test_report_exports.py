@@ -37,12 +37,10 @@ DATA = {
 }
 
 
-def test_projection_is_reproducible_and_seeded_from_inputs():
+def test_projection_is_reproducible():
     a = run_five_year_projection(**PROJ)
     b = run_five_year_projection(**PROJ)
-    c = run_five_year_projection(**{**PROJ, "initial_capital": 60000})
     assert a["base"] == b["base"] and a["confidence_bands"]["p5"] == b["confidence_bands"]["p5"]
-    assert a["seed"] != c["seed"]
     assert not [k for k in a if k.startswith("_")]  # nothing internal leaks into the API
 
 

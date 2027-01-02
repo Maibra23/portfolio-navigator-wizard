@@ -109,7 +109,7 @@ const chart = (accountType = "ISK") =>
 
 it("shows which projection years rest on an assumption about tax", async () => {
   const path = Array.from({ length: 61 }, (_, i) => 100000 - i * 100);
-  projection.body = { monthly_points: path.map((_, i) => i / 12), probability_loss: 60, probability_loss_20pct: 5,
+  projection.body = { monthly_points: path.map((_, i) => i / 12), probability_loss: 60, probability_loss_20pct: 5, parameters: { num_simulations: 20000 },
     confidence_bands: Object.fromEntries(["p5", "p10", "p25", "p50", "p75", "p90", "p95"].map((band) => [band, path])),
     tax_assumption: "For 2028 to 2030 the projection assumes the same rates as in 2027." };
   chart("AF");

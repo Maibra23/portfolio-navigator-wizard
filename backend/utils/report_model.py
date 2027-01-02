@@ -488,7 +488,7 @@ def _is_complete(proj: Any) -> bool:
 
 
 def _build_projection(data, capital, holdings, average_return, vol, account, tax_year, courtage_class) -> Optional[Dict[str, Any]]:
-    """Use the projection the app displayed when it is complete; otherwise run the same (seeded) projection."""
+    """Use the projection the app displayed when it is complete; otherwise run the same projection again."""
     if average_return is None or vol is None or not holdings:
         return None
     settings = data.get("projectionSettings") or {}

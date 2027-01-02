@@ -6,14 +6,16 @@ A Monte Carlo simulation (see monte_carlo_projection.py) with percentile bands. 
 the calculation fails there is no projection, only an error.
 """
 
-import hashlib
 from typing import Any, Dict, List, Optional
 
-from .monte_carlo_projection import monte_carlo_projector
+from .monte_carlo_projection import NUM_SIMULATIONS, monte_carlo_projector
 from .shock_scenarios import get_scenario, list_scenarios
 from .swedish_tax_rates import assumption_text
 
 YEARS = 5
+# Every projection uses the same random futures. Two projections then differ only by what the user
+# changed (account, fee class, amount, portfolio or stress scenario), and never by luck.
+SEED = 0
 
 
 def run_five_year_projection(
@@ -26,14 +28,13 @@ def run_five_year_projection(
     courtage_class: str,
     rebalancing_frequency: str = "quarterly",
     shock_scenario: Optional[str] = None,
-    num_simulations: int = 5000,
-    seed: Optional[int] = None,
+    num_simulations: int = NUM_SIMULATIONS,
+    seed: int = SEED,
 ) -> Dict[str, Any]:
     """
     Project the portfolio value over five years after tax and costs.
 
-    The simulation is seeded from its inputs (unless a seed is given), so the app, the PDF and the
-    CSV export get identical numbers for the same portfolio and settings.
+    The same portfolio and settings give identical numbers in the app, the PDF and the CSV export.
 
     Args:
         initial_capital: Amount invested (SEK).
@@ -61,9 +62,6 @@ def run_five_year_projection(
         shock = get_scenario(shock_scenario)
         if shock is None:
             raise ValueError(f"Unknown shock scenario: {shock_scenario}")
-    if seed is None:
-        seed = projection_seed(initial_capital, weights, expected_return, risk, account_type,
-                               tax_year, courtage_class, rebalancing_frequency, num_simulations)
 
     result = monte_carlo_projector.simulate_paths_with_tax_drag(
         initial_capital=initial_capital,
@@ -110,23 +108,6 @@ def run_five_year_projection(
         },
         "tax_assumption": tax_assumption,
     }
-
-
-def projection_seed(initial_capital, weights, expected_return, risk, account_type, tax_year,
-                    courtage_class, rebalancing_frequency, num_simulations) -> int:
-    """Stable 32-bit seed derived from the projection inputs (same inputs -> same numbers).
-
-    The shock scenario is left out, so the same draws are used with and without a shock and the
-    difference between the two is the shock alone.
-    """
-    key = "|".join([
-        str(initial_capital),
-        ",".join(f"{k}:{v}" for k, v in sorted(weights.items())),
-        str(expected_return), str(risk),
-        str(account_type).upper(), str(tax_year), str(courtage_class).lower(),
-        str(rebalancing_frequency), str(num_simulations),
-    ])
-    return int(hashlib.sha256(key.encode("utf-8")).hexdigest()[:8], 16)
 
 
 def get_projection_scenarios() -> List[Dict[str, Any]]:

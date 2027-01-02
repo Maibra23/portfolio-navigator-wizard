@@ -9,6 +9,11 @@ mu is ln(1 + r), where r is the AVERAGE yearly return. The average of all outcom
 is then exactly S * (1 + r)^n, the same as ordinary compounding. The middle outcome is lower,
 because of the term 0.5 * sigma^2: a fall of 50 % needs a rise of 100 % to recover.
 
+With a limited number of paths the average is off by chance, and more so at high risk. Every path
+therefore has a mirror image, and there are 20,000 of them. The average of a projection then stays
+within 2 % of ordinary compounding up to a risk of about 40 %, and the middle outcome before tax
+and costs is exact.
+
 Do not use the compound yearly return as r. It is already reduced by the ups and downs, so they
 would be counted twice.
 
@@ -27,6 +32,17 @@ from .swedish_tax_rates import rate_year
 from .transaction_cost_calculator import AvanzaCourtageCalculator
 
 PERCENTILES = (5, 10, 25, 50, 75, 90, 95)
+NUM_SIMULATIONS = 20_000
+
+
+def mirrored_normals(seed: Optional[int], paths: int, steps: int) -> np.ndarray:
+    """
+    Standard normal draws, one row per path. The second half is the first half with the opposite
+    sign, so good and bad luck weigh the same. The same seed gives the same draws.
+    """
+    # A local generator never touches the global state of numpy
+    half = np.random.default_rng(seed).standard_normal(((paths + 1) // 2, steps))
+    return np.concatenate([half, -half])[:paths]
 
 
 class MonteCarloProjector:
@@ -42,7 +58,7 @@ class MonteCarloProjector:
         annual_expected_return: float,
         annual_volatility: float,
         years: int = 5,
-        num_simulations: int = 5000,
+        num_simulations: int = NUM_SIMULATIONS,
         monthly_steps: bool = True,
         seed: Optional[int] = None,
         shock: Optional[Dict[str, Any]] = None,
@@ -88,7 +104,7 @@ class MonteCarloProjector:
         weights: Dict[str, float],
         rebalancing_frequency: str = "quarterly",
         years: int = 5,
-        num_simulations: int = 5000,
+        num_simulations: int = NUM_SIMULATIONS,
         seed: Optional[int] = None,
         shock: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
@@ -156,8 +172,7 @@ class MonteCarloProjector:
             sigma[period] = risk * shock["volatility_modifier"]
 
         dt = 1.0 / steps_per_year
-        # A local generator never touches the global state of numpy
-        shocks = np.random.default_rng(seed).standard_normal((num_simulations, steps))
+        shocks = mirrored_normals(seed, num_simulations, steps)
         log_returns = (growth - 0.5 * sigma ** 2) * dt + sigma * math.sqrt(dt) * shocks
         paths = np.empty((num_simulations, steps + 1))
         paths[:, 0] = capital

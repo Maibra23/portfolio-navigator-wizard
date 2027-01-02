@@ -11,6 +11,7 @@ ALLOWED = {
     # Simulated outcomes, shown as a simulation with its assumptions
     ("utils/port_analytics.py", "run_monte_carlo_simulation"),
     ("utils/monte_carlo_projection.py", "_draw"),
+    ("utils/monte_carlo_projection.py", "mirrored_normals"),
     # Random weights, but the return and risk shown for them are calculated from real prices
     ("utils/portfolio_mvo_optimizer.py", "generate_random_portfolios"),
     # Targets that steer the search for portfolios. The figures shown are calculated afterwards.
@@ -33,8 +34,12 @@ def random_draws(path):
         if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         for node in ast.walk(function):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in DRAWS
-                    and "random" in ast.unparse(node.func)):
+            if not isinstance(node, ast.Call):
+                continue
+            name = ast.unparse(node.func)
+            # The app's own helper counts as a draw too, so every function that uses it must be listed
+            if name.endswith("mirrored_normals") or (
+                    isinstance(node.func, ast.Attribute) and node.func.attr in DRAWS and "random" in name):
                 found.add((path.relative_to(BACKEND).as_posix(), function.name))
     return found
 
